@@ -325,7 +325,9 @@ private struct NativeAccountRecordView: View {
             }
             if !record.summary.isEmpty { Section("Notes") { Text(record.summary) } }
             if !record.field("method").isEmpty { LabeledContent("Method", value: record.field("method")) }
-            if !record.field("status").isEmpty { LabeledContent("Status", value: record.field("status")) }
+            if collection != .workflowRun, !record.field("status").isEmpty {
+                LabeledContent("Status", value: record.field("status"))
+            }
             ForEach(collection.referenceFields) { field in
                 let count =
                     field.multiple

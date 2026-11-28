@@ -6,12 +6,12 @@
 - Imports CSV exposures into a selected roll with a preview, duplicate detection, and a single local save.
 - Imports Frames archives through the same preview and lets the photographer opt in to carrying over coordinates.
 - Adds native Library workspaces for galleries, scan sessions and setups, workflow records, following, and discovery.
+- Completes workflow stages in the native Library, links process sessions, and opens dependent stages when their prerequisites are done.
 - Keeps exposure controls and logging within reach, with frame details and roll dates available on demand.
 - Preserves frame drafts through account refreshes, supports recording past exposures, and exports roll exposures as CSV.
 - Adds searchable offline development recipes, favorites, editable device recipes, and a dilution calculator.
 - Keeps timer actions visible during development and supports elapsed time, Fahrenheit, and manual handoff between timed stages.
 - Reduces timer persistence and widget updates to meaningful state changes.
-- Opens galleries, scanning, workflows, following, and discovery through Hypo Web in the Library workspace.
 - Updates Panproto Swift to 0.78.0.
 
 - Initial native companion release.

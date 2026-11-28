@@ -4,11 +4,13 @@ public enum PersistenceError: Error, Equatable, Sendable {
     case unsupportedStoreVersion(found: Int, supported: Int)
     case duplicateOutboxOperation(UUID)
     case missingOutboxOperation(UUID)
+    case staleCachedRecord(uri: String)
     case corruptStoredValue(entity: String, identifier: String)
 }
 
 /// Atomic mutations accepted by a persistence store.
 public enum PersistenceMutation: Sendable {
+    case requireCurrentRecord(uri: String, cid: String)
     case upsertRecord(CachedRecord)
     case removeRecord(uri: String)
     case enqueue(OutboxOperation)

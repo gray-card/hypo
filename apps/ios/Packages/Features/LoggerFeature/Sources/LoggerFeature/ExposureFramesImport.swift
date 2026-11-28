@@ -23,7 +23,8 @@ extension ExposureImport {
     private static func readFrame(_ frame: [String: Any], index: Int, roll: ActiveRoll, iso: Double?) throws
         -> Row
     {
-        guard let rawFrameNumber = number(frame["number"]), let frameNumber = Int(exactly: rawFrameNumber.rounded()),
+        let indexNumber = number(frame["number"])
+        guard let rawFrameNumber = indexNumber, let frameNumber = Int(exactly: rawFrameNumber.rounded()),
             (0...999).contains(frameNumber)
         else { throw Failure.line(index, "Choose an archive with frame numbers from 0 to 999.") }
         let takenAt: ATProtoDate?

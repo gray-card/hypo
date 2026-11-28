@@ -217,6 +217,35 @@ public actor SyncEngine {
         return id
     }
 
+    /// Updates related cached records together and queues each write with its expected repository revision.
+    public func enqueueCheckedPuts(
+        repo: String,
+        records: [(collection: String, rkey: String, uri: String, record: Data, cid: String)],
+        now: Date = Date()
+    ) async throws {
+        guard !records.isEmpty else { return }
+        var mutations: [PersistenceMutation] = []
+        var identifiers: [UUID] = []
+        for (position, record) in records.enumerated() {
+            let id = UUID()
+            let operation = OutboxOperation(
+                id: id, kind: .put, repo: repo, collection: record.collection, rkey: record.rkey,
+                uri: record.uri, record: record.record, swapRecord: record.cid,
+                createdAt: now.addingTimeInterval(Double(position) / 1_000))
+            let cached = CachedRecord(
+                uri: record.uri, cid: record.cid, collection: record.collection, rkey: record.rkey,
+                value: record.record, cachedAt: now, pendingOperationID: id)
+            mutations += [
+                .requireCurrentRecord(uri: record.uri, cid: record.cid), .upsertRecord(cached),
+                .enqueue(operation),
+            ]
+            identifiers.append(id)
+        }
+        try await store.apply(mutations)
+        for id in identifiers { emit(.enqueued(operationID: id, tempURI: nil)) }
+        schedulePostEnqueueFlush(now: now)
+    }
+
     /// Optimistically removes a cached record and queues a CAS delete. Deleting a record
     /// created only in this outbox cancels the uncommitted chain instead of touching the network.
     @discardableResult

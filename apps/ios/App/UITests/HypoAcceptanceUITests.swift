@@ -237,6 +237,19 @@ final class HypoAcceptanceUITests: XCTestCase {
         app.buttons["Start a run"].tap()
         app.buttons["Start run"].tap()
         XCTAssertTrue(app.staticTexts["Run added to Workflow runs."].waitForExistence(timeout: 10))
+        app.navigationBars.buttons["Templates"].tap()
+        app.navigationBars.buttons["Workflows"].tap()
+        app.buttons["Workflow runs"].tap()
+        let run = app.staticTexts["Contact print workflow"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        run.tap()
+        let stage = element("workflow.stage.0", in: app)
+        XCTAssertTrue(stage.waitForExistence(timeout: 10))
+        stage.tap()
+        let complete = app.buttons["Complete stage"]
+        XCTAssertTrue(complete.waitForExistence(timeout: 10))
+        complete.tap()
+        XCTAssertTrue(app.staticTexts["Completed"].waitForExistence(timeout: 10))
     }
 
     func testDarkroomRecipeSearchAndTimerControls() {

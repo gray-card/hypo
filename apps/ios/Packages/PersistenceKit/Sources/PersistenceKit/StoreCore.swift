@@ -25,6 +25,10 @@ struct StoreState: Codable, Sendable {
         var kinds: [PersistenceMutationKind] = []
         for mutation in mutations {
             switch mutation {
+            case let .requireCurrentRecord(uri, cid):
+                guard records[uri]?.cid == cid, records[uri]?.pendingOperationID == nil else {
+                    throw PersistenceError.staleCachedRecord(uri: uri)
+                }
             case let .upsertRecord(record):
                 records[record.uri] = record
                 kinds.append(.upsertRecord)

@@ -1,8 +1,55 @@
 import Foundation
 import HypoLexicon
+import PersistenceKit
 import SwiftUI
 
 private let stageCollection = "app.graycard.workflow.stage"
+
+extension NativeAccountRecords {
+    func workflowProgress(repo: String, run: NativeAccountRecord) async throws -> NativeWorkflowProgress {
+        async let runs = cached(repo: repo, collection: WorkspaceCollection.workflowRun.rawValue)
+        async let stages = cached(repo: repo, collection: stageCollection)
+        let current = try await runs.first { $0.uri == run.uri } ?? run
+        return try await NativeWorkflowProgress(run: current, records: stages)
+    }
+
+    func advanceWorkflow(
+        repo: String, run: NativeAccountRecord, stageURI: String, action: WorkflowStageAction,
+        session: String?
+    ) async throws {
+        let progress = try await workflowProgress(repo: repo, run: run)
+        guard let stage = progress.stages.first(where: { $0.uri == stageURI }) else {
+            throw NativeAccountRecordError.validation(
+                "This stage is unavailable. Refresh the workflow and try again.")
+        }
+        if let session {
+            let uri = try ATURI(session)
+            guard let reference = NativeWorkflowProgress.sessionReference(for: stage),
+                uri.authority == repo, uri.collection?.rawValue == reference.collection, uri.recordKey != nil
+            else {
+                throw NativeAccountRecordError.validation(
+                    "Choose a session from your account for this stage.")
+            }
+        }
+        let changes = try progress.advance(stage: stage, action: action, session: session, now: Date())
+        let writes = try changes.map { change in
+            let uri = try ATURI(change.record.uri)
+            guard uri.authority == repo, let collection = uri.collection, let key = uri.recordKey,
+                let cid = change.record.cid, !change.record.pending
+            else { throw NativeAccountRecordError.pendingEdit }
+            let issues = try GeneratedLexiconValidator.validate(change.data, as: collection)
+            if let issue = issues.first { throw NativeAccountRecordError.validation(issue.message) }
+            return (
+                collection: collection.rawValue, rkey: key, uri: uri.rawValue, record: change.data, cid: cid
+            )
+        }
+        do {
+            try await engine.enqueueCheckedPuts(repo: repo, records: writes)
+        } catch PersistenceError.staleCachedRecord {
+            throw NativeAccountRecordError.pendingEdit
+        }
+    }
+}
 
 extension NativeAccountRecords {
     func startWorkflow(repo: String, template: NativeAccountRecord) async throws {
@@ -139,13 +186,31 @@ struct NativeWorkflowStages: View {
     let run: NativeAccountRecord
     let repo: String
     let store: NativeAccountRecords
-    @State private var stages: [NativeAccountRecord] = []
+    @State private var progress: NativeWorkflowProgress?
 
     var body: some View {
         Section("Stages") {
-            if stages.isEmpty { Text("No stages available").foregroundStyle(.secondary) }
-            ForEach(stages) { stage in
-                LabeledContent(stage.title, value: stage.childField("stage", key: "status"))
+            if let progress {
+                let status = progress.run.field("status")
+                if !status.isEmpty { LabeledContent("Status", value: workflowStatusLabel(status)) }
+                if !progress.isFullyLoaded {
+                    Text("Some stages are still loading.").foregroundStyle(.secondary)
+                } else {
+                    LabeledContent(
+                        "Finished", value: "\(progress.completedCount) of \(progress.stages.count)")
+                }
+                ForEach(Array(progress.stages.enumerated()), id: \.element.uri) { index, stage in
+                    NavigationLink {
+                        NativeWorkflowStageDetail(run: run, initial: stage, repo: repo, store: store) {
+                            await load()
+                        }
+                    } label: {
+                        LabeledContent(stage.title, value: stageStatusLabel(stage))
+                    }
+                    .accessibilityIdentifier("workflow.stage.\(index)")
+                }
+            } else {
+                ProgressView("Loading workflow stages")
             }
         }
         .task(id: run.uri) {
@@ -156,11 +221,88 @@ struct NativeWorkflowStages: View {
     }
 
     private func load() async {
-        guard let cached = try? await store.cached(repo: repo, collection: stageCollection) else { return }
-        let index = Dictionary(uniqueKeysWithValues: cached.map { ($0.uri, $0) })
-        let links = run.objects("stages").sorted {
-            ($0["position"] as? Int ?? 0) < ($1["position"] as? Int ?? 0)
-        }
-        stages = links.compactMap { link in (link["stage"] as? String).flatMap { index[$0] } }
+        progress = try? await store.workflowProgress(repo: repo, run: run)
     }
+}
+
+private struct NativeWorkflowStageDetail: View {
+    let run: NativeAccountRecord
+    let initial: NativeAccountRecord
+    let repo: String
+    let store: NativeAccountRecords
+    let didChange: () async -> Void
+    @State private var progress: NativeWorkflowProgress?
+    @State private var session: [String] = []
+    @State private var error: String?
+    @State private var isSaving = false
+
+    private var stage: NativeAccountRecord { progress?.stages.first { $0.uri == initial.uri } ?? initial }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Status", value: stageStatusLabel(stage))
+                    .accessibilityIdentifier("workflow.stage-status")
+                let notes = stage.childField("stage", key: "notes")
+                if !notes.isEmpty { Text(notes) }
+                if let reference = NativeWorkflowProgress.sessionReference(for: stage) {
+                    let linked = stage.childField("stage", key: reference.key)
+                    if !linked.isEmpty { LabeledContent(reference.label, value: "Linked") }
+                }
+            }
+            if progress?.canAct(on: stage) == true {
+                Section {
+                    if let reference = NativeWorkflowProgress.sessionReference(for: stage) {
+                        NavigationLink {
+                            NativeReferencePicker(
+                                field: reference, repo: repo, store: store, values: $session)
+                        } label: {
+                            LabeledContent(
+                                "Link \(reference.label.lowercased())",
+                                value: session.isEmpty ? "Optional" : "Selected")
+                        }
+                    }
+                    Button("Complete stage") { Task { await advance(.complete) } }
+                    if NativeWorkflowProgress.optional(stage) {
+                        Button("Skip optional stage") { Task { await advance(.skip) } }
+                    }
+                }
+                .disabled(isSaving)
+            } else if NativeWorkflowProgress.state(stage) == "planned" {
+                Section { Text("Finish the preceding stages to continue.").foregroundStyle(.secondary) }
+            }
+            if let error { Section { Text(error).foregroundStyle(.red) } }
+        }
+        .navigationTitle(stage.title)
+        .task { await refresh() }
+    }
+
+    private func refresh() async {
+        progress = try? await store.workflowProgress(repo: repo, run: run)
+    }
+
+    private func advance(_ action: WorkflowStageAction) async {
+        guard !isSaving else { return }
+        isSaving = true
+        error = nil
+        defer { isSaving = false }
+        do {
+            try await store.advanceWorkflow(
+                repo: repo, run: run, stageURI: stage.uri, action: action,
+                session: action == .complete ? session.first : nil)
+            await refresh()
+            await didChange()
+        } catch {
+            self.error = error.localizedDescription
+            await refresh()
+        }
+    }
+}
+
+private func stageStatusLabel(_ stage: NativeAccountRecord) -> String {
+    workflowStatusLabel(NativeWorkflowProgress.state(stage))
+}
+
+private func workflowStatusLabel(_ status: String) -> String {
+    status.replacingOccurrences(of: "-", with: " ").capitalized
 }
