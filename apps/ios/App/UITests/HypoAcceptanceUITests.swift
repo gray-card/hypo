@@ -249,7 +249,7 @@ final class HypoAcceptanceUITests: XCTestCase {
         let complete = app.buttons["Complete stage"]
         XCTAssertTrue(complete.waitForExistence(timeout: 10))
         complete.tap()
-        assertLabel("Completed", for: "workflow.stage-status", in: app)
+        assertLabel("Status, Completed", for: "workflow.stage-status", in: app)
     }
 
     func testDarkroomRecipeSearchAndTimerControls() {
