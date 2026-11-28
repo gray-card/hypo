@@ -1,17 +1,31 @@
 import Foundation
 import HypoLexicon
 
-struct ExposureCSVImport: Identifiable, Sendable {
+struct ExposureImport: Identifiable, Sendable {
     struct Row: Sendable {
         let line: Int
         var draft: ExposureDraft
         let takenAt: ATProtoDate?
+        var archiveFields: [String: JSONValue] = [:]
+        var omittedFields: Set<String> = []
+
+        func record(createdAt: ATProtoDate, includesLocation: Bool) throws -> Data {
+            var projected = draft
+            if !includesLocation { projected.location = nil }
+            let base = try projected.record(createdAt: createdAt, takenAt: takenAt)
+            guard !archiveFields.isEmpty || !omittedFields.isEmpty else { return base }
+            var values = try JSONDecoder().decode([String: JSONValue].self, from: base)
+            values.merge(archiveFields) { _, archived in archived }
+            for field in omittedFields { values.removeValue(forKey: field) }
+            return try JSONEncoder().encode(values)
+        }
     }
 
     let id = UUID()
     let roll: ATURI
     let rollName: String
     let rows: [Row]
+    let isFramesArchive: Bool
 
     init(data: Data, roll: ActiveRoll) throws {
         guard data.count <= 2_000_000, let text = String(data: data, encoding: .utf8) else {
@@ -23,9 +37,14 @@ struct ExposureCSVImport: Identifiable, Sendable {
         }
         let columns = header.fields.map { $0.lowercased().filter { $0.isLetter || $0.isNumber } }
         let fields = try Columns(columns)
-        var parsed = try records.dropFirst().map { record in
+        let parsed = try records.dropFirst().map { record in
             try fields.read(record, roll: roll)
         }
+        try self.init(parsedRows: parsed, roll: roll, isFramesArchive: false)
+    }
+
+    init(parsedRows: [Row], roll: ActiveRoll, isFramesArchive: Bool) throws {
+        var parsed = parsedRows
         var indices: [Int: Set<Int>] = [:]
         for index in parsed.indices {
             let row = parsed[index]
@@ -53,6 +72,7 @@ struct ExposureCSVImport: Identifiable, Sendable {
         self.roll = roll.uri
         rollName = roll.label
         rows = parsed
+        self.isFramesArchive = isFramesArchive
     }
 
     enum Failure: LocalizedError {

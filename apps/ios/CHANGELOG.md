@@ -4,6 +4,7 @@
 
 - Creates and logs rolls on this iPhone without an account, with frame history and roll dates kept locally.
 - Imports CSV exposures into a selected roll with a preview, duplicate detection, and a single local save.
+- Imports Frames archives through the same preview and lets the photographer opt in to carrying over coordinates.
 - Adds native Library workspaces for galleries, scan sessions and setups, workflow records, following, and discovery.
 - Keeps exposure controls and logging within reach, with frame details and roll dates available on demand.
 - Preserves frame drafts through account refreshes, supports recording past exposures, and exports roll exposures as CSV.

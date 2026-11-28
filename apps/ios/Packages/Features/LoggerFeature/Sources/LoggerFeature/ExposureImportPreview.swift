@@ -1,12 +1,13 @@
 import SwiftUI
 
-struct ExposureCSVPreview: View {
+struct ExposureImportPreview: View {
     @Environment(\.dismiss) private var dismiss
-    let source: ExposureCSVImport
+    let source: ExposureImport
     let model: LoggerFeatureModel
     let onComplete: (String) -> Void
     @State private var isSaving = false
     @State private var error: String?
+    @State private var includesLocation = false
 
     var body: some View {
         NavigationStack {
@@ -21,14 +22,25 @@ struct ExposureCSVPreview: View {
                 Section("Preview") {
                     ForEach(source.rows.prefix(12), id: \.line) { row in
                         LabeledContent("Frame \(row.draft.frameNumber)") {
-                            Text("f/\(row.draft.aperture) · \(row.draft.shutterSpeed)")
+                            let aperture =
+                                row.omittedFields.contains("aperture") ? "—" : "f/\(row.draft.aperture)"
+                            let shutter =
+                                row.omittedFields.contains("shutterSpeed") ? "—" : row.draft.shutterSpeed
+                            Text("\(aperture) · \(shutter)")
                                 .monospacedDigit()
                         }
                     }
                     if source.rows.count > 12 { Text("\(source.rows.count - 12) more exposures") }
                 }
+                if source.rows.contains(where: { $0.draft.location != nil }) {
+                    Section {
+                        Toggle("Include exposure locations", isOn: $includesLocation)
+                    } footer: {
+                        Text("Coordinates are included only when you turn this on.")
+                    }
+                }
             }
-            .navigationTitle("Import exposures")
+            .navigationTitle(source.isFramesArchive ? "Import Frames archive" : "Import exposures")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(isSaving)
@@ -47,11 +59,11 @@ struct ExposureCSVPreview: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            let count = try await model.importExposures(source)
+            let count = try await model.importExposures(source, includesLocation: includesLocation)
             dismiss()
             onComplete(
                 count == 0 ? "These exposures are already on the roll." : "Imported \(count) exposures.")
-        } catch let failure as ExposureCSVImport.Failure {
+        } catch let failure as ExposureImport.Failure {
             error = failure.localizedDescription
         } catch {
             self.error = "The exposures couldn’t be saved. Try importing again."

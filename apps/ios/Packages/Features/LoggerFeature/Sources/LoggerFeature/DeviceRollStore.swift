@@ -99,7 +99,8 @@ public actor DeviceRollStore: ActiveRollProviding, ExposureWriting, FrameDetailS
         guard original.draft.roll == exposure.draft.roll else {
             throw LoggerError.write("Choose a frame on the original roll.")
         }
-        replacement.records[index].data = record
+        replacement.records[index].data = try ExposureDetail.mergeEdits(
+            record, into: replacement.records[index].data)
         replacement.rolls[rollIndex].exposuresUsed = max(
             replacement.rolls[rollIndex].exposuresUsed, exposure.draft.frameNumber
         )

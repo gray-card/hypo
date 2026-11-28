@@ -368,6 +368,22 @@ public struct ExposureDetail: Identifiable, Hashable, Sendable {
         try draft.record(createdAt: createdAt, takenAt: takenAt, updatedAt: date)
     }
 
+    /// Applies the editable fields without discarding imported metadata or extensions.
+    public static func mergeEdits(_ proposed: Data, into original: Data) throws -> Data {
+        guard var record = try JSONSerialization.jsonObject(with: original) as? [String: Any],
+            let edits = try JSONSerialization.jsonObject(with: proposed) as? [String: Any]
+        else { throw LoggerError.write("The exposure record is not a JSON object.") }
+        for key in editableKeys { record[key] = edits[key] }
+        return try JSONSerialization.data(
+            withJSONObject: record, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+
+    private static let editableKeys = [
+        "$type", "shoot", "roll", "frameNumber", "multipleExposure", "frameExposureIndex", "camera", "lens",
+        "aperture", "shutterSpeed", "meterReadings", "shotAtIso", "location", "takenAt", "note", "createdAt",
+        "updatedAt",
+    ]
+
     fileprivate init?(_ record: AppGraycardInstanceExposureMain, uri: ATURI) {
         guard let roll = record.roll, let frame = record.frameNumber else { return nil }
         self.init(

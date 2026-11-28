@@ -393,9 +393,9 @@ public final class LoggerFeatureModel {
         return try await frameDetailStore.exposures(roll: activeRoll.uri)
     }
 
-    func importExposures(_ source: ExposureCSVImport) async throws -> Int {
+    func importExposures(_ source: ExposureImport, includesLocation: Bool = false) async throws -> Int {
         guard !isSaving, source.roll == activeRoll.uri, let frameDetailStore else {
-            throw ExposureCSVImport.Failure.message("Keep the original roll selected while importing.")
+            throw ExposureImport.Failure.message("Keep the original roll selected while importing.")
         }
         isSaving = true
         defer { isSaving = false }
@@ -416,14 +416,18 @@ public final class LoggerFeatureModel {
                     && current.draft.shotAtISO == row.draft.shotAtISO
                     && current.draft.note == row.draft.note
                     && current.takenAt?.date == row.takenAt?.date
+                    && (!includesLocation || current.draft.location == row.draft.location)
             }) {
                 continue
             }
             guard sameSlot.isEmpty else {
-                throw ExposureCSVImport.Failure.line(
+                throw ExposureImport.Failure.line(
                     row.line, "Frame \(frame) already has exposure \(exposureIndex).")
             }
-            records.append(try row.draft.record(createdAt: createdAt, takenAt: row.takenAt))
+            let record = try row.record(createdAt: createdAt, includesLocation: includesLocation)
+            let issues = try GeneratedLexiconValidator.validate(record, as: GraycardNSID.exposure)
+            if let issue = issues.first { throw ExposureImport.Failure.line(row.line, issue.message) }
+            records.append(record)
             highest = max(highest, frame)
         }
         guard !records.isEmpty else { return 0 }

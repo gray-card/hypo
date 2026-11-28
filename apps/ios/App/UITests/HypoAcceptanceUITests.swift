@@ -152,6 +152,9 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Frame 1 logged"].waitForExistence(timeout: 10))
         app.buttons["Review logged frames"].tap()
         XCTAssertTrue(app.navigationBars["Frames"].waitForExistence(timeout: 4))
+        app.buttons["Import or export exposures"].tap()
+        XCTAssertTrue(app.buttons["Import CSV"].exists)
+        XCTAssertTrue(app.buttons["Import Frames archive"].exists)
     }
 
     func testDeviceRollLoggingSurvivesRelaunchWithoutAnAccount() {

@@ -566,12 +566,6 @@ private struct QueuedExposureWriter: ExposureWriting {
 private actor HydratingFrameDetailStore: FrameDetailStoring {
     private static let exposureCollection = "app.graycard.instance.exposure"
     private static let shootCollection = "app.graycard.session.capture"
-    private static let editableExposureKeys: Set<String> = [
-        "$type", "shoot", "roll", "frameNumber", "multipleExposure",
-        "frameExposureIndex", "camera", "lens", "aperture", "shutterSpeed",
-        "meterReadings", "shotAtIso", "location", "takenAt", "note", "createdAt",
-        "updatedAt",
-    ]
 
     let repo: String
     let engine: SyncEngine
@@ -658,7 +652,7 @@ private actor HydratingFrameDetailStore: FrameDetailStoring {
         if var pending = snapshot.outbox.first(where: {
             $0.repo == repo && $0.collection == Self.exposureCollection && $0.rkey == rkey
         }), let original = pending.record {
-            let merged = try mergeExposure(original: original, proposed: record)
+            let merged = try ExposureDetail.mergeEdits(record, into: original)
             pending.record = merged
             pending.updatedAt = Date()
             var mutations: [PersistenceMutation] = [.updateOutbox(pending)]
@@ -692,7 +686,7 @@ private actor HydratingFrameDetailStore: FrameDetailStoring {
             )
             try await store.apply([.upsertRecord(current.cached())])
         }
-        let merged = try mergeExposure(original: current.value, proposed: record)
+        let merged = try ExposureDetail.mergeEdits(record, into: current.value)
         _ = try await engine.enqueuePut(
             repo: repo,
             collection: Self.exposureCollection,
@@ -808,23 +802,6 @@ private actor HydratingFrameDetailStore: FrameDetailStoring {
         return Array(records.values)
     }
 
-    private func mergeExposure(original: Data, proposed: Data) throws -> Data {
-        guard
-            var originalObject = try JSONSerialization.jsonObject(with: original)
-                as? [String: Any],
-            let proposedObject = try JSONSerialization.jsonObject(with: proposed)
-                as? [String: Any]
-        else {
-            throw LoggerError.write("The exposure record is not a JSON object.")
-        }
-        for key in Self.editableExposureKeys {
-            originalObject[key] = proposedObject[key]
-        }
-        return try JSONSerialization.data(
-            withJSONObject: originalObject,
-            options: [.sortedKeys, .withoutEscapingSlashes]
-        )
-    }
 }
 
 private enum ShootLocationError: LocalizedError, Sendable {
