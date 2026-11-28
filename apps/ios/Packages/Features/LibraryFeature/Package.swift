@@ -24,6 +24,7 @@ let package = Package(
         .target(
             name: "LibraryFeature",
             dependencies: [
+                "ATProtoClient",
                 "CatalogKit",
                 "DesignSystem",
                 "HypoLexicon",

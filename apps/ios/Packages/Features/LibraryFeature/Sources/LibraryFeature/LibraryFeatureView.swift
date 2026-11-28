@@ -5,16 +5,19 @@ public struct LibraryFeatureView: View {
     @Bindable private var model: LibraryFeatureModel
     private let onOpenAccountSettings: () -> Void
     private let onOpenWeb: ((URL) -> Void)?
+    private let nativeTools: NativeLibraryTools?
     private let rootCategory: LibraryCategory?
 
     public init(
         model: LibraryFeatureModel,
         onOpenAccountSettings: @escaping () -> Void = {},
-        onOpenWeb: ((URL) -> Void)? = nil
+        onOpenWeb: ((URL) -> Void)? = nil,
+        nativeTools: NativeLibraryTools? = nil
     ) {
         self.model = model
         self.onOpenAccountSettings = onOpenAccountSettings
         self.onOpenWeb = onOpenWeb
+        self.nativeTools = nativeTools
         rootCategory = nil
     }
 
@@ -26,6 +29,7 @@ public struct LibraryFeatureView: View {
         self.model = model
         self.onOpenAccountSettings = onOpenAccountSettings
         onOpenWeb = nil
+        nativeTools = nil
         self.rootCategory = rootCategory
     }
 
@@ -71,6 +75,7 @@ public struct LibraryFeatureView: View {
                     categoryGroup("Equipment", categories: [.cameras, .lenses])
                     categoryGroup("Materials", categories: [.film, .chemistry])
                     categoryGroup("Presets", categories: [.recipes])
+                    if let nativeTools { nativeTools }
                     if let onOpenWeb { webTools(open: onOpenWeb) }
                     loadFeedback
                 }

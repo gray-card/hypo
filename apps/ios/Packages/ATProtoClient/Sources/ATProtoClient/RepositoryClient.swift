@@ -99,6 +99,18 @@ public struct RepositoryClient: Sendable {
         return try await send(URLRequest(url: url), operation: method, session: session)
     }
 
+    /// Uploads bytes to the signed-in repository and returns its blob descriptor.
+    public func uploadBlob(_ bytes: Data, mimeType: String, session: OAuthSession) async throws -> Data {
+        let method = "com.atproto.repo.uploadBlob"
+        var request = URLRequest(url: serviceURL.appendingPathComponent("xrpc/\(method)"))
+        request.httpMethod = "POST"
+        request.httpBody = bytes
+        request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        let data = try await send(request, operation: method, session: session)
+        let payload = try decoder.decode(UploadedBlob.self, from: data)
+        return try encoder.encode(payload.blob)
+    }
+
     private func procedure<Input: Encodable, Output: Decodable>(
         _ method: String,
         input: Input,
@@ -130,4 +142,8 @@ public struct RepositoryClient: Sendable {
 private struct ErrorBody: Decodable {
     var error: String?
     var message: String?
+}
+
+private struct UploadedBlob: Decodable {
+    let blob: JSONValue
 }

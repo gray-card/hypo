@@ -130,31 +130,52 @@ public actor SyncEngine {
         record: Data,
         now: Date = Date()
     ) async throws -> String {
-        let id = UUID()
-        let tempURI = "outbox://\(id.uuidString.lowercased())"
-        let operation = OutboxOperation(
-            id: id,
-            kind: .create,
-            repo: repo,
-            collection: collection,
-            rkey: rkey,
-            tempURI: tempURI,
-            record: record,
-            createdAt: now
+        let identifiers = try await enqueueCreates(
+            repo: repo, collection: collection, records: [(rkey, record)], now: now
         )
-        let cached = CachedRecord(
-            uri: tempURI,
-            cid: nil,
-            collection: collection,
-            rkey: rkey ?? id.uuidString.lowercased(),
-            value: record,
-            cachedAt: now,
-            pendingOperationID: id
-        )
-        try await store.apply([.upsertRecord(cached), .enqueue(operation)])
-        emit(.enqueued(operationID: id, tempURI: tempURI))
+        return identifiers[0]
+    }
+
+    /// Makes all records visible and queues their creates in a single local transaction.
+    @discardableResult
+    public func enqueueCreates(
+        repo: String,
+        collection: String,
+        records: [(rkey: String?, record: Data)],
+        now: Date = Date()
+    ) async throws -> [String] {
+        try await enqueueCreates(
+            repo: repo, records: records.map { (collection, $0.rkey, $0.record) }, now: now)
+    }
+
+    /// Queues related creates across collections in one durable local transaction.
+    @discardableResult
+    public func enqueueCreates(
+        repo: String,
+        records: [(collection: String, rkey: String?, record: Data)],
+        now: Date = Date()
+    ) async throws -> [String] {
+        guard !records.isEmpty else { return [] }
+        var mutations: [PersistenceMutation] = []
+        var identifiers: [(id: UUID, uri: String)] = []
+        for (collection, rkey, record) in records {
+            let id = UUID()
+            let uri = "outbox://\(id.uuidString.lowercased())"
+            let operation = OutboxOperation(
+                id: id, kind: .create, repo: repo, collection: collection, rkey: rkey,
+                tempURI: uri, record: record, createdAt: now
+            )
+            let cached = CachedRecord(
+                uri: uri, cid: nil, collection: collection, rkey: rkey ?? id.uuidString.lowercased(),
+                value: record, cachedAt: now, pendingOperationID: id
+            )
+            mutations += [.upsertRecord(cached), .enqueue(operation)]
+            identifiers.append((id, uri))
+        }
+        try await store.apply(mutations)
+        for (id, uri) in identifiers { emit(.enqueued(operationID: id, tempURI: uri)) }
         schedulePostEnqueueFlush(now: now)
-        return tempURI
+        return identifiers.map(\.uri)
     }
 
     /// Optimistically patches a cached record and queues a CAS put.

@@ -154,6 +154,88 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Frames"].waitForExistence(timeout: 4))
     }
 
+    func testDeviceRollLoggingSurvivesRelaunchWithoutAnAccount() {
+        let app = makeApp(fixture: "synchronization", reset: true)
+        let name = "Offline roll \(UUID().uuidString.prefix(5))"
+        app.launch()
+        element("app.settings", in: app).tap()
+        app.buttons["Sign out"].tap()
+        XCTAssertTrue(app.textFields["Account handle or DID"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+
+        let rolls = app.tabBars.buttons["Rolls"]
+        XCTAssertTrue(rolls.waitForExistence(timeout: 10))
+        rolls.tap()
+        element("device-rolls.add", in: app).tap()
+        let title = app.textFields["Roll name"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText(name)
+        let stock = app.textFields["Film stock"]
+        stock.tap()
+        stock.typeText("Tri-X 400")
+        app.navigationBars["Add device roll"].buttons["Add roll"].tap()
+        element("logger.log-frame", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Frame 1 logged"].waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launchEnvironment["HYPO_UI_TEST_RESET"] = "0"
+        app.launch()
+        XCTAssertTrue(rolls.waitForExistence(timeout: 10))
+        rolls.tap()
+        // The synchronization fixture can restore its account on a fresh launch.
+        let localRolls = app.buttons["Device rolls"]
+        if localRolls.waitForExistence(timeout: 3) { localRolls.tap() }
+        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
+    }
+
+    func testNativeGalleryCanBeCreatedFromTheLibrary() {
+        let app = makeApp(fixture: "synchronization", reset: true)
+        app.launch()
+        let library = app.tabBars.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10))
+        library.tap()
+        let workspace = app.descendants(matching: .any)["library.native.galleries"].firstMatch
+        for _ in 0..<3 where !workspace.isHittable { app.swipeUp() }
+        XCTAssertTrue(workspace.isHittable)
+        workspace.tap()
+        XCTAssertTrue(app.navigationBars["Galleries"].waitForExistence(timeout: 10))
+        app.buttons["Galleries"].tap()
+        app.buttons["Add record"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Contact sheets")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Contact sheets"].waitForExistence(timeout: 10))
+    }
+
+    func testNativeWorkflowTemplateStartsARun() {
+        let app = makeApp(fixture: "synchronization", reset: true)
+        app.launch()
+        let library = app.tabBars.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10))
+        library.tap()
+        let workspace = app.descendants(matching: .any)["library.native.workflows"].firstMatch
+        for _ in 0..<3 where !workspace.isHittable { app.swipeUp() }
+        XCTAssertTrue(workspace.isHittable)
+        workspace.tap()
+        app.buttons["Templates"].tap()
+        app.buttons["Add record"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Contact print workflow")
+        app.buttons["Add step"].tap()
+        app.buttons["Save"].tap()
+        let template = app.staticTexts["Contact print workflow"]
+        XCTAssertTrue(template.waitForExistence(timeout: 10))
+        template.tap()
+        app.buttons["Start a run"].tap()
+        app.buttons["Start run"].tap()
+        XCTAssertTrue(app.staticTexts["Run added to Workflow runs."].waitForExistence(timeout: 10))
+    }
+
     func testDarkroomRecipeSearchAndTimerControls() {
         let app = makeApp(fixture: "synchronization", reset: true)
         app.launch()

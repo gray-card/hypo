@@ -45,6 +45,11 @@ public struct ATProtoIdentityResolver: OAuthIdentityResolving, ATProtoAccountIde
         try await resolveIdentity(identifier: identifier).authorizationIssuer
     }
 
+    /// Resolves a public repository endpoint independently of the account's OAuth issuer.
+    public func repositoryEndpoint(forDID did: String) async throws -> URL {
+        try await resolveDIDDocument(did).pdsEndpoint()
+    }
+
     /// Resolves and binds an account's DID, verified handle, PDS, and OAuth issuer.
     public func resolveIdentity(identifier: String) async throws -> ATProtoResolvedIdentity {
         let normalized = identifier.trimmingCharacters(in: .whitespacesAndNewlines)

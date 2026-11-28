@@ -11,6 +11,7 @@ public struct LoggerFeatureView: View {
     @Bindable private var model: LoggerFeatureModel
     @Environment(\.openURL) private var openURL
     private let onOpenAccountSettings: () -> Void
+    private let storageLabel: String?
     @State private var isEditingLifecycle = false
     @State private var isShowingFrameBrowser = false
     @State private var showsFrameOptions = false
@@ -18,10 +19,12 @@ public struct LoggerFeatureView: View {
 
     public init(
         model: LoggerFeatureModel,
-        onOpenAccountSettings: @escaping () -> Void = {}
+        onOpenAccountSettings: @escaping () -> Void = {},
+        storageLabel: String? = nil
     ) {
         self.model = model
         self.onOpenAccountSettings = onOpenAccountSettings
+        self.storageLabel = storageLabel
     }
 
     public var body: some View {
@@ -89,6 +92,11 @@ public struct LoggerFeatureView: View {
                 }
                 Text(stockAndExposureIndex)
                     .foregroundStyle(HypoTheme.ColorToken.muted)
+                if let storageLabel {
+                    Label(storageLabel, systemImage: "iphone")
+                        .font(.caption)
+                        .foregroundStyle(HypoTheme.ColorToken.muted)
+                }
                 if let camera = model.activeRoll.cameraName {
                     Text([camera, model.activeRoll.lensName].compactMap { $0 }.joined(separator: " · "))
                         .font(.callout)
@@ -638,6 +646,9 @@ private struct FrameBrowserView: View {
     @State private var isExportPresented = false
     @State private var exportFailed = false
     @State private var csv: ExposureCSV?
+    @State private var isImportPresented = false
+    @State private var importPreview: ExposureCSVImport?
+    @State private var importMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -672,12 +683,19 @@ private struct FrameBrowserView: View {
                         }
                         .disabled(model.isSaving)
                     }
-                } else if model.selectedFrameNumber == nil && !model.frameSummaries.isEmpty {
+                } else if model.selectedFrameNumber == nil {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Export CSV", systemImage: "square.and.arrow.up") {
-                            Task { await prepareExport() }
+                        Menu("CSV", systemImage: "tablecells") {
+                            Button("Import CSV", systemImage: "square.and.arrow.down") {
+                                isImportPresented = true
+                            }
+                            if !model.frameSummaries.isEmpty {
+                                Button("Export CSV", systemImage: "square.and.arrow.up") {
+                                    Task { await prepareExport() }
+                                }
+                            }
                         }
-                        .disabled(isPreparingExport || model.isLoadingFrameDetails)
+                        .disabled(isPreparingExport || model.isLoadingFrameDetails || model.isSaving)
                     }
                 }
             }
@@ -704,6 +722,44 @@ private struct FrameBrowserView: View {
         }
         .alert("Couldn’t export exposures", isPresented: $exportFailed) {
             Button("OK", role: .cancel) {}
+        }
+        .fileImporter(isPresented: $isImportPresented, allowedContentTypes: [.commaSeparatedText]) { result in
+            Task { await prepareImport(result) }
+        }
+        .sheet(item: $importPreview) { preview in
+            ExposureCSVPreview(source: preview, model: model) { message in
+                importPreview = nil
+                importMessage = message
+            }
+        }
+        .alert(
+            "CSV import",
+            isPresented: Binding(
+                get: { importMessage != nil }, set: { if !$0 { importMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importMessage ?? "")
+        }
+    }
+
+    private func prepareImport(_ result: Result<URL, any Error>) async {
+        do {
+            let url = try result.get()
+            let roll = model.activeRoll
+            importPreview = try await Task.detached(priority: .userInitiated) {
+                let hasAccess = url.startAccessingSecurityScopedResource()
+                defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                let data = try handle.read(upToCount: 2_000_001) ?? Data()
+                return try ExposureCSVImport(data: data, roll: roll)
+            }.value
+        } catch let error as ExposureCSVImport.Failure {
+            importMessage = error.localizedDescription
+        } catch {
+            importMessage = "This file couldn’t be opened. Choose a CSV from Files."
         }
     }
 

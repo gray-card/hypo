@@ -2,7 +2,7 @@ import DesignSystem
 import Foundation
 import HypoLexicon
 
-public struct ActiveRoll: Hashable, Sendable {
+public struct ActiveRoll: Hashable, Sendable, Codable {
     public let uri: ATURI
     public var label: String
     public var stockName: String
@@ -367,6 +367,34 @@ public struct ExposureDetail: Identifiable, Hashable, Sendable {
     public func updatedRecord(at date: ATProtoDate) throws -> Data {
         try draft.record(createdAt: createdAt, takenAt: takenAt, updatedAt: date)
     }
+
+    fileprivate init?(_ record: AppGraycardInstanceExposureMain, uri: ATURI) {
+        guard let roll = record.roll, let frame = record.frameNumber else { return nil }
+        self.init(
+            uri: uri,
+            draft: ExposureDraft(
+                roll: roll,
+                frameNumber: frame,
+                shoot: record.shoot,
+                aperture: record.aperture ?? "5.6",
+                shutterSpeed: record.shutterSpeed ?? "1/125",
+                camera: record.camera,
+                lens: record.lens,
+                shotAtISO: record.shotAtIso,
+                note: record.note ?? "",
+                multipleExposure: record.multipleExposure ?? false,
+                frameExposureIndex: record.frameExposureIndex,
+                meterReadings: record.meterReadings ?? [],
+                location: record.location
+            ),
+            createdAt: record.createdAt,
+            takenAt: record.takenAt
+        )
+    }
+
+    public init?(record data: Data, uri: ATURI) throws {
+        self.init(try JSONDecoder().decode(AppGraycardInstanceExposureMain.self, from: data), uri: uri)
+    }
 }
 
 public struct FrameSummary: Identifiable, Hashable, Sendable {
@@ -483,6 +511,14 @@ public enum LoggerError: Error, Equatable, Sendable {
 
 public protocol ExposureWriting: Sendable {
     func createExposure(record: Data) async throws
+    func createExposures(records: [Data]) async throws
+}
+
+public extension ExposureWriting {
+    func createExposures(records: [Data]) async throws {
+        guard records.count <= 1 else { throw LoggerError.write("This store cannot import a batch.") }
+        if let record = records.first { try await createExposure(record: record) }
+    }
 }
 
 public struct DiscardingExposureWriter: ExposureWriting {

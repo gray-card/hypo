@@ -15,6 +15,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var syncStatusIsPresented = false
     @State private var webDestination: WebDestination?
+    @State private var deviceRollsPresented = false
 
     var body: some View {
         TabView(selection: $model.selectedTab) {
@@ -41,6 +42,9 @@ struct RootView: View {
                     case .logger:
                         loggerDestination
                             .toolbar { appToolbar }
+                    case .deviceLogger:
+                        deviceLoggerDestination
+                            .toolbar { appToolbar }
                     case .timer:
                         TimerFeatureView(
                             model: model.timerModel,
@@ -58,10 +62,21 @@ struct RootView: View {
             .tag(AppModel.Tab.sessions)
 
             NavigationStack {
-                RollsFeatureView(
-                    model: model.libraryModel,
-                    onOpenAccountSettings: { model.isSettingsPresented = true }
-                )
+                Group {
+                    if model.settingsModel.session != nil {
+                        RollsFeatureView(
+                            model: model.libraryModel,
+                            onOpenAccountSettings: { model.isSettingsPresented = true }
+                        )
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Device rolls", systemImage: "iphone") { deviceRollsPresented = true }
+                            }
+                        }
+                    } else {
+                        DeviceRollsView(model: model.deviceRolls, onOpen: openDeviceLogger)
+                    }
+                }
                 .toolbar { appToolbar }
             }
             .tabItem {
@@ -74,7 +89,14 @@ struct RootView: View {
                 LibraryFeatureView(
                     model: model.libraryModel,
                     onOpenAccountSettings: { model.isSettingsPresented = true },
-                    onOpenWeb: { webDestination = WebDestination(url: $0) }
+                    onOpenWeb: { webDestination = WebDestination(url: $0) },
+                    nativeTools: NativeLibraryTools(
+                        repo: model.settingsModel.session?.subject,
+                        pds: model.settingsModel.session?.pdsURL,
+                        records: model.nativeAccountRecords,
+                        community: model.community,
+                        signIn: { model.isSettingsPresented = true }
+                    )
                 )
                 .toolbar { appToolbar }
             }
@@ -88,6 +110,12 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .onOpenURL { model.open($0) }
         .task { await model.start() }
+        .task(id: model.settingsModel.session?.subject) {
+            #if DEBUG
+                guard AcceptanceLaunchConfiguration.current == nil else { return }
+            #endif
+            await model.community.loadFollowing(repo: model.settingsModel.session?.subject)
+        }
         .onChange(of: model.meterModel.reading) { _, _ in
             model.publishSystemSnapshot()
         }
@@ -142,6 +170,16 @@ struct RootView: View {
             HypoWebBrowser(url: destination.url)
                 .ignoresSafeArea()
         }
+        .sheet(isPresented: $deviceRollsPresented) {
+            NavigationStack {
+                DeviceRollsView(model: model.deviceRolls, onOpen: openDeviceLogger)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { deviceRollsPresented = false }
+                        }
+                    }
+            }
+        }
         .safeAreaInset(edge: .top) {
             if !model.dependencies.persistenceIsDurable {
                 HypoErrorNotice(
@@ -161,26 +199,38 @@ struct RootView: View {
                 model: loggerModel,
                 onOpenAccountSettings: { model.isSettingsPresented = true }
             )
+        } else if model.settingsModel.session == nil {
+            deviceLoggerDestination
         } else if model.isLoadingAccountData {
             ProgressView("Loading active rolls")
                 .navigationTitle("Log frames")
         } else {
-            let isSignedIn = model.settingsModel.session != nil
             ContentUnavailableView {
-                Label(isSignedIn ? "No active roll" : "Sign in to log frames", systemImage: "camera.roll")
+                Label("No active account roll", systemImage: "film")
             } description: {
                 Text(model.loggerUnavailableMessage)
             } actions: {
-                if isSignedIn {
-                    Button("Go to Rolls") { model.selectedTab = .rolls }
-                        .buttonStyle(.borderedProminent)
-                } else {
-                    Button("Open Settings") { model.isSettingsPresented = true }
-                        .buttonStyle(.borderedProminent)
-                }
+                Button("Go to Rolls") { model.selectedTab = .rolls }
+                    .buttonStyle(.borderedProminent)
+                Button("Log on this iPhone", action: openDeviceLogger)
             }
             .navigationTitle("Log frames")
         }
+    }
+
+    @ViewBuilder
+    private var deviceLoggerDestination: some View {
+        if let logger = model.deviceRolls.logger {
+            LoggerFeatureView(model: logger, storageLabel: "On this iPhone")
+        } else {
+            DeviceRollsView(model: model.deviceRolls, onOpen: {})
+        }
+    }
+
+    private func openDeviceLogger() {
+        deviceRollsPresented = false
+        model.selectedTab = .sessions
+        model.sessionsPath = [.deviceLogger]
     }
 
     @ToolbarContentBuilder
@@ -301,6 +351,12 @@ private struct SessionsHomeView: View {
     }
 
     private var loggerDetail: String {
+        if model.settingsModel.session == nil {
+            if let logger = model.deviceRolls.logger {
+                return "\(logger.activeRoll.label) · frame \(logger.draft.frameNumber)"
+            }
+            return "On this iPhone"
+        }
         guard let loggerModel = model.loggerModel else {
             return model.isLoadingAccountData ? "Loading active rolls…" : model.loggerUnavailableMessage
         }

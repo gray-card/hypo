@@ -63,6 +63,7 @@ struct AppDependencies: Sendable {
     let syncSessionProvider: any SyncOAuthSessionProviding
     let recordHydrator: any RecordHydrating
     let syncConnectivityMonitor: (any SyncConnectivityMonitoring)?
+    var uploadGalleryBlob: (@Sendable (String, Data) async throws -> Data)?
 
     @MainActor
     static func makeLive() -> AppDependencies {
@@ -169,8 +170,9 @@ struct AppDependencies: Sendable {
             authenticationClient: authenticationClient,
             sessionID: primarySessionID
         )
+        let repository = SessionAwareRepositoryGateway(keyCustody: keyCustody)
         let nativeRecordHydrator = ATProtoRecordHydrator(
-            repository: SessionAwareRepositoryGateway(keyCustody: keyCustody),
+            repository: repository,
             sessionProvider: refreshingSessionProvider
         )
         // `lexicons-v1` is the first released suite, so this build has no historical transition
@@ -206,7 +208,12 @@ struct AppDependencies: Sendable {
             // refreshes immediately before the eventual remote write.
             syncSessionProvider: sessionProvider,
             recordHydrator: panproto.hydrator,
-            syncConnectivityMonitor: NWPathSyncConnectivityMonitor()
+            syncConnectivityMonitor: NWPathSyncConnectivityMonitor(),
+            uploadGalleryBlob: { repo, bytes in
+                let session = try await refreshingSessionProvider.session()
+                guard session.subject == repo else { throw LoggerError.authenticationRequired }
+                return try await repository.uploadGalleryBlob(bytes, session: session)
+            }
         )
     }
 }
@@ -258,6 +265,14 @@ private struct SessionAwareRepositoryGateway: ATProtoRepositoryAccessing {
     private func gateway(for session: OAuthSession) async throws
         -> ATProtoRepositoryClientGateway
     {
+        ATProtoRepositoryClientGateway(client: try await client(for: session))
+    }
+
+    func uploadGalleryBlob(_ data: Data, session: OAuthSession) async throws -> Data {
+        try await client(for: session).uploadBlob(data, mimeType: "image/jpeg", session: session)
+    }
+
+    private func client(for session: OAuthSession) async throws -> RepositoryClient {
         guard let pdsURL = session.pdsURL else {
             throw SyncTransportError.permanent(message: "The saved session has no PDS endpoint.")
         }
@@ -268,9 +283,7 @@ private struct SessionAwareRepositoryGateway: ATProtoRepositoryAccessing {
             transport: URLSessionHTTPTransport(),
             signer: DPoPRequestSigner(proofGenerator: DPoPProofGenerator(privateKey: key))
         )
-        return ATProtoRepositoryClientGateway(
-            client: RepositoryClient(serviceURL: pdsURL, transport: transport)
-        )
+        return RepositoryClient(serviceURL: pdsURL, transport: transport)
     }
 }
 
@@ -538,6 +551,14 @@ private struct QueuedExposureWriter: ExposureWriting {
             collection: GraycardNSID.exposure.rawValue,
             rkey: rkey,
             record: record
+        )
+    }
+
+    func createExposures(records: [Data]) async throws {
+        try await engine.enqueueCreates(
+            repo: repo,
+            collection: GraycardNSID.exposure.rawValue,
+            records: records.map { (UUID().uuidString.lowercased(), $0) }
         )
     }
 }
@@ -1722,10 +1743,14 @@ final class AppModel {
 
     enum SessionDestination: Hashable, Sendable {
         case logger
+        case deviceLogger
         case timer
     }
 
     let dependencies: AppDependencies
+    let deviceRolls: DeviceRollsModel
+    let nativeAccountRecords: NativeAccountRecords
+    let community = NativeCommunityModel()
     private(set) var loggerModel: LoggerFeatureModel?
     private var loggerAccountSubject: String?
     private var accountRefreshID = UUID()
@@ -1752,6 +1777,15 @@ final class AppModel {
     init(dependencies: AppDependencies) {
         self.dependencies = dependencies
         loggerModel = nil
+        let deviceRollURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first?.appending(path: "Hypo/DeviceRolls.json")
+        deviceRolls = DeviceRollsModel(store: DeviceRollStore(fileURL: deviceRollURL))
+        nativeAccountRecords = NativeAccountRecords(
+            hydrator: dependencies.recordHydrator,
+            persistence: dependencies.persistenceStore,
+            engine: dependencies.syncEngine,
+            uploadGalleryBlob: dependencies.uploadGalleryBlob
+        )
         let accountLibraryProvider = AccountCompanionLibraryProvider(
             hydrator: dependencies.recordHydrator,
             store: dependencies.persistenceStore
@@ -2076,6 +2110,7 @@ final class AppModel {
     }
 
     func start() async {
+        await deviceRolls.load()
         startPersistenceObservation()
         settingsModel.restore()
         await timerModel.restoreDurableSession()

@@ -393,6 +393,51 @@ public final class LoggerFeatureModel {
         return try await frameDetailStore.exposures(roll: activeRoll.uri)
     }
 
+    func importExposures(_ source: ExposureCSVImport) async throws -> Int {
+        guard !isSaving, source.roll == activeRoll.uri, let frameDetailStore else {
+            throw ExposureCSVImport.Failure.message("Keep the original roll selected while importing.")
+        }
+        isSaving = true
+        defer { isSaving = false }
+        let existing = try await frameDetailStore.exposures(roll: source.roll)
+        let byFrame = Dictionary(grouping: existing) { $0.draft.frameNumber }
+        let createdAt = ATProtoDate(now())
+        var records: [Data] = []
+        var highest = activeRoll.exposuresUsed
+        for row in source.rows {
+            let frame = row.draft.frameNumber
+            let exposureIndex = row.draft.frameExposureIndex ?? 1
+            let sameSlot = byFrame[frame, default: []].filter {
+                ($0.draft.frameExposureIndex ?? 1) == exposureIndex
+            }
+            if sameSlot.contains(where: { current in
+                current.draft.aperture == row.draft.aperture
+                    && current.draft.shutterSpeed == row.draft.shutterSpeed
+                    && current.draft.shotAtISO == row.draft.shotAtISO
+                    && current.draft.note == row.draft.note
+                    && current.takenAt?.date == row.takenAt?.date
+            }) {
+                continue
+            }
+            guard sameSlot.isEmpty else {
+                throw ExposureCSVImport.Failure.line(
+                    row.line, "Frame \(frame) already has exposure \(exposureIndex).")
+            }
+            records.append(try row.draft.record(createdAt: createdAt, takenAt: row.takenAt))
+            highest = max(highest, frame)
+        }
+        guard !records.isEmpty else { return 0 }
+        try await writer.createExposures(records: records)
+        let previousNext = activeRoll.nextFrameNumber
+        activeRoll.exposuresUsed = highest
+        updateSelectedRollInList()
+        if draft.frameNumber == previousNext, !draft.multipleExposure {
+            draft.frameNumber = activeRoll.nextFrameNumber
+        }
+        await loadFrameList(refresh: false)
+        return records.count
+    }
+
     public func beginEditing(_ exposure: ExposureDetail) {
         editingExposure = exposure
     }
