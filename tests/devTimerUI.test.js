@@ -63,6 +63,7 @@ describe("development timer logging", () => {
     const stock = `at://${did}/app.graycard.catalog.filmStock/stock`;
     const firstRoll = `at://${did}/app.graycard.instance.filmRoll/one`;
     const secondRoll = `at://${did}/app.graycard.instance.filmRoll/two`;
+    const createdAt = "2026-08-01T00:00:00.000Z";
     const store = {
       catalog: {
         filmStock: [
@@ -80,13 +81,13 @@ describe("development timer logging", () => {
             uri: firstRoll,
             cid: "cid-roll-one",
             rkey: "one",
-            value: { label: "Tank roll one", stock, status: "exposed" },
+            value: { label: "Tank roll one", stock, status: "exposed", createdAt },
           },
           {
             uri: secondRoll,
             cid: "cid-roll-two",
             rkey: "two",
-            value: { label: "Tank roll two", stock, status: "exposed" },
+            value: { label: "Tank roll two", stock, status: "exposed", createdAt },
           },
         ],
       },

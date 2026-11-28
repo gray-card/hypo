@@ -44,7 +44,7 @@
       "id": "instance-film-roll",
       "identityInputSha256": "9ef9e750ce35e4bf06985e90bb7053eca2041ebffa74a12a2398fe7cb6d1d2fe",
       "inputSha256": "9ef9e750ce35e4bf06985e90bb7053eca2041ebffa74a12a2398fe7cb6d1d2fe",
-      "lexiconSha256": "79a30deb1b50ef9405686f610a27c13eb70f8ceb6d8b93895dc2cb61c061deb7",
+      "lexiconSha256": "dfcdd79dbfdea8ecc589184e2b685d9ba1db912a4c1815b70c9a4091d2119208",
       "lift": {
         "$type": "app.graycard.instance.filmRoll",
         "createdAt": "2026-08-01T08:45:00.000Z",
@@ -103,7 +103,7 @@
       "id": "process-develop-session",
       "identityInputSha256": "0929ce5736c280416105ab92e29855c4f057327fda610fcf9b0de610a2333d9e",
       "inputSha256": "5658ff08939025b85c5ca2bcf582c161bc1fe8793d6fa4100971cabdfd65594b",
-      "lexiconSha256": "73bbd0f22991b331d3b9cd168af3dbb0fd8d394640ca30bdd8785b8d13653e97",
+      "lexiconSha256": "40bc70072b9499659acf1f8d95a87c3be7881fc72c96163872ebeea4e838f14b",
       "lift": {
         "$type": "app.graycard.process.developSession",
         "createdAt": "2026-08-12T14:00:00.000Z",
@@ -150,7 +150,7 @@
       "id": "meter-reading",
       "identityInputSha256": "678c8082050e3bce007b4b1f6189cb68b752f130561bd16361d6cc100f882aa1",
       "inputSha256": "7fe2dfd2f150f087a19301f551e5678f74e6c3f9682e56e1d8a45f09bc86f48c",
-      "lexiconSha256": "862344fceeb99e32495b20640e310e125efcb837048e13e2e8ffeefec058f2a0",
+      "lexiconSha256": "ac3a7266b1cc439ba5386398d91c7c08c19272be31f3f983a8b784320d77da45",
       "lift": {
         "$type": "app.graycard.meter.reading",
         "aperture": "5.6",
@@ -261,7 +261,7 @@
         "takenAt": "2026-08-02T17:42:08.000Z"
       },
       "sourceLexiconSha256": "6acaf24f939148cf6197398da9c42ccf85e4b24406af7501de39de2a0d874063",
-      "targetLexiconSha256": "076cf396b150858ab937dfe983c0f92ca26a221ea77c98e9e8a2fe94bb2e578d"
+      "targetLexiconSha256": "fa209a5d29fb8f5e2eb44abeca856d32eee54734d5b99688bea879875f50b016"
     }
   ]
 }

@@ -557,7 +557,7 @@ export function openManualDevelopment(
   });
 
   return openModal(
-    existing ? "Edit development" : options.initial ? "Repeat development setup" : "Log development batch",
+    existing ? "Edit development" : options.initial ? "Repeat development setup" : "Log completed development",
     [
       el(
         "p",
@@ -647,7 +647,7 @@ export function openManualDevelopment(
       );
       onDone?.();
     },
-    { wide: true, saveLabel: existing ? "Save changes" : "Log development batch" },
+    { wide: true, saveLabel: existing ? "Save changes" : "Log development" },
   );
 }
 

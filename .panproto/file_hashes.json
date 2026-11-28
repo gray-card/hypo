@@ -54,7 +54,7 @@
   "lenses/filter-stacks-v2/source/app/graycard/instance/filmStockpile.json": "2e25558f1154b930bcbb165d5ca7bd0e9de4fc73069b166f3d2ac726417c2e1b",
   "lenses/canonical-shapes-v3/film-stock-lens.json": "8fbe84e61d322f87b69921bd7f540f1e0c3c9a4ef8415b0e3d3b4e53316ea9e5",
   "tests/framesCoverage.test.js": "2f03fa674acb44cbaa512db706188a450bdd86d6e2cc8abca392156fb50eb455",
-  "lexicons/app/graycard/process/developSession.json": "7a82a3b6b20a8be8f5408dc23628a2500e3e64aa2b1781e277df90fc735d503d",
+  "lexicons/app/graycard/process/developSession.json": "72628ee420dac83565994a0d6719abc75a410e7ab22d38e16b7492e0a8d59676",
   "tests/catalog-jsonl-schema.test.js": "758ecc05384dc45230b4cbfa582ada58825bc38410791df115f258c16f020289",
   "packages/domain/src/geo.ts": "cccb491a1b87eb64d1921010979e37b275352afb60991bb0505256814b6e792e",
   "data/lensfun-db/actioncams.xml": "6063b8edd8a0211d6c90c09f6492979cd19e252aa77595fe886a64f4341f28ff",
