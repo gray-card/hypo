@@ -10,6 +10,7 @@ export interface FilmStore {
   readonly catalog: Readonly<Record<string, readonly FilmRecord[] | undefined>>;
   readonly instance: Readonly<Record<string, readonly FilmRecord[] | undefined>>;
   readonly byUri?: ReadonlyMap<string, { layer?: string; kind?: string; item: FilmRecord }>;
+  readonly exposuresByRoll?: ReadonlyMap<string, readonly FilmRecord[]>;
   readonly photoCaptureByPhoto?: ReadonlyMap<string, FilmRecord>;
   readonly workflowTemplates?: readonly FilmRecord[];
   readonly developSessions?: readonly FilmRecord[];
@@ -27,12 +28,22 @@ export interface FilmViewServices {
   readonly stageLabels?: Readonly<Record<string, string>>;
   readonly collections: FilmCollections;
   getStore(): FilmStore;
-  reloadStore(): Promise<void>;
+  reloadStore(options?: { refreshReserveLoad: boolean }): Promise<void>;
   renderLibrary(): void;
   saveRecord(collection: string, value: FilmValue, existing: FilmRecord | null): Promise<string>;
   uploadBlob(file: File, fallbackMime: string): Promise<unknown>;
-  deleteRecord(uri: string): Promise<void>;
-  splitRoll(stockpile: FilmRecord, options: { camera: string | null; label: string | null }): Promise<string>;
+  deleteRecord(uri: string, swapRecord?: string): Promise<void>;
+  splitRoll(
+    stockpile: FilmRecord,
+    options: {
+      rkey: string;
+      camera: string | null;
+      filmBack: string | null;
+      label: string | null;
+      template?: FilmRecord;
+      occurrences?: Readonly<Record<string, number>>;
+    },
+  ): Promise<string>;
   instantiateWorkflow?(
     template: FilmRecord,
     subjects: readonly FilmValue[],
@@ -56,7 +67,7 @@ export interface FilmViewServices {
   isAdvanced(): boolean;
   inspect(record: FilmRecord): void;
   matchGear(exif: FilmValue): FilmValue;
-  getPhotos(): Promise<readonly FilmRecord[]>;
+  getPhotos(options?: { refresh?: boolean }): Promise<readonly FilmRecord[]>;
   blobUrl(blob: unknown): Promise<string | null | undefined>;
   readonly rollStatuses: readonly string[];
   readonly cassetteTypes: readonly string[];

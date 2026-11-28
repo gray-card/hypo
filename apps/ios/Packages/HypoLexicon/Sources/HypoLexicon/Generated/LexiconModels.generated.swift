@@ -73,6 +73,7 @@ public struct AppGraycardCatalogCameraTypeMain: Codable, Hashable, Sendable {
     public var category: AppGraycardDefsCameraCategory?
     public var mount: AppGraycardDefsMount?
     public var format: AppGraycardDefsCaptureFormat?
+    public var backInterface: String?
     public var shutterType: AppGraycardDefsShutterType?
     public var minShutterSpeed: AppGraycardDefsScaledInteger?
     public var maxShutterSpeed: AppGraycardDefsScaledInteger?
@@ -123,6 +124,7 @@ public struct AppGraycardCatalogCameraTypeMain: Codable, Hashable, Sendable {
         category: AppGraycardDefsCameraCategory? = nil,
         mount: AppGraycardDefsMount? = nil,
         format: AppGraycardDefsCaptureFormat? = nil,
+        backInterface: String? = nil,
         shutterType: AppGraycardDefsShutterType? = nil,
         minShutterSpeed: AppGraycardDefsScaledInteger? = nil,
         maxShutterSpeed: AppGraycardDefsScaledInteger? = nil,
@@ -171,6 +173,7 @@ public struct AppGraycardCatalogCameraTypeMain: Codable, Hashable, Sendable {
         self.category = category
         self.mount = mount
         self.format = format
+        self.backInterface = backInterface
         self.shutterType = shutterType
         self.minShutterSpeed = minShutterSpeed
         self.maxShutterSpeed = maxShutterSpeed
@@ -220,6 +223,7 @@ public struct AppGraycardCatalogCameraTypeMain: Codable, Hashable, Sendable {
         case category
         case mount
         case format
+        case backInterface
         case shutterType
         case minShutterSpeed
         case maxShutterSpeed
@@ -941,6 +945,8 @@ public struct AppGraycardCatalogEnlargerTypeMain: Codable, Hashable, Sendable {
     public var lensMount: String?
     public var image: AppGraycardDefsAssetRef?
     public var datasheet: AppGraycardDefsAssetRef?
+    public var documents: [AppGraycardDefsProductDocument]?
+    public var specSources: [AppGraycardDefsSpecSource]?
     public var links: AppGraycardDefsCatalogLinks?
     public var notes: String?
     public var createdAt: ATProtoDate
@@ -957,6 +963,8 @@ public struct AppGraycardCatalogEnlargerTypeMain: Codable, Hashable, Sendable {
         lensMount: String? = nil,
         image: AppGraycardDefsAssetRef? = nil,
         datasheet: AppGraycardDefsAssetRef? = nil,
+        documents: [AppGraycardDefsProductDocument]? = nil,
+        specSources: [AppGraycardDefsSpecSource]? = nil,
         links: AppGraycardDefsCatalogLinks? = nil,
         notes: String? = nil,
         updatedAt: ATProtoDate? = nil,
@@ -971,6 +979,8 @@ public struct AppGraycardCatalogEnlargerTypeMain: Codable, Hashable, Sendable {
         self.lensMount = lensMount
         self.image = image
         self.datasheet = datasheet
+        self.documents = documents
+        self.specSources = specSources
         self.links = links
         self.notes = notes
         self.updatedAt = updatedAt
@@ -986,6 +996,8 @@ public struct AppGraycardCatalogEnlargerTypeMain: Codable, Hashable, Sendable {
         case lensMount
         case image
         case datasheet
+        case documents
+        case specSources
         case links
         case notes
         case createdAt
@@ -1034,6 +1046,8 @@ public struct AppGraycardCatalogEnlargingLensTypeMain: Codable, Hashable, Sendab
     public var coversFormat: AppGraycardDefsNegativeFormat?
     public var image: AppGraycardDefsAssetRef?
     public var datasheet: AppGraycardDefsAssetRef?
+    public var documents: [AppGraycardDefsProductDocument]?
+    public var specSources: [AppGraycardDefsSpecSource]?
     public var links: AppGraycardDefsCatalogLinks?
     public var notes: String?
     public var createdAt: ATProtoDate
@@ -1050,6 +1064,8 @@ public struct AppGraycardCatalogEnlargingLensTypeMain: Codable, Hashable, Sendab
         coversFormat: AppGraycardDefsNegativeFormat? = nil,
         image: AppGraycardDefsAssetRef? = nil,
         datasheet: AppGraycardDefsAssetRef? = nil,
+        documents: [AppGraycardDefsProductDocument]? = nil,
+        specSources: [AppGraycardDefsSpecSource]? = nil,
         links: AppGraycardDefsCatalogLinks? = nil,
         notes: String? = nil,
         updatedAt: ATProtoDate? = nil,
@@ -1064,6 +1080,8 @@ public struct AppGraycardCatalogEnlargingLensTypeMain: Codable, Hashable, Sendab
         self.coversFormat = coversFormat
         self.image = image
         self.datasheet = datasheet
+        self.documents = documents
+        self.specSources = specSources
         self.links = links
         self.notes = notes
         self.updatedAt = updatedAt
@@ -1079,6 +1097,78 @@ public struct AppGraycardCatalogEnlargingLensTypeMain: Codable, Hashable, Sendab
         case coversFormat
         case image
         case datasheet
+        case documents
+        case specSources
+        case links
+        case notes
+        case createdAt
+        case updatedAt
+        case recordType = "$type"
+    }
+}
+
+public struct AppGraycardCatalogFilmBackTypeMain: Codable, Hashable, Sendable {
+    public var make: String
+    public var model: String
+    public var alternativeNames: [String]?
+    public var backInterface: String
+    public var format: AppGraycardDefsCaptureFormat?
+    public var exposuresTotal: Int?
+    public var image: AppGraycardDefsAssetRef?
+    public var datasheet: AppGraycardDefsAssetRef?
+    public var documents: [AppGraycardDefsProductDocument]?
+    public var specSources: [AppGraycardDefsSpecSource]?
+    public var links: AppGraycardDefsCatalogLinks?
+    public var notes: String?
+    public var createdAt: ATProtoDate
+    public var updatedAt: ATProtoDate?
+    public var recordType: String?
+
+    public init(
+        make: String,
+        model: String,
+        backInterface: String,
+        createdAt: ATProtoDate,
+        alternativeNames: [String]? = nil,
+        format: AppGraycardDefsCaptureFormat? = nil,
+        exposuresTotal: Int? = nil,
+        image: AppGraycardDefsAssetRef? = nil,
+        datasheet: AppGraycardDefsAssetRef? = nil,
+        documents: [AppGraycardDefsProductDocument]? = nil,
+        specSources: [AppGraycardDefsSpecSource]? = nil,
+        links: AppGraycardDefsCatalogLinks? = nil,
+        notes: String? = nil,
+        updatedAt: ATProtoDate? = nil,
+        recordType: String? = "app.graycard.catalog.filmBackType"
+    ) {
+        self.make = make
+        self.model = model
+        self.backInterface = backInterface
+        self.createdAt = createdAt
+        self.alternativeNames = alternativeNames
+        self.format = format
+        self.exposuresTotal = exposuresTotal
+        self.image = image
+        self.datasheet = datasheet
+        self.documents = documents
+        self.specSources = specSources
+        self.links = links
+        self.notes = notes
+        self.updatedAt = updatedAt
+        self.recordType = recordType
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case make
+        case model
+        case alternativeNames
+        case backInterface
+        case format
+        case exposuresTotal
+        case image
+        case datasheet
+        case documents
+        case specSources
         case links
         case notes
         case createdAt
@@ -1206,7 +1296,6 @@ public struct AppGraycardCatalogFilmStockMain: Codable, Hashable, Sendable {
     public var isoMax: Int?
     public var filmType: AppGraycardDefsFilmType?
     public var process: AppGraycardDefsFilmProcess?
-    public var format: AppGraycardDefsCaptureFormat?
     public var formats: [AppGraycardDefsCaptureFormat]?
     public var variants: [AppGraycardCatalogFilmStockFormatVariant]?
     public var base: AppGraycardCatalogFilmStockMainBase?
@@ -1251,7 +1340,6 @@ public struct AppGraycardCatalogFilmStockMain: Codable, Hashable, Sendable {
         isoMax: Int? = nil,
         filmType: AppGraycardDefsFilmType? = nil,
         process: AppGraycardDefsFilmProcess? = nil,
-        format: AppGraycardDefsCaptureFormat? = nil,
         formats: [AppGraycardDefsCaptureFormat]? = nil,
         variants: [AppGraycardCatalogFilmStockFormatVariant]? = nil,
         base: AppGraycardCatalogFilmStockMainBase? = nil,
@@ -1294,7 +1382,6 @@ public struct AppGraycardCatalogFilmStockMain: Codable, Hashable, Sendable {
         self.isoMax = isoMax
         self.filmType = filmType
         self.process = process
-        self.format = format
         self.formats = formats
         self.variants = variants
         self.base = base
@@ -1338,7 +1425,6 @@ public struct AppGraycardCatalogFilmStockMain: Codable, Hashable, Sendable {
         case isoMax
         case filmType
         case process
-        case format
         case formats
         case variants
         case base
@@ -3939,7 +4025,9 @@ public struct AppGraycardEditRecipeMainEngine: RawRepresentable, Codable, Hashab
 public struct AppGraycardGalleryDefaultsMain: Codable, Hashable, Sendable {
     public var gallery: ATURI
     public var camera: ATURI?
+    public var filmBack: ATURI?
     public var lens: ATURI?
+    public var filters: [ATURI]?
     public var filmRoll: ATURI?
     public var shoot: ATURI?
     public var location: AppGraycardDefsGeoLocation?
@@ -3954,7 +4042,9 @@ public struct AppGraycardGalleryDefaultsMain: Codable, Hashable, Sendable {
         gallery: ATURI,
         createdAt: ATProtoDate,
         camera: ATURI? = nil,
+        filmBack: ATURI? = nil,
         lens: ATURI? = nil,
+        filters: [ATURI]? = nil,
         filmRoll: ATURI? = nil,
         shoot: ATURI? = nil,
         location: AppGraycardDefsGeoLocation? = nil,
@@ -3967,7 +4057,9 @@ public struct AppGraycardGalleryDefaultsMain: Codable, Hashable, Sendable {
         self.gallery = gallery
         self.createdAt = createdAt
         self.camera = camera
+        self.filmBack = filmBack
         self.lens = lens
+        self.filters = filters
         self.filmRoll = filmRoll
         self.shoot = shoot
         self.location = location
@@ -3981,7 +4073,9 @@ public struct AppGraycardGalleryDefaultsMain: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case gallery
         case camera
+        case filmBack
         case lens
+        case filters
         case filmRoll
         case shoot
         case location
@@ -4277,8 +4371,9 @@ public struct AppGraycardInstanceExposureMain: Codable, Hashable, Sendable {
     public var multipleExposure: Bool?
     public var frameExposureIndex: Int?
     public var camera: ATURI?
+    public var filmBack: ATURI?
     public var lens: ATURI?
-    public var filter: ATURI?
+    public var filters: [ATURI]?
     public var aperture: String?
     public var shutterSpeed: String?
     public var exposureCompensation: String?
@@ -4309,8 +4404,9 @@ public struct AppGraycardInstanceExposureMain: Codable, Hashable, Sendable {
         multipleExposure: Bool? = nil,
         frameExposureIndex: Int? = nil,
         camera: ATURI? = nil,
+        filmBack: ATURI? = nil,
         lens: ATURI? = nil,
-        filter: ATURI? = nil,
+        filters: [ATURI]? = nil,
         aperture: String? = nil,
         shutterSpeed: String? = nil,
         exposureCompensation: String? = nil,
@@ -4339,8 +4435,9 @@ public struct AppGraycardInstanceExposureMain: Codable, Hashable, Sendable {
         self.multipleExposure = multipleExposure
         self.frameExposureIndex = frameExposureIndex
         self.camera = camera
+        self.filmBack = filmBack
         self.lens = lens
-        self.filter = filter
+        self.filters = filters
         self.aperture = aperture
         self.shutterSpeed = shutterSpeed
         self.exposureCompensation = exposureCompensation
@@ -4370,8 +4467,9 @@ public struct AppGraycardInstanceExposureMain: Codable, Hashable, Sendable {
         case multipleExposure
         case frameExposureIndex
         case camera
+        case filmBack
         case lens
-        case filter
+        case filters
         case aperture
         case shutterSpeed
         case exposureCompensation
@@ -4396,6 +4494,48 @@ public struct AppGraycardInstanceExposureMain: Codable, Hashable, Sendable {
     }
 }
 
+public struct AppGraycardInstanceFilmBackMain: Codable, Hashable, Sendable {
+    public var type: ATURI
+    public var nickname: String?
+    public var serialNumber: String?
+    public var notes: String?
+    public var createdAt: ATProtoDate
+    public var updatedAt: ATProtoDate?
+    public var image: LexiconBlobRef?
+    public var recordType: String?
+
+    public init(
+        type: ATURI,
+        createdAt: ATProtoDate,
+        nickname: String? = nil,
+        serialNumber: String? = nil,
+        notes: String? = nil,
+        updatedAt: ATProtoDate? = nil,
+        image: LexiconBlobRef? = nil,
+        recordType: String? = "app.graycard.instance.filmBack"
+    ) {
+        self.type = type
+        self.createdAt = createdAt
+        self.nickname = nickname
+        self.serialNumber = serialNumber
+        self.notes = notes
+        self.updatedAt = updatedAt
+        self.image = image
+        self.recordType = recordType
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case nickname
+        case serialNumber
+        case notes
+        case createdAt
+        case updatedAt
+        case image
+        case recordType = "$type"
+    }
+}
+
 public struct AppGraycardInstanceFilmRollMain: Codable, Hashable, Sendable {
     public var stock: ATURI
     public var label: String?
@@ -4409,13 +4549,13 @@ public struct AppGraycardInstanceFilmRollMain: Codable, Hashable, Sendable {
     public var format: AppGraycardDefsCaptureFormat?
     public var exposuresTotal: Int?
     public var exposuresUsed: Int?
-    public var quantity: Int?
     public var shotAtIso: Int?
     public var developedWith: ATURI?
     public var lab: ATURI?
     public var stockpile: ATURI?
     public var cassetteType: AppGraycardInstanceFilmRollMainCassetteType?
     public var camera: ATURI?
+    public var filmBack: ATURI?
     public var loadedAt: ATProtoDate?
     public var partialAt: ATProtoDate?
     public var exposedAt: ATProtoDate?
@@ -4451,13 +4591,13 @@ public struct AppGraycardInstanceFilmRollMain: Codable, Hashable, Sendable {
         format: AppGraycardDefsCaptureFormat? = nil,
         exposuresTotal: Int? = nil,
         exposuresUsed: Int? = nil,
-        quantity: Int? = nil,
         shotAtIso: Int? = nil,
         developedWith: ATURI? = nil,
         lab: ATURI? = nil,
         stockpile: ATURI? = nil,
         cassetteType: AppGraycardInstanceFilmRollMainCassetteType? = nil,
         camera: ATURI? = nil,
+        filmBack: ATURI? = nil,
         loadedAt: ATProtoDate? = nil,
         partialAt: ATProtoDate? = nil,
         exposedAt: ATProtoDate? = nil,
@@ -4491,13 +4631,13 @@ public struct AppGraycardInstanceFilmRollMain: Codable, Hashable, Sendable {
         self.format = format
         self.exposuresTotal = exposuresTotal
         self.exposuresUsed = exposuresUsed
-        self.quantity = quantity
         self.shotAtIso = shotAtIso
         self.developedWith = developedWith
         self.lab = lab
         self.stockpile = stockpile
         self.cassetteType = cassetteType
         self.camera = camera
+        self.filmBack = filmBack
         self.loadedAt = loadedAt
         self.partialAt = partialAt
         self.exposedAt = exposedAt
@@ -4532,13 +4672,13 @@ public struct AppGraycardInstanceFilmRollMain: Codable, Hashable, Sendable {
         case format
         case exposuresTotal
         case exposuresUsed
-        case quantity
         case shotAtIso
         case developedWith
         case lab
         case stockpile
         case cassetteType
         case camera
+        case filmBack
         case loadedAt
         case partialAt
         case exposedAt
@@ -5104,6 +5244,131 @@ public struct AppGraycardInstanceScannerMain: Codable, Hashable, Sendable {
     }
 }
 
+public struct AppGraycardInstanceScanSetupComponent: Codable, Hashable, Sendable {
+    public var id: String
+    public var role: String
+    public var ref: ATURI?
+    public var label: String?
+    public var settings: [AppGraycardInstanceScanSetupSetting]?
+    public var notes: String?
+
+    public init(
+        id: String,
+        role: String,
+        ref: ATURI? = nil,
+        label: String? = nil,
+        settings: [AppGraycardInstanceScanSetupSetting]? = nil,
+        notes: String? = nil
+    ) {
+        self.id = id
+        self.role = role
+        self.ref = ref
+        self.label = label
+        self.settings = settings
+        self.notes = notes
+    }
+}
+
+public struct AppGraycardInstanceScanSetupConnection: Codable, Hashable, Sendable {
+    public var from: String
+    public var to: String
+    public var relation: String
+    public var notes: String?
+
+    public init(
+        from: String,
+        to: String,
+        relation: String,
+        notes: String? = nil
+    ) {
+        self.from = from
+        self.to = to
+        self.relation = relation
+        self.notes = notes
+    }
+}
+
+public struct AppGraycardInstanceScanSetupMain: Codable, Hashable, Sendable {
+    public var name: String
+    public var method: AppGraycardWorkflowDefsDigitizeMethod?
+    public var components: [AppGraycardInstanceScanSetupComponent]
+    public var connections: [AppGraycardInstanceScanSetupConnection]?
+    public var settings: [AppGraycardInstanceScanSetupSetting]?
+    public var notes: String?
+    public var createdAt: ATProtoDate
+    public var updatedAt: ATProtoDate?
+    public var recordType: String?
+
+    public init(
+        name: String,
+        components: [AppGraycardInstanceScanSetupComponent],
+        createdAt: ATProtoDate,
+        method: AppGraycardWorkflowDefsDigitizeMethod? = nil,
+        connections: [AppGraycardInstanceScanSetupConnection]? = nil,
+        settings: [AppGraycardInstanceScanSetupSetting]? = nil,
+        notes: String? = nil,
+        updatedAt: ATProtoDate? = nil,
+        recordType: String? = "app.graycard.instance.scanSetup"
+    ) {
+        self.name = name
+        self.components = components
+        self.createdAt = createdAt
+        self.method = method
+        self.connections = connections
+        self.settings = settings
+        self.notes = notes
+        self.updatedAt = updatedAt
+        self.recordType = recordType
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case method
+        case components
+        case connections
+        case settings
+        case notes
+        case createdAt
+        case updatedAt
+        case recordType = "$type"
+    }
+}
+
+public struct AppGraycardInstanceScanSetupSetting: Codable, Hashable, Sendable {
+    public var key: String
+    public var value: String
+    public var unit: String?
+
+    public init(
+        key: String,
+        value: String,
+        unit: String? = nil
+    ) {
+        self.key = key
+        self.value = value
+        self.unit = unit
+    }
+}
+
+public struct AppGraycardInstanceScanSetupSnapshot: Codable, Hashable, Sendable {
+    public var name: String
+    public var components: [AppGraycardInstanceScanSetupComponent]
+    public var connections: [AppGraycardInstanceScanSetupConnection]?
+    public var settings: [AppGraycardInstanceScanSetupSetting]?
+
+    public init(
+        name: String,
+        components: [AppGraycardInstanceScanSetupComponent],
+        connections: [AppGraycardInstanceScanSetupConnection]? = nil,
+        settings: [AppGraycardInstanceScanSetupSetting]? = nil
+    ) {
+        self.name = name
+        self.components = components
+        self.connections = connections
+        self.settings = settings
+    }
+}
+
 public struct AppGraycardInstanceStorageLocationMain: Codable, Hashable, Sendable {
     public var name: String
     public var storage: AppGraycardDefsStorage?
@@ -5491,7 +5756,7 @@ public struct AppGraycardMeterReadingMain: Codable, Hashable, Sendable {
     public var exposureCompensation: String?
     public var frameRate: AppGraycardDefsMeasure?
     public var shutterAngle: AppGraycardDefsMeasure?
-    public var filter: ATURI?
+    public var filters: [ATURI]?
     public var filterCompensation: AppGraycardDefsMeasure?
     public var reciprocity: AppGraycardMeterReadingMainReciprocity?
     public var flash: AppGraycardMeterReadingMainFlash?
@@ -5538,7 +5803,7 @@ public struct AppGraycardMeterReadingMain: Codable, Hashable, Sendable {
         exposureCompensation: String? = nil,
         frameRate: AppGraycardDefsMeasure? = nil,
         shutterAngle: AppGraycardDefsMeasure? = nil,
-        filter: ATURI? = nil,
+        filters: [ATURI]? = nil,
         filterCompensation: AppGraycardDefsMeasure? = nil,
         reciprocity: AppGraycardMeterReadingMainReciprocity? = nil,
         flash: AppGraycardMeterReadingMainFlash? = nil,
@@ -5583,7 +5848,7 @@ public struct AppGraycardMeterReadingMain: Codable, Hashable, Sendable {
         self.exposureCompensation = exposureCompensation
         self.frameRate = frameRate
         self.shutterAngle = shutterAngle
-        self.filter = filter
+        self.filters = filters
         self.filterCompensation = filterCompensation
         self.reciprocity = reciprocity
         self.flash = flash
@@ -5629,7 +5894,7 @@ public struct AppGraycardMeterReadingMain: Codable, Hashable, Sendable {
         case exposureCompensation
         case frameRate
         case shutterAngle
-        case filter
+        case filters
         case filterCompensation
         case reciprocity
         case flash
@@ -5714,7 +5979,9 @@ public struct AppGraycardPhotoCaptureMain: Codable, Hashable, Sendable {
     public var medium: AppGraycardWorkflowDefsMedium?
     public var shoot: ATURI?
     public var camera: ATURI?
+    public var filmBack: ATURI?
     public var lens: ATURI?
+    public var filters: [ATURI]?
     public var filmRoll: ATURI?
     public var frameIndex: Int?
     public var location: AppGraycardDefsGeoLocation?
@@ -5732,7 +5999,9 @@ public struct AppGraycardPhotoCaptureMain: Codable, Hashable, Sendable {
         medium: AppGraycardWorkflowDefsMedium? = nil,
         shoot: ATURI? = nil,
         camera: ATURI? = nil,
+        filmBack: ATURI? = nil,
         lens: ATURI? = nil,
+        filters: [ATURI]? = nil,
         filmRoll: ATURI? = nil,
         frameIndex: Int? = nil,
         location: AppGraycardDefsGeoLocation? = nil,
@@ -5748,7 +6017,9 @@ public struct AppGraycardPhotoCaptureMain: Codable, Hashable, Sendable {
         self.medium = medium
         self.shoot = shoot
         self.camera = camera
+        self.filmBack = filmBack
         self.lens = lens
+        self.filters = filters
         self.filmRoll = filmRoll
         self.frameIndex = frameIndex
         self.location = location
@@ -5765,7 +6036,9 @@ public struct AppGraycardPhotoCaptureMain: Codable, Hashable, Sendable {
         case medium
         case shoot
         case camera
+        case filmBack
         case lens
+        case filters
         case filmRoll
         case frameIndex
         case location
@@ -5806,6 +6079,388 @@ public struct AppGraycardPhotoWorkflowMain: Codable, Hashable, Sendable {
         case createdAt
         case updatedAt
         case recordType = "$type"
+    }
+}
+
+public struct AppGraycardPrintExposurePlanExposure: Codable, Hashable, Sendable {
+    public var id: String
+    public var label: String?
+    public var targetNode: ATURI?
+    public var targetLabel: String?
+    public var action: AppGraycardPrintExposurePlanExposureAction
+    public var durationMs: Int
+    public var grade: String?
+    public var filtration: AppGraycardProcessPrintSessionFiltration?
+    public var baseId: String?
+    public var startOffsetMs: Int?
+    public var selections: [AppGraycardPrintExposurePlanSelection]?
+    public var toolNote: String?
+    public var notes: String?
+
+    public init(
+        id: String,
+        action: AppGraycardPrintExposurePlanExposureAction,
+        durationMs: Int,
+        label: String? = nil,
+        targetNode: ATURI? = nil,
+        targetLabel: String? = nil,
+        grade: String? = nil,
+        filtration: AppGraycardProcessPrintSessionFiltration? = nil,
+        baseId: String? = nil,
+        startOffsetMs: Int? = nil,
+        selections: [AppGraycardPrintExposurePlanSelection]? = nil,
+        toolNote: String? = nil,
+        notes: String? = nil
+    ) {
+        self.id = id
+        self.action = action
+        self.durationMs = durationMs
+        self.label = label
+        self.targetNode = targetNode
+        self.targetLabel = targetLabel
+        self.grade = grade
+        self.filtration = filtration
+        self.baseId = baseId
+        self.startOffsetMs = startOffsetMs
+        self.selections = selections
+        self.toolNote = toolNote
+        self.notes = notes
+    }
+}
+
+/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
+public struct AppGraycardPrintExposurePlanExposureAction: RawRepresentable, Codable, Hashable, Sendable {
+    public let rawValue: String
+
+    public init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public static let base = Self("base")
+    public static let dodge = Self("dodge")
+    public static let burn = Self("burn")
+}
+
+public struct AppGraycardPrintExposurePlanMain: Codable, Hashable, Sendable {
+    public var name: String
+    public var referencePhoto: ATURI?
+    public var imageWidth: Int?
+    public var imageHeight: Int?
+    public var exposures: [AppGraycardPrintExposurePlanExposure]
+    public var testStrips: [AppGraycardPrintExposurePlanTestStrip]?
+    public var notes: String?
+    public var createdAt: ATProtoDate
+    public var updatedAt: ATProtoDate?
+    public var recordType: String?
+
+    public init(
+        name: String,
+        exposures: [AppGraycardPrintExposurePlanExposure],
+        createdAt: ATProtoDate,
+        referencePhoto: ATURI? = nil,
+        imageWidth: Int? = nil,
+        imageHeight: Int? = nil,
+        testStrips: [AppGraycardPrintExposurePlanTestStrip]? = nil,
+        notes: String? = nil,
+        updatedAt: ATProtoDate? = nil,
+        recordType: String? = "app.graycard.print.exposurePlan"
+    ) {
+        self.name = name
+        self.exposures = exposures
+        self.createdAt = createdAt
+        self.referencePhoto = referencePhoto
+        self.imageWidth = imageWidth
+        self.imageHeight = imageHeight
+        self.testStrips = testStrips
+        self.notes = notes
+        self.updatedAt = updatedAt
+        self.recordType = recordType
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case referencePhoto
+        case imageWidth
+        case imageHeight
+        case exposures
+        case testStrips
+        case notes
+        case createdAt
+        case updatedAt
+        case recordType = "$type"
+    }
+}
+
+public struct AppGraycardPrintExposurePlanPoint: Codable, Hashable, Sendable {
+    public var x: Int
+    public var y: Int
+
+    public init(
+        x: Int,
+        y: Int
+    ) {
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct AppGraycardPrintExposurePlanSelection: Codable, Hashable, Sendable {
+    public var kind: AppGraycardPrintExposurePlanSelectionKind
+    public var combine: AppGraycardPrintExposurePlanSelectionCombine?
+    public var points: [AppGraycardPrintExposurePlanPoint]
+    public var width: Int?
+    public var feather: Int?
+    public var opacity: Int?
+    public var invert: Bool?
+    public var sourceRegion: ATURI?
+
+    public init(
+        kind: AppGraycardPrintExposurePlanSelectionKind,
+        points: [AppGraycardPrintExposurePlanPoint],
+        combine: AppGraycardPrintExposurePlanSelectionCombine? = nil,
+        width: Int? = nil,
+        feather: Int? = nil,
+        opacity: Int? = nil,
+        invert: Bool? = nil,
+        sourceRegion: ATURI? = nil
+    ) {
+        self.kind = kind
+        self.points = points
+        self.combine = combine
+        self.width = width
+        self.feather = feather
+        self.opacity = opacity
+        self.invert = invert
+        self.sourceRegion = sourceRegion
+    }
+}
+
+/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
+public struct AppGraycardPrintExposurePlanSelectionCombine: RawRepresentable, Codable, Hashable, Sendable {
+    public let rawValue: String
+
+    public init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public static let add = Self("add")
+    public static let subtract = Self("subtract")
+    public static let intersect = Self("intersect")
+}
+
+/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
+public struct AppGraycardPrintExposurePlanSelectionKind: RawRepresentable, Codable, Hashable, Sendable {
+    public let rawValue: String
+
+    public init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public static let brush = Self("brush")
+    public static let polygon = Self("polygon")
+    public static let ellipse = Self("ellipse")
+    public static let linearGradient = Self("linear-gradient")
+}
+
+public struct AppGraycardPrintExposurePlanSnapshot: Codable, Hashable, Sendable {
+    public var name: String
+    public var referencePhoto: ATURI?
+    public var imageWidth: Int?
+    public var imageHeight: Int?
+    public var exposures: [AppGraycardPrintExposurePlanExposure]
+    public var testStrips: [AppGraycardPrintExposurePlanTestStrip]?
+    public var notes: String?
+
+    public init(
+        name: String,
+        exposures: [AppGraycardPrintExposurePlanExposure],
+        referencePhoto: ATURI? = nil,
+        imageWidth: Int? = nil,
+        imageHeight: Int? = nil,
+        testStrips: [AppGraycardPrintExposurePlanTestStrip]? = nil,
+        notes: String? = nil
+    ) {
+        self.name = name
+        self.exposures = exposures
+        self.referencePhoto = referencePhoto
+        self.imageWidth = imageWidth
+        self.imageHeight = imageHeight
+        self.testStrips = testStrips
+        self.notes = notes
+    }
+}
+
+public struct AppGraycardPrintExposurePlanTestStrip: Codable, Hashable, Sendable {
+    public var grade: String?
+    public var baseDurationMs: Int
+    public var incrementMs: Int?
+    public var strips: Int?
+    public var chosenDurationMs: Int?
+    public var notes: String?
+
+    public init(
+        baseDurationMs: Int,
+        grade: String? = nil,
+        incrementMs: Int? = nil,
+        strips: Int? = nil,
+        chosenDurationMs: Int? = nil,
+        notes: String? = nil
+    ) {
+        self.baseDurationMs = baseDurationMs
+        self.grade = grade
+        self.incrementMs = incrementMs
+        self.strips = strips
+        self.chosenDurationMs = chosenDurationMs
+        self.notes = notes
+    }
+}
+
+public struct AppGraycardProcessDevelopmentPlanMain: Codable, Hashable, Sendable {
+    public var name: String
+    public var process: AppGraycardDefsFilmProcess
+    public var tankType: AppGraycardDefsTankType?
+    public var steps: [AppGraycardProcessDevelopmentPlanStep]
+    public var notes: String?
+    public var createdAt: ATProtoDate
+    public var updatedAt: ATProtoDate?
+    public var recordType: String?
+
+    public init(
+        name: String,
+        process: AppGraycardDefsFilmProcess,
+        steps: [AppGraycardProcessDevelopmentPlanStep],
+        createdAt: ATProtoDate,
+        tankType: AppGraycardDefsTankType? = nil,
+        notes: String? = nil,
+        updatedAt: ATProtoDate? = nil,
+        recordType: String? = "app.graycard.process.developmentPlan"
+    ) {
+        self.name = name
+        self.process = process
+        self.steps = steps
+        self.createdAt = createdAt
+        self.tankType = tankType
+        self.notes = notes
+        self.updatedAt = updatedAt
+        self.recordType = recordType
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case process
+        case tankType
+        case steps
+        case notes
+        case createdAt
+        case updatedAt
+        case recordType = "$type"
+    }
+}
+
+public struct AppGraycardProcessDevelopmentPlanSnapshot: Codable, Hashable, Sendable {
+    public var name: String
+    public var process: AppGraycardDefsFilmProcess
+    public var tankType: AppGraycardDefsTankType?
+    public var steps: [AppGraycardProcessDevelopmentPlanStep]
+    public var notes: String?
+
+    public init(
+        name: String,
+        process: AppGraycardDefsFilmProcess,
+        steps: [AppGraycardProcessDevelopmentPlanStep],
+        tankType: AppGraycardDefsTankType? = nil,
+        notes: String? = nil
+    ) {
+        self.name = name
+        self.process = process
+        self.steps = steps
+        self.tankType = tankType
+        self.notes = notes
+    }
+}
+
+public struct AppGraycardProcessDevelopmentPlanStep: Codable, Hashable, Sendable {
+    public var name: String?
+    public var kind: AppGraycardProcessDevelopSessionStepKind?
+    public var roles: [AppGraycardDefsChemistryRole]
+    public var recipe: ATURI?
+    public var chemistries: [ATURI]?
+    public var dilution: String?
+    public var temperatureSetpoint: AppGraycardDefsMeasure?
+    public var publishedTimeSeconds: Int?
+    public var agitationMethod: AppGraycardProcessDevelopSessionAgitationMethod?
+    public var agitationScheme: AppGraycardCatalogDevRecipeAgitation?
+    public var volumeMl: Int?
+    public var notes: String?
+
+    public init(
+        roles: [AppGraycardDefsChemistryRole],
+        name: String? = nil,
+        kind: AppGraycardProcessDevelopSessionStepKind? = nil,
+        recipe: ATURI? = nil,
+        chemistries: [ATURI]? = nil,
+        dilution: String? = nil,
+        temperatureSetpoint: AppGraycardDefsMeasure? = nil,
+        publishedTimeSeconds: Int? = nil,
+        agitationMethod: AppGraycardProcessDevelopSessionAgitationMethod? = nil,
+        agitationScheme: AppGraycardCatalogDevRecipeAgitation? = nil,
+        volumeMl: Int? = nil,
+        notes: String? = nil
+    ) {
+        self.roles = roles
+        self.name = name
+        self.kind = kind
+        self.recipe = recipe
+        self.chemistries = chemistries
+        self.dilution = dilution
+        self.temperatureSetpoint = temperatureSetpoint
+        self.publishedTimeSeconds = publishedTimeSeconds
+        self.agitationMethod = agitationMethod
+        self.agitationScheme = agitationScheme
+        self.volumeMl = volumeMl
+        self.notes = notes
     }
 }
 
@@ -5879,6 +6534,8 @@ public struct AppGraycardProcessDevelopSessionMain: Codable, Hashable, Sendable 
     public var filmRolls: [ATURI]?
     public var process: AppGraycardDefsFilmProcess
     public var steps: [AppGraycardProcessDevelopSessionStep]?
+    public var developmentPlan: ATURI?
+    public var developmentPlanSnapshot: AppGraycardProcessDevelopmentPlanSnapshot?
     public var tankType: AppGraycardDefsTankType?
     public var provenance: AppGraycardDefsProvenance?
     public var fieldProvenance: [AppGraycardDefsFieldProvenance]?
@@ -5898,6 +6555,8 @@ public struct AppGraycardProcessDevelopSessionMain: Codable, Hashable, Sendable 
         createdAt: ATProtoDate,
         filmRolls: [ATURI]? = nil,
         steps: [AppGraycardProcessDevelopSessionStep]? = nil,
+        developmentPlan: ATURI? = nil,
+        developmentPlanSnapshot: AppGraycardProcessDevelopmentPlanSnapshot? = nil,
         tankType: AppGraycardDefsTankType? = nil,
         provenance: AppGraycardDefsProvenance? = nil,
         fieldProvenance: [AppGraycardDefsFieldProvenance]? = nil,
@@ -5915,6 +6574,8 @@ public struct AppGraycardProcessDevelopSessionMain: Codable, Hashable, Sendable 
         self.createdAt = createdAt
         self.filmRolls = filmRolls
         self.steps = steps
+        self.developmentPlan = developmentPlan
+        self.developmentPlanSnapshot = developmentPlanSnapshot
         self.tankType = tankType
         self.provenance = provenance
         self.fieldProvenance = fieldProvenance
@@ -5933,6 +6594,8 @@ public struct AppGraycardProcessDevelopSessionMain: Codable, Hashable, Sendable 
         case filmRolls
         case process
         case steps
+        case developmentPlan
+        case developmentPlanSnapshot
         case tankType
         case provenance
         case fieldProvenance
@@ -6114,6 +6777,8 @@ public struct AppGraycardProcessDigitizeSessionMain: Codable, Hashable, Sendable
     public var filmRolls: [ATURI]?
     public var photos: [ATURI]?
     public var scanner: ATURI?
+    public var scanSetup: ATURI?
+    public var setupSnapshot: AppGraycardInstanceScanSetupSnapshot?
     public var camera: ATURI?
     public var lens: ATURI?
     public var scanProfile: ATURI?
@@ -6140,6 +6805,8 @@ public struct AppGraycardProcessDigitizeSessionMain: Codable, Hashable, Sendable
         filmRolls: [ATURI]? = nil,
         photos: [ATURI]? = nil,
         scanner: ATURI? = nil,
+        scanSetup: ATURI? = nil,
+        setupSnapshot: AppGraycardInstanceScanSetupSnapshot? = nil,
         camera: ATURI? = nil,
         lens: ATURI? = nil,
         scanProfile: ATURI? = nil,
@@ -6164,6 +6831,8 @@ public struct AppGraycardProcessDigitizeSessionMain: Codable, Hashable, Sendable
         self.filmRolls = filmRolls
         self.photos = photos
         self.scanner = scanner
+        self.scanSetup = scanSetup
+        self.setupSnapshot = setupSnapshot
         self.camera = camera
         self.lens = lens
         self.scanProfile = scanProfile
@@ -6189,6 +6858,8 @@ public struct AppGraycardProcessDigitizeSessionMain: Codable, Hashable, Sendable
         case filmRolls
         case photos
         case scanner
+        case scanSetup
+        case setupSnapshot
         case camera
         case lens
         case scanProfile
@@ -6503,6 +7174,8 @@ public struct AppGraycardProcessPrintSessionMain: Codable, Hashable, Sendable {
     public var filtration: AppGraycardProcessPrintSessionFiltration?
     public var testStrip: String?
     public var dodgeBurn: String?
+    public var exposurePlan: ATURI?
+    public var exposurePlanSnapshot: AppGraycardPrintExposurePlanSnapshot?
     public var wetProcess: AppGraycardProcessPrintSessionWetProcess?
     public var altProcess: AppGraycardProcessPrintSessionAltProcess?
     public var digital: AppGraycardProcessPrintSessionDigital?
@@ -6545,6 +7218,8 @@ public struct AppGraycardProcessPrintSessionMain: Codable, Hashable, Sendable {
         filtration: AppGraycardProcessPrintSessionFiltration? = nil,
         testStrip: String? = nil,
         dodgeBurn: String? = nil,
+        exposurePlan: ATURI? = nil,
+        exposurePlanSnapshot: AppGraycardPrintExposurePlanSnapshot? = nil,
         wetProcess: AppGraycardProcessPrintSessionWetProcess? = nil,
         altProcess: AppGraycardProcessPrintSessionAltProcess? = nil,
         digital: AppGraycardProcessPrintSessionDigital? = nil,
@@ -6585,6 +7260,8 @@ public struct AppGraycardProcessPrintSessionMain: Codable, Hashable, Sendable {
         self.filtration = filtration
         self.testStrip = testStrip
         self.dodgeBurn = dodgeBurn
+        self.exposurePlan = exposurePlan
+        self.exposurePlanSnapshot = exposurePlanSnapshot
         self.wetProcess = wetProcess
         self.altProcess = altProcess
         self.digital = digital
@@ -6626,6 +7303,8 @@ public struct AppGraycardProcessPrintSessionMain: Codable, Hashable, Sendable {
         case filtration
         case testStrip
         case dodgeBurn
+        case exposurePlan
+        case exposurePlanSnapshot
         case wetProcess
         case altProcess
         case digital
@@ -7051,7 +7730,7 @@ public struct AppGraycardRuleBatchComparisonOp: RawRepresentable, Codable, Hasha
 
 public struct AppGraycardRuleBatchMain: Codable, Hashable, Sendable {
     public var name: String
-    public var scope: AppGraycardRuleBatchMainScope?
+    public var scope: String?
     public var when: JSONValue
     public var actions: [AppGraycardRuleBatchAction]
     public var notes: String?
@@ -7064,7 +7743,7 @@ public struct AppGraycardRuleBatchMain: Codable, Hashable, Sendable {
         when: JSONValue,
         actions: [AppGraycardRuleBatchAction],
         createdAt: ATProtoDate,
-        scope: AppGraycardRuleBatchMainScope? = nil,
+        scope: String? = nil,
         notes: String? = nil,
         updatedAt: ATProtoDate? = nil,
         recordType: String? = "app.graycard.rule.batch"
@@ -7089,33 +7768,6 @@ public struct AppGraycardRuleBatchMain: Codable, Hashable, Sendable {
         case updatedAt
         case recordType = "$type"
     }
-}
-
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardRuleBatchMainScope: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let gallery = Self("gallery")
-    public static let selection = Self("selection")
-    public static let account = Self("account")
 }
 
 public struct AppGraycardSceneDefsBbox: Codable, Hashable, Sendable {
@@ -7524,6 +8176,7 @@ public struct AppGraycardSessionCaptureMain: Codable, Hashable, Sendable {
     public var startedAt: ATProtoDate?
     public var endedAt: ATProtoDate?
     public var cameras: [ATURI]?
+    public var filmBacks: [ATURI]?
     public var lenses: [ATURI]?
     public var rolls: [ATURI]?
     public var filters: [ATURI]?
@@ -7541,6 +8194,7 @@ public struct AppGraycardSessionCaptureMain: Codable, Hashable, Sendable {
         startedAt: ATProtoDate? = nil,
         endedAt: ATProtoDate? = nil,
         cameras: [ATURI]? = nil,
+        filmBacks: [ATURI]? = nil,
         lenses: [ATURI]? = nil,
         rolls: [ATURI]? = nil,
         filters: [ATURI]? = nil,
@@ -7556,6 +8210,7 @@ public struct AppGraycardSessionCaptureMain: Codable, Hashable, Sendable {
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.cameras = cameras
+        self.filmBacks = filmBacks
         self.lenses = lenses
         self.rolls = rolls
         self.filters = filters
@@ -7572,6 +8227,7 @@ public struct AppGraycardSessionCaptureMain: Codable, Hashable, Sendable {
         case startedAt
         case endedAt
         case cameras
+        case filmBacks
         case lenses
         case rolls
         case filters
@@ -7842,10 +8498,14 @@ public struct AppGraycardWorkflowDefsPort: Codable, Hashable, Sendable {
 
 public struct AppGraycardWorkflowDefsProcessDefaults: Codable, Hashable, Sendable {
     public var camera: ATURI?
+    public var filmBack: ATURI?
     public var lens: ATURI?
     public var filmRoll: ATURI?
     public var chemistry: ATURI?
     public var scanner: ATURI?
+    public var scanSetup: ATURI?
+    public var developmentPlan: ATURI?
+    public var exposurePlan: ATURI?
     public var scanProfile: ATURI?
     public var lab: ATURI?
     public var printer: ATURI?
@@ -7860,10 +8520,14 @@ public struct AppGraycardWorkflowDefsProcessDefaults: Codable, Hashable, Sendabl
 
     public init(
         camera: ATURI? = nil,
+        filmBack: ATURI? = nil,
         lens: ATURI? = nil,
         filmRoll: ATURI? = nil,
         chemistry: ATURI? = nil,
         scanner: ATURI? = nil,
+        scanSetup: ATURI? = nil,
+        developmentPlan: ATURI? = nil,
+        exposurePlan: ATURI? = nil,
         scanProfile: ATURI? = nil,
         lab: ATURI? = nil,
         printer: ATURI? = nil,
@@ -7877,10 +8541,14 @@ public struct AppGraycardWorkflowDefsProcessDefaults: Codable, Hashable, Sendabl
         params: JSONValue? = nil
     ) {
         self.camera = camera
+        self.filmBack = filmBack
         self.lens = lens
         self.filmRoll = filmRoll
         self.chemistry = chemistry
         self.scanner = scanner
+        self.scanSetup = scanSetup
+        self.developmentPlan = developmentPlan
+        self.exposurePlan = exposurePlan
         self.scanProfile = scanProfile
         self.lab = lab
         self.printer = printer
@@ -8187,7 +8855,6 @@ public struct AppGraycardWorkflowDefsTemplateStep: Codable, Hashable, Sendable {
 }
 
 public struct AppGraycardWorkflowRunMain: Codable, Hashable, Sendable {
-    public var photo: ATURI?
     public var subjects: [AppGraycardWorkflowDefsArtifactRef]?
     public var products: [AppGraycardWorkflowDefsArtifactRef]?
     public var medium: AppGraycardWorkflowDefsMedium
@@ -8213,7 +8880,6 @@ public struct AppGraycardWorkflowRunMain: Codable, Hashable, Sendable {
         medium: AppGraycardWorkflowDefsMedium,
         stages: [AppGraycardWorkflowDefsStageLink],
         createdAt: ATProtoDate,
-        photo: ATURI? = nil,
         subjects: [AppGraycardWorkflowDefsArtifactRef]? = nil,
         products: [AppGraycardWorkflowDefsArtifactRef]? = nil,
         template: ATURI? = nil,
@@ -8235,7 +8901,6 @@ public struct AppGraycardWorkflowRunMain: Codable, Hashable, Sendable {
         self.medium = medium
         self.stages = stages
         self.createdAt = createdAt
-        self.photo = photo
         self.subjects = subjects
         self.products = products
         self.template = template
@@ -8256,7 +8921,6 @@ public struct AppGraycardWorkflowRunMain: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case photo
         case subjects
         case products
         case medium
@@ -8307,7 +8971,7 @@ public struct AppGraycardWorkflowRunMainTopology: RawRepresentable, Codable, Has
 }
 
 public struct AppGraycardWorkflowStageCaptureStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStageCaptureStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -8319,10 +8983,11 @@ public struct AppGraycardWorkflowStageCaptureStage: Codable, Hashable, Sendable 
     public var outputs: [AppGraycardWorkflowDefsArtifactRef]?
     public var inputBindings: [AppGraycardWorkflowDefsArtifactBinding]?
     public var outputBindings: [AppGraycardWorkflowDefsArtifactBinding]?
-    public var session: ATURI?
     public var shoot: ATURI?
     public var camera: ATURI?
+    public var filmBack: ATURI?
     public var lens: ATURI?
+    public var filters: [ATURI]?
     public var filmRoll: ATURI?
     public var frameIndex: Int?
     public var temporal: AppGraycardDefsTemporalRef?
@@ -8338,7 +9003,7 @@ public struct AppGraycardWorkflowStageCaptureStage: Codable, Hashable, Sendable 
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStageCaptureStageRecordType,
+        recordType: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         output: AppGraycardWorkflowDefsArtifactRef,
         templateStepId: String? = nil,
@@ -8350,10 +9015,11 @@ public struct AppGraycardWorkflowStageCaptureStage: Codable, Hashable, Sendable 
         outputs: [AppGraycardWorkflowDefsArtifactRef]? = nil,
         inputBindings: [AppGraycardWorkflowDefsArtifactBinding]? = nil,
         outputBindings: [AppGraycardWorkflowDefsArtifactBinding]? = nil,
-        session: ATURI? = nil,
         shoot: ATURI? = nil,
         camera: ATURI? = nil,
+        filmBack: ATURI? = nil,
         lens: ATURI? = nil,
+        filters: [ATURI]? = nil,
         filmRoll: ATURI? = nil,
         frameIndex: Int? = nil,
         temporal: AppGraycardDefsTemporalRef? = nil,
@@ -8380,10 +9046,11 @@ public struct AppGraycardWorkflowStageCaptureStage: Codable, Hashable, Sendable 
         self.outputs = outputs
         self.inputBindings = inputBindings
         self.outputBindings = outputBindings
-        self.session = session
         self.shoot = shoot
         self.camera = camera
+        self.filmBack = filmBack
         self.lens = lens
+        self.filters = filters
         self.filmRoll = filmRoll
         self.frameIndex = frameIndex
         self.temporal = temporal
@@ -8412,10 +9079,11 @@ public struct AppGraycardWorkflowStageCaptureStage: Codable, Hashable, Sendable 
         case outputs
         case inputBindings
         case outputBindings
-        case session
         case shoot
         case camera
+        case filmBack
         case lens
+        case filters
         case filmRoll
         case frameIndex
         case temporal
@@ -8432,33 +9100,8 @@ public struct AppGraycardWorkflowStageCaptureStage: Codable, Hashable, Sendable 
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStageCaptureStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowCaptureStage = Self("app.graycard.workflow#captureStage")
-}
-
 public struct AppGraycardWorkflowStageDevelopStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStageDevelopStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -8484,7 +9127,7 @@ public struct AppGraycardWorkflowStageDevelopStage: Codable, Hashable, Sendable 
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStageDevelopStageRecordType,
+        recordType: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         output: AppGraycardWorkflowDefsArtifactRef,
         templateStepId: String? = nil,
@@ -8563,33 +9206,8 @@ public struct AppGraycardWorkflowStageDevelopStage: Codable, Hashable, Sendable 
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStageDevelopStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowDevelopStage = Self("app.graycard.workflow#developStage")
-}
-
 public struct AppGraycardWorkflowStageDigitalStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStageDigitalStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -8615,7 +9233,7 @@ public struct AppGraycardWorkflowStageDigitalStage: Codable, Hashable, Sendable 
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStageDigitalStageRecordType,
+        recordType: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         output: AppGraycardWorkflowDefsArtifactRef,
         templateStepId: String? = nil,
@@ -8694,33 +9312,8 @@ public struct AppGraycardWorkflowStageDigitalStage: Codable, Hashable, Sendable 
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStageDigitalStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowDigitalStage = Self("app.graycard.workflow#digitalStage")
-}
-
 public struct AppGraycardWorkflowStageDigitizeStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStageDigitizeStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -8746,7 +9339,7 @@ public struct AppGraycardWorkflowStageDigitizeStage: Codable, Hashable, Sendable
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStageDigitizeStageRecordType,
+        recordType: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         output: AppGraycardWorkflowDefsArtifactRef,
         templateStepId: String? = nil,
@@ -8825,33 +9418,8 @@ public struct AppGraycardWorkflowStageDigitizeStage: Codable, Hashable, Sendable
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStageDigitizeStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowDigitizeStage = Self("app.graycard.workflow#digitizeStage")
-}
-
 public struct AppGraycardWorkflowStageEditStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStageEditStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -8877,7 +9445,7 @@ public struct AppGraycardWorkflowStageEditStage: Codable, Hashable, Sendable {
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStageEditStageRecordType,
+        recordType: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         output: AppGraycardWorkflowDefsArtifactRef,
         templateStepId: String? = nil,
@@ -8956,35 +9524,26 @@ public struct AppGraycardWorkflowStageEditStage: Codable, Hashable, Sendable {
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStageEditStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
+public struct AppGraycardWorkflowStageMain: Codable, Hashable, Sendable {
+    public var stage: JSONValue
+    public var recordType: String?
 
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
+    public init(
+        stage: JSONValue,
+        recordType: String? = "app.graycard.workflow.stage"
+    ) {
+        self.stage = stage
+        self.recordType = recordType
     }
 
-    public init(rawValue: String) {
-        self.rawValue = rawValue
+    private enum CodingKeys: String, CodingKey {
+        case stage
+        case recordType = "$type"
     }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowEditStage = Self("app.graycard.workflow#editStage")
 }
 
-public typealias AppGraycardWorkflowStageMain = JSONValue
-
 public struct AppGraycardWorkflowStageOtherStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStageOtherStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -9010,7 +9569,7 @@ public struct AppGraycardWorkflowStageOtherStage: Codable, Hashable, Sendable {
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStageOtherStageRecordType,
+        recordType: String,
         kind: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         output: AppGraycardWorkflowDefsArtifactRef,
@@ -9089,33 +9648,8 @@ public struct AppGraycardWorkflowStageOtherStage: Codable, Hashable, Sendable {
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStageOtherStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowOtherStage = Self("app.graycard.workflow#otherStage")
-}
-
 public struct AppGraycardWorkflowStageOutputStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStageOutputStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -9126,7 +9660,6 @@ public struct AppGraycardWorkflowStageOutputStage: Codable, Hashable, Sendable {
     public var inputBindings: [AppGraycardWorkflowDefsArtifactBinding]?
     public var outputBindings: [AppGraycardWorkflowDefsArtifactBinding]?
     public var target: AppGraycardWorkflowDefsPublishTarget?
-    public var photo: ATURI?
     public var temporal: AppGraycardDefsTemporalRef?
     public var params: JSONValue?
     public var notes: String?
@@ -9140,7 +9673,7 @@ public struct AppGraycardWorkflowStageOutputStage: Codable, Hashable, Sendable {
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStageOutputStageRecordType,
+        recordType: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         templateStepId: String? = nil,
         occurrence: Int? = nil,
@@ -9151,7 +9684,6 @@ public struct AppGraycardWorkflowStageOutputStage: Codable, Hashable, Sendable {
         inputBindings: [AppGraycardWorkflowDefsArtifactBinding]? = nil,
         outputBindings: [AppGraycardWorkflowDefsArtifactBinding]? = nil,
         target: AppGraycardWorkflowDefsPublishTarget? = nil,
-        photo: ATURI? = nil,
         temporal: AppGraycardDefsTemporalRef? = nil,
         params: JSONValue? = nil,
         notes: String? = nil,
@@ -9175,7 +9707,6 @@ public struct AppGraycardWorkflowStageOutputStage: Codable, Hashable, Sendable {
         self.inputBindings = inputBindings
         self.outputBindings = outputBindings
         self.target = target
-        self.photo = photo
         self.temporal = temporal
         self.params = params
         self.notes = notes
@@ -9201,7 +9732,6 @@ public struct AppGraycardWorkflowStageOutputStage: Codable, Hashable, Sendable {
         case inputBindings
         case outputBindings
         case target
-        case photo
         case temporal
         case params
         case notes
@@ -9216,33 +9746,8 @@ public struct AppGraycardWorkflowStageOutputStage: Codable, Hashable, Sendable {
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStageOutputStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowOutputStage = Self("app.graycard.workflow#outputStage")
-}
-
 public struct AppGraycardWorkflowStagePrintStage: Codable, Hashable, Sendable {
-    public var recordType: AppGraycardWorkflowStagePrintStageRecordType
+    public var recordType: String
     public var templateStepId: String?
     public var occurrence: Int?
     public var optional: Bool?
@@ -9267,7 +9772,7 @@ public struct AppGraycardWorkflowStagePrintStage: Codable, Hashable, Sendable {
     public var updatedAt: ATProtoDate?
 
     public init(
-        recordType: AppGraycardWorkflowStagePrintStageRecordType,
+        recordType: String,
         input: AppGraycardWorkflowDefsArtifactRef,
         output: AppGraycardWorkflowDefsArtifactRef,
         templateStepId: String? = nil,
@@ -9343,45 +9848,11 @@ public struct AppGraycardWorkflowStagePrintStage: Codable, Hashable, Sendable {
     }
 }
 
-/// An open AT Protocol known-value string. Unknown values remain decodable for forward compatibility.
-public struct AppGraycardWorkflowStagePrintStageRecordType: RawRepresentable, Codable, Hashable, Sendable {
-    public let rawValue: String
-
-    public init(_ rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        rawValue = try container.decode(String.self)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public static let appGraycardWorkflowPrintStage = Self("app.graycard.workflow#printStage")
-}
-
 public struct AppGraycardWorkflowTemplateMain: Codable, Hashable, Sendable {
     public var name: String
     public var medium: AppGraycardWorkflowDefsMedium
     public var steps: [AppGraycardWorkflowDefsTemplateStep]?
     public var connections: [AppGraycardWorkflowDefsTemplateConnection]?
-    public var defaultCamera: ATURI?
-    public var defaultLens: ATURI?
-    public var defaultFilmRoll: ATURI?
-    public var defaultChemistry: ATURI?
-    public var defaultScanner: ATURI?
-    public var defaultScanProfile: ATURI?
-    public var defaultLab: ATURI?
-    public var stageKinds: [AppGraycardWorkflowDefsStageKind]?
-    public var stageDefaults: [AppGraycardWorkflowTemplateMainStageDefaultsItem]?
     public var notes: String?
     public var createdAt: ATProtoDate
     public var updatedAt: ATProtoDate?
@@ -9394,15 +9865,6 @@ public struct AppGraycardWorkflowTemplateMain: Codable, Hashable, Sendable {
         createdAt: ATProtoDate,
         steps: [AppGraycardWorkflowDefsTemplateStep]? = nil,
         connections: [AppGraycardWorkflowDefsTemplateConnection]? = nil,
-        defaultCamera: ATURI? = nil,
-        defaultLens: ATURI? = nil,
-        defaultFilmRoll: ATURI? = nil,
-        defaultChemistry: ATURI? = nil,
-        defaultScanner: ATURI? = nil,
-        defaultScanProfile: ATURI? = nil,
-        defaultLab: ATURI? = nil,
-        stageKinds: [AppGraycardWorkflowDefsStageKind]? = nil,
-        stageDefaults: [AppGraycardWorkflowTemplateMainStageDefaultsItem]? = nil,
         notes: String? = nil,
         updatedAt: ATProtoDate? = nil,
         links: AppGraycardDefsCatalogLinks? = nil,
@@ -9413,15 +9875,6 @@ public struct AppGraycardWorkflowTemplateMain: Codable, Hashable, Sendable {
         self.createdAt = createdAt
         self.steps = steps
         self.connections = connections
-        self.defaultCamera = defaultCamera
-        self.defaultLens = defaultLens
-        self.defaultFilmRoll = defaultFilmRoll
-        self.defaultChemistry = defaultChemistry
-        self.defaultScanner = defaultScanner
-        self.defaultScanProfile = defaultScanProfile
-        self.defaultLab = defaultLab
-        self.stageKinds = stageKinds
-        self.stageDefaults = stageDefaults
         self.notes = notes
         self.updatedAt = updatedAt
         self.links = links
@@ -9433,42 +9886,10 @@ public struct AppGraycardWorkflowTemplateMain: Codable, Hashable, Sendable {
         case medium
         case steps
         case connections
-        case defaultCamera
-        case defaultLens
-        case defaultFilmRoll
-        case defaultChemistry
-        case defaultScanner
-        case defaultScanProfile
-        case defaultLab
-        case stageKinds
-        case stageDefaults
         case notes
         case createdAt
         case updatedAt
         case links
         case recordType = "$type"
-    }
-}
-
-public struct AppGraycardWorkflowTemplateMainStageDefaultsItem: Codable, Hashable, Sendable {
-    public var kind: AppGraycardWorkflowDefsStageKind
-    public var fields: AppGraycardWorkflowTemplateMainStageDefaultsItemFields?
-
-    public init(
-        kind: AppGraycardWorkflowDefsStageKind,
-        fields: AppGraycardWorkflowTemplateMainStageDefaultsItemFields? = nil
-    ) {
-        self.kind = kind
-        self.fields = fields
-    }
-}
-
-public struct AppGraycardWorkflowTemplateMainStageDefaultsItemFields: Codable, Hashable, Sendable {
-
-    public init(
-
-        )
-    {
-
     }
 }

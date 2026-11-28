@@ -1,4 +1,6 @@
-import { confirmModal, dateField, el, field, localInputToIso, openModal } from "@hypo/ui";
+import { TID } from "@atproto/common-web";
+import { confirmModal, dateField, el, field, localInputToIso, openModal, toast } from "@hypo/ui";
+import { lazyThumbnail } from "@hypo/ui/lazy-thumb";
 import { openAddFrame, syncRollExposureCount } from "./film-frame.ts";
 import { filmStockLabel, framesForRoll, reserveQuantity } from "./film-helpers.ts";
 import type { FilmRecord, FilmValue, FilmViewServices } from "./film-types.ts";
@@ -43,6 +45,7 @@ async function refreshFilm(services: FilmViewServices): Promise<void> {
 export async function maybeRemoveDepletedStockpile(
   stockpile: FilmRecord,
   services: FilmViewServices,
+  swapRecord?: string,
 ): Promise<boolean> {
   const remove = await confirmModal(
     `${stockLabel(services, stockpile.value.stock)} is out of stock. Remove this reserve entry?`,
@@ -53,7 +56,7 @@ export async function maybeRemoveDepletedStockpile(
     },
   );
   if (!remove) return false;
-  await services.deleteRecord(stockpile.uri);
+  await services.deleteRecord(stockpile.uri, swapRecord);
   return true;
 }
 
@@ -66,7 +69,7 @@ export function openDuplicateReserve(stockpile: FilmRecord, services: FilmViewSe
     iso: stock.iso,
     filmType: stock.filmType,
     process: stock.process,
-    format: value.format ?? stock.format,
+    format: value.format ?? (Array.isArray(stock.formats) ? stock.formats[0] : undefined),
     storage: value.storage,
     storageLocation: value.storageLocation,
     quantity: value.quantity,
@@ -75,7 +78,16 @@ export function openDuplicateReserve(stockpile: FilmRecord, services: FilmViewSe
 }
 
 export function openLoadRoll(stockpile: FilmRecord, services: FilmViewServices): void {
+  const rkey = TID.nextStr();
   const cameraSelect = services.instanceSelect("camera", "");
+  const filmBackSelect = services.instanceSelect("filmBack", "");
+  const hasFilmBacks = Boolean((services.getStore().instance.filmBack || []).length);
+  cameraSelect.addEventListener("change", () => {
+    if (cameraSelect.value) filmBackSelect.value = "";
+  });
+  filmBackSelect.addEventListener("change", () => {
+    if (filmBackSelect.value) cameraSelect.value = "";
+  });
   const templateSelect = workflowSelect(services);
   const occurrences = createWorkflowOccurrenceEditor(
     templateSelect,
@@ -91,7 +103,8 @@ export function openLoadRoll(stockpile: FilmRecord, services: FilmViewServices):
         { class: "muted small" },
         "Splits one roll off your reserve and marks it loaded. Its format, batch, expiry and storage carry over.",
       ),
-      field("Into camera", cameraSelect),
+      hasFilmBacks ? field("Into detachable film back", filmBackSelect) : null,
+      field(hasFilmBacks ? "Into camera (without detachable back)" : "Into camera", cameraSelect),
       field("Label", labelInput),
       (services.getStore().workflowTemplates || []).length
         ? field("Start a workflow", templateSelect)
@@ -99,25 +112,36 @@ export function openLoadRoll(stockpile: FilmRecord, services: FilmViewServices):
       occurrences.node,
     ],
     async () => {
-      const previousQuantity = reserveQuantity(stockpile.value);
-      const rollUri = await services.splitRoll(stockpile, {
-        camera: cameraSelect.value || null,
-        label: labelInput.value.trim() || null,
-      });
       const template = (services.getStore().workflowTemplates || []).find((item) => item.uri === templateSelect.value);
-      if (template && services.instantiateWorkflow) {
-        await services.instantiateWorkflow(
-          template,
-          [{ kind: "film-roll-latent", ref: rollUri, label: labelInput.value.trim() || undefined }],
-          { filmRoll: rollUri, camera: cameraSelect.value || undefined },
-          occurrences.read(),
-        );
+      if (templateSelect.value && !template)
+        throw new Error("The selected workflow is unavailable. Choose another workflow.");
+      const rollUri = await services.splitRoll(stockpile, {
+        rkey,
+        camera: cameraSelect.value || null,
+        filmBack: filmBackSelect.value || null,
+        label: labelInput.value.trim() || null,
+        template,
+        occurrences: template ? occurrences.read() : undefined,
+      });
+      try {
+        await services.reloadStore({ refreshReserveLoad: true });
+        const store = services.getStore();
+        const roll = store.instance.filmRoll?.find((record) => record.uri === rollUri);
+        services.renderLibrary();
+        if (!roll) throw new Error("The loaded roll is missing from the refreshed Library.");
+
+        const reserve = store.instance.filmStockpile?.find((record) => record.uri === stockpile.uri);
+        if (reserve && reserveQuantity(reserve.value) === 0) {
+          try {
+            if (await maybeRemoveDepletedStockpile(reserve, services, reserve.cid)) await refreshFilm(services);
+          } catch {
+            toast("Roll loaded. The empty reserve could not be removed.", "err");
+          }
+        }
+        services.openRoll(roll);
+      } catch {
+        toast("Roll loaded. Refresh the Library to see the new roll and reserve count.", "err");
       }
-      if (previousQuantity <= 1) await maybeRemoveDepletedStockpile(stockpile, services);
-      await services.reloadStore();
-      const roll = (services.getStore().instance.filmRoll || []).find((record) => record.uri === rollUri);
-      services.renderLibrary();
-      if (roll) services.openRoll(roll);
     },
   );
 }
@@ -202,7 +226,7 @@ function rollPhotoList(
     }
     if (!photosByUri) {
       try {
-        photosByUri = new Map((await services.getPhotos()).map((photo) => [photo.uri, photo]));
+        photosByUri = new Map((await services.getPhotos({ refresh: false })).map((photo) => [photo.uri, photo]));
       } catch {
         photosByUri = new Map();
       }
@@ -211,19 +235,10 @@ function rollPhotoList(
     for (const [uri, capture] of linked) {
       const frameNumber = capture.value.frameIndex;
       const photo = photosByUri.get(uri);
-      const thumb = el("span", {
-        class: "roll-photo-thumb",
-        style:
-          "width:34px;height:34px;border-radius:5px;background-color:var(--surface-2,#222);background-size:cover;background-position:center;flex:0 0 auto",
+      const thumb = lazyThumbnail(() => (photo ? services.blobUrl(photo.value.photo) : Promise.resolve(null)), {
+        className: "roll-photo-thumb",
+        alt: "",
       });
-      if (photo) {
-        services
-          .blobUrl(photo.value.photo)
-          .then((url) => {
-            if (url) thumb.style.backgroundImage = `url(${url})`;
-          })
-          .catch(() => {});
-      }
       node.append(
         el("div", { class: "frame-row row between" }, [
           el("span", { class: "row", style: "gap:8px;align-items:center" }, [
@@ -383,6 +398,14 @@ export function openRollDetail(
   );
   statusSelect.value = value.status || "loaded";
   const cameraSelect = services.instanceSelect("camera", value.camera || "");
+  const filmBackSelect = services.instanceSelect("filmBack", value.filmBack || "");
+  const hasFilmBacks = Boolean((services.getStore().instance.filmBack || []).length || value.filmBack);
+  cameraSelect.addEventListener("change", () => {
+    if (cameraSelect.value) filmBackSelect.value = "";
+  });
+  filmBackSelect.addEventListener("change", () => {
+    if (filmBackSelect.value) cameraSelect.value = "";
+  });
   const developerSelect = services.instanceSelect("chemistry", value.developedWith || "");
   const labSelect = services.instanceSelect("labAccount", value.lab || "");
   const cassetteSelect = el("select", {}, [
@@ -464,7 +487,8 @@ export function openRollDetail(
       expires.wrap,
       field("Photo (optional)", photoInput),
       field("Status", statusSelect),
-      field("Loaded in camera", cameraSelect),
+      hasFilmBacks ? field("Loaded in detachable film back", filmBackSelect) : null,
+      field(hasFilmBacks ? "Loaded in camera (without detachable back)" : "Loaded in camera", cameraSelect),
       field("Shot at ISO (push/pull)", isoInput),
       field("Developed with (home chemistry)", developerSelect),
       field("Developed at (lab)", labSelect),
@@ -506,6 +530,8 @@ export function openRollDetail(
       if (cameraSelect.value) {
         record.camera = cameraSelect.value;
       } else delete record.camera;
+      if (filmBackSelect.value) record.filmBack = filmBackSelect.value;
+      else delete record.filmBack;
       if (developerSelect.value) record.developedWith = developerSelect.value;
       else delete record.developedWith;
       if (labSelect.value) record.lab = labSelect.value;
@@ -534,15 +560,14 @@ export function openRollDetail(
               label: value.label,
             },
           ],
-          { filmRoll: roll.uri, camera: record.camera },
+          { filmRoll: roll.uri, camera: record.camera, filmBack: record.filmBack },
           occurrences.read(),
         );
       }
-      if (["exposed", "at-lab", "developing", "developed", "scanned", "archived"].includes(record.status)) {
-        await services.reloadStore();
-        await services.advanceWorkflowStage?.("capture", [roll.uri]);
-      }
       await refreshFilm(services);
+      if (["exposed", "at-lab", "developing", "developed", "scanned", "archived"].includes(record.status)) {
+        if (await services.advanceWorkflowStage?.("capture", [roll.uri])) services.renderLibrary();
+      }
     },
     { onClose: options.onClose },
   );

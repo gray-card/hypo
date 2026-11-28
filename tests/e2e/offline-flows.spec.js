@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { setBrowserOffline } from "./network.js";
 
 const PDS_ORIGIN = "http://127.0.0.1:2584";
 const REPO = "did:plc:alice";
@@ -125,11 +126,6 @@ async function waitForDialogSave(dialog) {
       }),
     )
     .toMatch(/^(closed|Saved ✓|Error:)/);
-}
-
-async function setBrowserOffline(page, context, offline) {
-  await context.setOffline(offline);
-  await page.evaluate((value) => window.dispatchEvent(new Event(value ? "offline" : "online")), offline);
 }
 
 test.beforeEach(async ({ request }) => {
@@ -280,15 +276,17 @@ test("an offline gallery metadata edit flushes one swap-protected write", async 
   await expect(galleryRow).toBeVisible();
   await galleryRow.click();
 
+  await page.locator(".gallery-details > summary").click();
   const galleryCard = page
     .locator("#editor-body .card")
-    .filter({ has: page.getByRole("heading", { name: "Gallery" }) });
+    .filter({ has: page.getByRole("heading", { name: "Gallery details" }) });
   const title = galleryCard.getByLabel("Title");
   await expect(title).toHaveValue("Offline metadata fixture");
 
   await setBrowserOffline(page, context, true);
   await title.fill("Edited while offline");
   await title.press("Tab");
+  await galleryCard.getByRole("button", { name: "Save gallery details" }).click();
   await expect.poll(() => writes.length).toBe(0);
   expect((await getRecord(request, GALLERY_COLLECTION, "offline-gallery")).value.title).toBe(
     "Offline metadata fixture",

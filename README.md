@@ -56,7 +56,7 @@ Writes use `putRecord` with the **same record key**, so AT-URIs stay stable, and
 
 ## Features
 
-- **Library:** cameras, lenses, film stockpiles and rolls, multi-role photographic chemistry, scanners, meters, and other working equipment. Gear types carry manufacturer product images and datasheets, with an editable per-type override.
+- **Library:** cameras, detachable film backs, lenses, film stockpiles and rolls, multi-role photographic chemistry, scanners, meters, and other working equipment. Gear types carry manufacturer product images and datasheets, with an editable per-type override.
 - **Lifecycle records:** optional, chronology-checked dates for loading, unloading, lab handoff, development, mixing, discarding, and other film and chemistry milestones.
 - **Development logs:** ordered, editable process stages for simple and multi-bath development, with linked chemistry, dates, planned and actual time and temperature, agitation, volume, and bath disposition. Completed sessions update every linked chemistry's usage totals.
 - **Development timing:** exact recipe rows, source-authorized interpolation, and a separately labeled Ilford-chart estimate for standard black-and-white processing, with published, planned, estimated, and observed times kept distinct.

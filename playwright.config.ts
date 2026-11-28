@@ -4,11 +4,13 @@ const appPort = process.env.HYPO_E2E_APP_PORT || "5173";
 const appUrl = `http://127.0.0.1:${appPort}`;
 const fixtureUrl = "http://127.0.0.1:2584";
 const mobileReleaseTests = [
+  "**/gallery-editing.spec.js",
   "**/hypo.spec.js",
   "**/offline-flows.spec.js",
   "**/modal-scroll.spec.js",
   "**/library-record-routes.spec.js",
   "**/workflow-flows.spec.js",
+  "**/responsive-library.spec.js",
 ];
 
 export default defineConfig({
@@ -41,7 +43,14 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: "**/interaction-performance.spec.js",
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "performance",
+      testMatch: "**/interaction-performance.spec.js",
+      timeout: 60_000,
+      use: { ...devices["Desktop Chrome"], reducedMotion: "no-preference" },
     },
     {
       name: "mobile-chromium",
@@ -51,7 +60,15 @@ export default defineConfig({
     {
       name: "mobile-webkit",
       testMatch: mobileReleaseTests,
-      use: { ...devices["iPhone 13"], browserName: "webkit" },
+      // Linux WebKit spends substantially longer on page setup and rendering.
+      // Budget for complete journeys while bounding each interaction separately.
+      timeout: 90_000,
+      use: {
+        ...devices["iPhone 13"],
+        browserName: "webkit",
+        actionTimeout: 10_000,
+        navigationTimeout: 15_000,
+      },
     },
   ],
   webServer: [

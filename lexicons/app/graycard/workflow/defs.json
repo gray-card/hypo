@@ -91,10 +91,14 @@
       "description": "Typed defaults used to create or populate the process session associated with a stage.",
       "properties": {
         "camera": { "type": "string", "format": "at-uri" },
+        "filmBack": { "type": "string", "format": "at-uri" },
         "lens": { "type": "string", "format": "at-uri" },
         "filmRoll": { "type": "string", "format": "at-uri" },
         "chemistry": { "type": "string", "format": "at-uri" },
         "scanner": { "type": "string", "format": "at-uri" },
+        "scanSetup": { "type": "string", "format": "at-uri" },
+        "developmentPlan": { "type": "string", "format": "at-uri" },
+        "exposurePlan": { "type": "string", "format": "at-uri" },
         "scanProfile": { "type": "string", "format": "at-uri" },
         "lab": { "type": "string", "format": "at-uri" },
         "printer": { "type": "string", "format": "at-uri" },
@@ -105,7 +109,8 @@
         "filters": {
           "type": "array",
           "maxLength": 32,
-          "items": { "type": "string", "format": "at-uri" }
+          "items": { "type": "string", "format": "at-uri" },
+          "description": "Ordered app.graycard.instance.filter resources used by the stage. For capture stages, order follows the light path from the scene toward the film or sensor."
         },
         "recipe": { "type": "string", "format": "at-uri" },
         "method": { "type": "string", "maxLength": 128 },

@@ -13,9 +13,9 @@ import Testing
 }
 
 @Test func generatedLayerCoversEveryRootLexiconRecord() {
-    #expect(GeneratedLexiconMetadata.schemaCount == 59)
-    #expect(GeneratedLexiconMetadata.recordCount == 55)
-    #expect(GeneratedRecordNSID.all.count == 55)
+    #expect(GeneratedLexiconMetadata.schemaCount == 64)
+    #expect(GeneratedLexiconMetadata.recordCount == 60)
+    #expect(GeneratedRecordNSID.all.count == 60)
     #expect(Set(GeneratedRecordNSID.all).count == GeneratedRecordNSID.all.count)
 }
 

@@ -114,9 +114,29 @@ export const CURATED_MOUNT_NAMES = Object.freeze([
   "other",
 ] as const);
 
+// Back interfaces are open text in the lexicon for the same reason as lens
+// mounts: clients can suggest common systems without making the vocabulary a
+// closed compatibility registry.
+export const CURATED_BACK_INTERFACE_NAMES = Object.freeze([
+  "Bronica SQ",
+  "Bronica ETR",
+  "Bronica GS-1",
+  "Hasselblad V",
+  "Mamiya RB67",
+  "Mamiya RZ67",
+  "Mamiya 645",
+  "Rollei 6000",
+  "Contax 645",
+  "Horseman 6x7",
+  "Graflok 2x3",
+  "Graflok 4x5",
+  "other",
+] as const);
+
 export const GEAR_FIELD_ENUM_OPTIONS = Object.freeze({
   apertureStopIncrement: LEXICON_ENUM_OPTIONS.stopFraction,
   base: LEXICON_ENUM_OPTIONS.paperBase,
+  backInterface: CURATED_BACK_INTERFACE_NAMES,
   cassetteType: LEXICON_ENUM_OPTIONS.cassetteType,
   category: LEXICON_ENUM_OPTIONS.cameraCategory,
   contrast: LEXICON_ENUM_OPTIONS.paperContrast,
@@ -153,6 +173,7 @@ export type GearCatalogKind =
   | "enlargerType"
   | "enlargingLensType"
   | "filmStock"
+  | "filmBackType"
   | "filterType"
   | "lab"
   | "lensType"
@@ -168,6 +189,7 @@ export type GearInstanceKind =
   | "enlarger"
   | "enlargingLens"
   | "filmRoll"
+  | "filmBack"
   | "filmStockpile"
   | "filter"
   | "intermediate"
@@ -243,6 +265,12 @@ export const GEAR_CATALOG_FORM_META = {
     { key: "alternativeNames", label: "Alternative names", control: "string-list" },
     { key: "mount", label: "Mount", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.mount },
     { key: "format", label: "Format", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.format },
+    {
+      key: "backInterface",
+      label: "Detachable back interface",
+      control: "enum",
+      options: GEAR_FIELD_ENUM_OPTIONS.backInterface,
+    },
     { key: "category", label: "Category", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.category },
     { key: "minShutterSpeed", label: "Fastest shutter (e.g. 1/8000)", control: "scaled" },
     { key: "maxShutterSpeed", label: "Slowest shutter (e.g. 30s)", control: "scaled" },
@@ -275,7 +303,7 @@ export const GEAR_CATALOG_FORM_META = {
     { key: "make", label: "Make" },
     { key: "model", label: "Model", required: true },
     { key: "focalLengthMm", label: "Focal length (mm)", control: "integer" },
-    { key: "maxAperture", label: "Max aperture (f)", control: "scaled" },
+    { key: "maxAperture", label: "Max aperture (f)", control: "measure", unit: "f-number" },
     { key: "mount", label: "Mount", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.mount },
     { key: "coversFormat", label: "Covers format", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.coversFormat },
   ]),
@@ -286,11 +314,26 @@ export const GEAR_CATALOG_FORM_META = {
     { key: "filmType", label: "Film type", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.filmType },
     { key: "process", label: "Process", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.process },
   ]),
+  filmBackType: gearForm("app.graycard.catalog.filmBackType", [
+    { key: "make", label: "Make", required: true },
+    { key: "model", label: "Model", required: true },
+    { key: "alternativeNames", label: "Alternative names", control: "string-list" },
+    {
+      key: "backInterface",
+      label: "Back interface",
+      required: true,
+      control: "enum",
+      options: GEAR_FIELD_ENUM_OPTIONS.backInterface,
+    },
+    { key: "format", label: "Format", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.format },
+    { key: "exposuresTotal", label: "Nominal frames", control: "integer" },
+  ]),
   filterType: gearForm("app.graycard.catalog.filterType", [
     { key: "make", label: "Make" },
     { key: "name", label: "Name", required: true },
     { key: "filterKind", label: "Kind", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.filterKind },
     { key: "threadDiameterMm", label: "Thread size (mm)", control: "integer" },
+    { key: "factorStops", label: "Light loss (stops)", control: "measure", unit: "stop" },
   ]),
   lab: gearForm("app.graycard.catalog.lab", [
     { key: "name", label: "Name", required: true },
@@ -385,9 +428,12 @@ export const GEAR_INSTANCE_FORM_META = {
       { key: "replenishedAt", label: "Replenished", control: "datetime" },
       { key: "exhaustedAt", label: "Exhausted", control: "datetime" },
       { key: "discardedAt", label: "Discarded", control: "datetime" },
+      { key: "volumeMl", label: "Starting volume (mL)", control: "integer" },
+      { key: "volumeRemainingMl", label: "Remaining volume (mL)", control: "integer" },
       { key: "rollsProcessed", label: "Rolls processed", control: "integer" },
       { key: "sessionsUsed", label: "Sessions used", control: "integer" },
       { key: "maxRollsRecommended", label: "Maximum recommended rolls", control: "integer" },
+      { key: "storageLocation", label: "Storage location", control: "at-uri", targetKind: "storageLocation" },
     ],
     { catalogKind: "chemistryType", field: "type" },
   ),
@@ -415,6 +461,7 @@ export const GEAR_INSTANCE_FORM_META = {
       { key: "format", label: "Format", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.format },
       { key: "status", label: "Status", control: "enum", options: GEAR_FIELD_ENUM_OPTIONS.status },
       { key: "camera", label: "Camera", control: "at-uri", targetKind: "camera" },
+      { key: "filmBack", label: "Film back", control: "at-uri", targetKind: "filmBack" },
       { key: "shotAtIso", label: "Shot at ISO (push/pull)", control: "integer" },
       { key: "exposuresTotal", label: "Total frames", control: "integer" },
       { key: "emulsionBatch", label: "Emulsion batch" },
@@ -439,6 +486,14 @@ export const GEAR_INSTANCE_FORM_META = {
       { key: "archivedAt", label: "Archived", control: "datetime" },
     ],
     { catalogKind: "filmStock", field: "stock" },
+  ),
+  filmBack: gearForm(
+    "app.graycard.instance.filmBack",
+    [
+      { key: "nickname", label: "Nickname (e.g. “SQ back 1”)" },
+      { key: "serialNumber", label: "Serial number" },
+    ],
+    { catalogKind: "filmBackType", field: "type" },
   ),
   filmStockpile: gearForm(
     "app.graycard.instance.filmStockpile",
@@ -590,6 +645,7 @@ export const RECORD_SCHEMA_META = {
     "Enlarging lens",
     "Enlarging lenses",
   ),
+  "app.graycard.catalog.filmBackType": meta("app.graycard.catalog.filmBackType", "Film back", "Film backs"),
   "app.graycard.catalog.filmStock": meta("app.graycard.catalog.filmStock", "Film stock", "Film stocks", {
     fields: FILM_TECHNICAL_FIELDS,
   }),
@@ -617,6 +673,7 @@ export const RECORD_SCHEMA_META = {
     "Enlarging lenses",
   ),
   "app.graycard.instance.exposure": meta("app.graycard.instance.exposure", "Exposure", "Exposures"),
+  "app.graycard.instance.filmBack": meta("app.graycard.instance.filmBack", "Film back", "Film backs"),
   "app.graycard.instance.filmRoll": meta("app.graycard.instance.filmRoll", "Roll", "Rolls"),
   "app.graycard.instance.filmStockpile": meta(
     "app.graycard.instance.filmStockpile",
@@ -631,6 +688,7 @@ export const RECORD_SCHEMA_META = {
   "app.graycard.instance.meter": meta("app.graycard.instance.meter", "Meter", "Meter"),
   "app.graycard.instance.printer": meta("app.graycard.instance.printer", "Printer", "Printers"),
   "app.graycard.instance.scanner": meta("app.graycard.instance.scanner", "Scanner", "Scanners"),
+  "app.graycard.instance.scanSetup": meta("app.graycard.instance.scanSetup", "Scanning setup", "Scanning setups"),
   "app.graycard.instance.storageLocation": meta("app.graycard.instance.storageLocation", "Storage location", "Storage"),
   "app.graycard.meter.calibration": meta("app.graycard.meter.calibration", "Calibration", "Calibration"),
   "app.graycard.meter.reading": meta("app.graycard.meter.reading", "Reading", "Reading"),
@@ -640,6 +698,16 @@ export const RECORD_SCHEMA_META = {
   "app.graycard.photo.workflow": meta("app.graycard.photo.workflow", "Workflow", "Workflow", {
     collection: "Photo workflow",
   }),
+  "app.graycard.print.exposurePlan": meta(
+    "app.graycard.print.exposurePlan",
+    "Print exposure plan",
+    "Print exposure plans",
+  ),
+  "app.graycard.process.developmentPlan": meta(
+    "app.graycard.process.developmentPlan",
+    "Processing sequence",
+    "Processing sequences",
+  ),
   "app.graycard.process.developSession": meta(
     "app.graycard.process.developSession",
     "Develop session",
@@ -733,6 +801,7 @@ export const EXTERNAL_COLLECTION_LABELS = Object.freeze({
 
 export const GEAR_GROUPS = [
   { kind: "camera", icon: "camera" },
+  { kind: "filmBack", icon: "film" },
   { kind: "lens", icon: "camera" },
   { kind: "filmRoll", icon: "film" },
   { kind: "chemistry", icon: "package" },

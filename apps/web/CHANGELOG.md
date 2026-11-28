@@ -1,0 +1,64 @@
+# @hypo/web
+
+## 1.11.5
+
+### Patch Changes
+
+- Keep taps on the mobile Library section menu working while data refreshes.
+- Open roll, gear, session, and gallery editors from data already on the device. Keep existing lists usable while they refresh.
+- Start checking for Following updates as soon as your session is ready.
+
+## 1.11.4
+
+### Patch Changes
+
+- Use the repository record type when saving workflow stages. Workflow starts, stage updates, and imports now use an encoding accepted by the account server.
+- Save a loaded roll, its reserve count, and any selected workflow together. If a save fails, retry from the same form without creating a duplicate roll. Loading from reserve requires a connection.
+
+## 1.11.3
+
+### Patch Changes
+
+- 81d3b7a: Count shared gallery gear and film backs in gallery coverage badges using the same inheritance rules as the photo inspector. Preserve photo-specific overrides, including explicitly empty filter stacks.
+
+## 1.11.2
+
+### Patch Changes
+
+- e0921cc: Show film-back make and model in gear labels. When a referenced gear type is unavailable, show a readable label with any saved nickname and serial number instead of a raw AT-URI.
+
+## 1.11.1
+
+### Patch Changes
+
+- Keep the mobile Library section menu open across refreshes so a section can still be selected while refreshed data arrives.
+- 9aef5f3: Treat an absent saved OAuth session as a normal signed-out state. First-time visitors no longer see a session-restoration error before signing in.
+
+## 1.11.0
+
+### Minor Changes
+
+- Separate chemistry roles into readable category chips in resource lists and status cards. Avoid duplicate role words in product labels and preserve category distinctions in selectors.
+- Separate chemistry volume meters from roll-usage counts. Keep meter widths independent of labels, show both measurements when recorded, and label unknown values and reached or exceeded roll limits explicitly.
+- Fix crowded photo toolbars, stretched checkbox spacing, uneven chemistry columns, and misaligned development filters and stage fields. Add screenshot audits and geometry checks across resource, roll, and session screens in both themes.
+- Use shared page framing, headings, panel density, and disclosures across gallery, Library, and session screens. Align photo EXIF rows despite missing or wrapped captions, refresh coverage badges after saves, and respect both themes.
+- Add a gallery contact sheet with a persistent photo inspector, compact gallery settings, selection-scoped batch controls, and shared gear overrides. Keep drafts when navigating photos and reveal invalid fields on save. Replace gallery autosaving and immediate reordering writes with explicit saving, retain pending changes after failures, and keep mobile save controls above navigation.
+
+## 1.10.0
+
+### Minor Changes
+
+- 97f7555: Add reusable modular camera-scanning setups, film-processing sequences, and image-grounded print exposure plans with brush, polygon, ellipse, gradient, scene-region import, and timed dodge/burn steps. Snapshot the selected plan in development and print sessions, connect plans and scanning setups to workflow defaults and preview-first batch rules, and report broken process links and plans in Data Quality.
+
+## 1.9.0
+
+### Minor Changes
+
+- 8a0a36d: Add sourced enlarger and enlarging-lens catalogues to Library, including Omega
+  B-22 equipment, and use those catalogues exclusively for add-gear suggestions.
+
+## 1.8.1
+
+### Patch Changes
+
+- 23aa7b3: Keep gallery uploads from using temporary record URIs, retry writes that race a concurrent outbox flush, and reopen IndexedDB connections that close before a record or schema-custody transaction starts. Never silently replace a failed browser database with a volatile queue. Report failed local queue writes instead of presenting them as saved, and give people clear next steps for common storage, sync, and conflict errors.

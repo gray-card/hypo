@@ -40,10 +40,11 @@ function createOAuthClient(pdsOrigin) {
     async init() {
       try {
         const stored = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-        return stored?.did ? { session: sessionFor(stored) } : {};
+        // Match BrowserOAuthClient.init(): no saved session returns undefined.
+        return stored?.did ? { session: sessionFor(stored) } : undefined;
       } catch {
         localStorage.removeItem(SESSION_KEY);
-        return {};
+        return undefined;
       }
     },
     async signIn(handle) {
@@ -78,6 +79,7 @@ function createAgent(pdsOrigin) {
           createRecord: procedure("com.atproto.repo.createRecord"),
           putRecord: procedure("com.atproto.repo.putRecord"),
           deleteRecord: procedure("com.atproto.repo.deleteRecord"),
+          applyWrites: procedure("com.atproto.repo.applyWrites"),
           async uploadBlob(bytes, options = {}) {
             const response = await fetch(new URL("/xrpc/com.atproto.repo.uploadBlob", pdsOrigin), {
               method: "POST",
@@ -95,6 +97,7 @@ function createAgent(pdsOrigin) {
           },
         },
         sync: {
+          getLatestCommit: query("com.atproto.sync.getLatestCommit"),
           async getBlob(input, options = {}) {
             const response = await fetch(
               `${pdsOrigin}/xrpc/com.atproto.sync.getBlob?${new URLSearchParams(input).toString()}`,

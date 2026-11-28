@@ -65,8 +65,23 @@ function makeStore() {
 }
 
 describe("catalogLabel", () => {
+  it("keeps chemistry roles separate when requested and avoids repeating roles already in names", () => {
+    expect(catalogLabel("chemistryType", { brand: "Ilford", name: "Rapid Fixer", roles: ["fixer"] })).toBe(
+      "Ilford Rapid Fixer",
+    );
+    expect(catalogLabel("chemistryType", { brand: "Kodak", name: "Indicator Stop Bath", roles: ["stop"] })).toBe(
+      "Kodak Indicator Stop Bath",
+    );
+    const product = { brand: "Kodak", name: "Flexicolor C-41", roles: ["bleach"] };
+    expect(catalogLabel("chemistryType", product)).toBe("Kodak Flexicolor C-41 bleach");
+    expect(catalogLabel("chemistryType", product, { includeRoles: false })).toBe("Kodak Flexicolor C-41");
+    expect(catalogLabel("chemistryType", {}, { includeRoles: false })).toBe("Chemistry");
+  });
   it("labels cameras, film, and multi-role chemistry", () => {
     expect(catalogLabel("cameraType", { make: "Leica", model: "M6" })).toBe("Leica M6");
+    expect(catalogLabel("filmBackType", { make: "Bronica", model: "SQ 120 Film Back" })).toBe(
+      "Bronica SQ 120 Film Back",
+    );
     expect(catalogLabel("filmStock", { brand: "Kodak", name: "Portra 400" })).toBe("Kodak Portra 400");
     expect(
       catalogLabel("chemistryType", { brand: "CineStill", name: "Df96", roles: ["film-developer", "fixer"] }),
@@ -75,6 +90,22 @@ describe("catalogLabel", () => {
 });
 
 describe("instanceLabel", () => {
+  it("labels film backs with make, model, nickname, and serial number", () => {
+    const store = {
+      catalog: { filmBackType: [{ uri: "at://back-type", value: { make: "Bronica", model: "SQ 120" } }] },
+    };
+    expect(instanceLabel("filmBack", { type: "at://back-type", nickname: "Color", serialNumber: "123" }, store)).toBe(
+      "Color · Bronica SQ 120 · 123",
+    );
+  });
+  it.each(["filmBack", "camera", "lens"])("uses a readable fallback for an unavailable %s type", (kind) => {
+    const labels = { filmBack: "Film back", camera: "Camera", lens: "Lens" };
+    const store = { catalog: {} };
+    expect(instanceLabel(kind, { type: "at://missing-type" }, store)).toBe(`${labels[kind]} (details unavailable)`);
+    expect(instanceLabel(kind, { type: "at://missing-type", nickname: "Spare", serialNumber: "123" }, store)).toBe(
+      `Spare · ${labels[kind]} (details unavailable) · 123`,
+    );
+  });
   it("combines nickname, type, and serial", () => {
     const { store, cam } = makeStore();
     expect(instanceLabel("camera", cam.value, store)).toBe("black M6 · Leica M6 · 123");
@@ -92,11 +123,19 @@ describe("instanceLabel", () => {
 
 describe("resolvePhotoCapture", () => {
   it("prefers per-photo capture over gallery defaults", () => {
-    const capture = { value: { camera: "at://cam-a" } };
-    const defaults = { value: { camera: "at://cam-b", lens: "at://lens-b" } };
+    const capture = { value: { camera: "at://cam-a", filmBack: "at://back-a" } };
+    const defaults = { value: { camera: "at://cam-b", filmBack: "at://back-b", lens: "at://lens-b" } };
     const r = resolvePhotoCapture(capture, defaults);
     expect(r.camera).toBe("at://cam-a");
+    expect(r.filmBack).toBe("at://back-a");
     expect(r.lens).toBe("at://lens-b");
+  });
+
+  it("uses an explicit ordered photo filter stack before gallery defaults", () => {
+    const capture = { value: { filters: ["at://filter/red", "at://filter/polarizer"] } };
+    const defaults = { value: { filters: ["at://filter/yellow"] } };
+    expect(resolvePhotoCapture(capture, defaults).filters).toEqual(["at://filter/red", "at://filter/polarizer"]);
+    expect(resolvePhotoCapture({ value: {} }, defaults).filters).toEqual(["at://filter/yellow"]);
   });
 });
 
@@ -203,10 +242,15 @@ describe("savePhotoCapture — frame position on the roll", () => {
       uri: `${PHOTO.replace("social.grain.photo", "app.graycard.photo.capture")}`,
       cid: "cid0",
       rkey: "cap1",
-      value: { photo: PHOTO, filmRoll: ROLL, createdAt: "2026-01-01T00:00:00Z" },
+      value: {
+        photo: PHOTO,
+        filmRoll: ROLL,
+        filters: ["at://did:plc:test/app.graycard.instance.filter/yellow"],
+        createdAt: "2026-01-01T00:00:00Z",
+      },
       schemaRuntime: {
-        nativeVersion: "lexicons-v1",
-        viewVersion: "lexicons-v1",
+        nativeVersion: "lexicons-v4",
+        viewVersion: "lexicons-v4",
         chainIds: [],
       },
     };
@@ -214,6 +258,7 @@ describe("savePhotoCapture — frame position on the roll", () => {
     expect(agent.put).toHaveLength(1);
     expect(agent.put[0].rkey).toBe("cap1");
     expect(agent.put[0].record.frameIndex).toBe(7);
+    expect(agent.put[0].record.filters).toEqual(["at://did:plc:test/app.graycard.instance.filter/yellow"]);
     expect(saved.schemaRuntime).toBe(existing.schemaRuntime);
   });
 });

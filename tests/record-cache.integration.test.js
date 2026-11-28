@@ -3,6 +3,8 @@ import { BlobRef as AtprotoBlobRef } from "@atproto/lexicon";
 import { CID } from "multiformats/cid";
 import { listRecords, recordStore } from "../src/grain.js";
 import { NS, deleteRecord, loadStore, readStoreSnapshot, saveRecord } from "../src/graycard.js";
+import * as legacyShapes from "../src/legacyShapeMigration.ts";
+import { RECORD_NSID_LIST } from "@hypo/lexicon";
 import { openRepositoryRecordCache } from "@hypo/store";
 import { mockAgent } from "./setup.js";
 
@@ -11,6 +13,53 @@ const BLOB_CID = "bafkreifqn5r4ki5vm4w55xd6qhot5gz6b3tvw7athjuwk4vkz6ppf5zo24";
 afterEach(() => setOnline(true));
 
 describe("record-cache read policy", () => {
+  it("repairs Hypo 1.5.0 chemistry integers with a swap-protected, lossless write", async () => {
+    const did = "did:plc:chemistry-writer-recovery";
+    const collection = NS.instance.chemistry;
+    const uri = `at://${did}/${collection}/working`;
+    const original = {
+      uri,
+      cid: "cid-invalid-chemistry",
+      value: {
+        $type: collection,
+        type: `at://${did}/${NS.catalog.chemistryType}/d76`,
+        nickname: "D-76 stock · working bottle",
+        notes: "Preserve this entered note exactly.",
+        status: "discarded",
+        mixedAt: "2026-08-12T21:30:00.000Z",
+        createdAt: "2026-08-13T10:31:12.084Z",
+        updatedAt: "2026-09-26T01:40:28.319Z",
+        rollsProcessed: 10,
+        maxRollsRecommended: "10",
+      },
+    };
+    const agent = statefulAgent(did, collection, [original]);
+    agent.com.atproto.repo.putRecord = vi.fn(agent.com.atproto.repo.putRecord);
+
+    const [repaired] = await listRecords(agent, did, collection);
+
+    expect(agent.com.atproto.repo.putRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repo: did,
+        collection,
+        rkey: "working",
+        swapRecord: original.cid,
+        record: {
+          ...original.value,
+          maxRollsRecommended: 10,
+        },
+      }),
+      expect.objectContaining({ signal: undefined }),
+    );
+    expect(repaired).toMatchObject({
+      uri,
+      value: {
+        ...original.value,
+        maxRollsRecommended: 10,
+      },
+    });
+  });
+
   it("restores a Grain BlobRef after the cache structured-clones it", async () => {
     const did = "did:plc:structured-clone-cache";
     const collection = "social.grain.photo";
@@ -96,7 +145,7 @@ describe("record-cache read policy", () => {
     await loadStore(agent, did);
     const firstLoadCollections = agent.com.atproto.repo.listRecords.mock.calls.map(([request]) => request.collection);
     const collectionsPerStore = firstLoadCollections.length;
-    expect(collectionsPerStore).toBeGreaterThan(0);
+    expect(new Set(firstLoadCollections)).toEqual(new Set(RECORD_NSID_LIST));
     expect(new Set(firstLoadCollections).size).toBe(collectionsPerStore);
     expect(agent.com.atproto.repo.listRecords).toHaveBeenCalledTimes(collectionsPerStore);
     await loadStore(agent, did);
@@ -105,24 +154,64 @@ describe("record-cache read policy", () => {
     expect(agent.com.atproto.repo.listRecords).toHaveBeenCalledTimes(collectionsPerStore * 2);
   });
 
+  it("populates and indexes every generated record collection in the shared store", async () => {
+    const did = "did:plc:allrecordtypes000000000";
+    const collection = NS.artifact;
+    const artifact = {
+      uri: `at://${did}/${collection}/negative`,
+      cid: "cid-negative",
+      value: { kind: "film-negative", label: "Sheet 1", createdAt: "2026-10-25T12:00:00.000Z" },
+    };
+    const agent = statefulAgent(did, collection, [artifact]);
+
+    const store = await readStoreSnapshot(agent, did, { refresh: true });
+
+    expect(Object.keys(store.recordsByCollection)).toEqual(expect.arrayContaining(RECORD_NSID_LIST));
+    expect(Object.keys(store.recordsByCollection)).toHaveLength(RECORD_NSID_LIST.length);
+    expect(store.recordsByCollection[collection]).toEqual([expect.objectContaining(artifact)]);
+    expect(store.byUri.get(artifact.uri)).toMatchObject({
+      layer: "other",
+      collection,
+      item: expect.objectContaining(artifact),
+    });
+  });
+
+  it("shares the post-migration refresh once and leaves later snapshot reads on the cache", async () => {
+    const did = "did:plc:shared-migration-refresh";
+    const agent = statefulAgent(did, NS.instance.camera, []);
+    const migration = vi.spyOn(legacyShapes, "migrateLegacyShapes").mockResolvedValue({ migrated: true });
+    try {
+      await Promise.all([readStoreSnapshot(agent, did), readStoreSnapshot(agent, did)]);
+      expect(agent.reads).toBe(RECORD_NSID_LIST.length);
+      await readStoreSnapshot(agent, did);
+      expect(agent.reads).toBe(RECORD_NSID_LIST.length);
+      await readStoreSnapshot(agent, did, { refresh: true });
+      expect(agent.reads).toBe(2 * RECORD_NSID_LIST.length);
+    } finally {
+      migration.mockRestore();
+    }
+  });
+
   it("returns remote plus pending operations without another network read", async () => {
     const did = "did:plc:remote-plus-pending";
     const collection = NS.instance.camera;
     const firstUri = `at://${did}/${collection}/first`;
     const removedUri = `at://${did}/${collection}/removed`;
+    const type = `at://${did}/${NS.catalog.cameraType}/camera`;
+    const createdAt = "2026-08-12T00:00:00.000Z";
     const agent = statefulAgent(did, collection, [
-      { uri: firstUri, cid: "cid-first", value: { nickname: "remote first" } },
-      { uri: removedUri, cid: "cid-removed", value: { nickname: "remote removed" } },
+      { uri: firstUri, cid: "cid-first", value: { nickname: "remote first", type, createdAt } },
+      { uri: removedUri, cid: "cid-removed", value: { nickname: "remote removed", type, createdAt } },
     ]);
     await listRecords(agent, did, collection);
     setOnline(false);
-    await saveRecord(agent, did, collection, { nickname: "pending create" }, null);
+    await saveRecord(agent, did, collection, { nickname: "pending create", type, createdAt }, null);
     await saveRecord(
       agent,
       did,
       collection,
-      { nickname: "pending put" },
-      { uri: firstUri, cid: "cid-first", rkey: "first", value: { nickname: "remote first" } },
+      { nickname: "pending put", type, createdAt },
+      { uri: firstUri, cid: "cid-first", rkey: "first", value: { nickname: "remote first", type, createdAt } },
     );
     await deleteRecord(agent, did, removedUri);
 
@@ -201,6 +290,40 @@ describe("record-cache read policy", () => {
       expect.objectContaining({ uri: `at://${did}/${collection}/frame-1` }),
     ]);
     expect(agent.reads).toBe(1);
+  });
+
+  it("keeps an acknowledged edit when a stale background list response arrives later", async () => {
+    const did = "did:plc:background-read-before-write";
+    const collection = NS.instance.camera;
+    const original = {
+      uri: `at://${did}/${collection}/camera`,
+      cid: "cid-original",
+      value: {
+        nickname: "Original",
+        type: `at://${did}/${NS.catalog.cameraType}/type`,
+        createdAt: "2026-08-12T00:00:00.000Z",
+      },
+    };
+    const agent = statefulAgent(did, collection, [original]);
+    await listRecords(agent, did, collection);
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    agent.com.atproto.repo.listRecords = () => {
+      started.resolve();
+      return response.promise;
+    };
+    const refresh = listRecords(agent, did, collection, { refresh: true });
+    await started.promise;
+    const updated = { ...original.value, nickname: "Edited during refresh" };
+    try {
+      await saveRecord(agent, did, collection, updated, { ...original, rkey: "camera" });
+      await expect(listRecords(agent, did, collection)).resolves.toMatchObject([{ value: updated }]);
+    } finally {
+      response.resolve({ data: { records: [original] } });
+    }
+    await expect(refresh).resolves.toMatchObject([{ cid: "cid-put-1", value: updated }]);
+    const cache = await openRepositoryRecordCache();
+    await expect(cache.read(did, collection)).resolves.toMatchObject([{ cid: "cid-put-1", value: updated }]);
   });
 });
 

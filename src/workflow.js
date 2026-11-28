@@ -52,12 +52,12 @@ function templateRecord(template) {
 function allowedContextDefaults(kind, defaults = {}) {
   const shared = ["method", "params"];
   const byKind = {
-    capture: ["camera", "lens", "filmRoll"],
-    develop: ["filmRoll", "chemistry", "lab", "recipe"],
-    digitize: ["filmRoll", "scanner", "scanProfile", "lab", "camera"],
+    capture: ["camera", "filmBack", "lens", "filters", "filmRoll"],
+    develop: ["filmRoll", "chemistry", "lab", "recipe", "developmentPlan"],
+    digitize: ["filmRoll", "scanner", "scanSetup", "scanProfile", "lab", "camera", "lens"],
     digital: ["recipe"],
     edit: ["recipe"],
-    print: ["printer", "enlarger", "enlargingLens", "paper", "lightSource", "filters", "recipe"],
+    print: ["printer", "enlarger", "enlargingLens", "paper", "lightSource", "filters", "recipe", "exposurePlan"],
   };
   const keys = new Set([...(byKind[kind] || []), ...shared]);
   return Object.fromEntries(
@@ -75,7 +75,8 @@ function applyRuntimeContext(value, kind, defaults = {}) {
   };
   if (!Object.keys(next.processDefaults).length) delete next.processDefaults;
   if (kind === "capture") {
-    for (const key of ["camera", "lens", "filmRoll", "shoot"]) if (defaults[key]) next[key] = defaults[key];
+    for (const key of ["camera", "filmBack", "lens", "filters", "filmRoll", "shoot"])
+      if (defaults[key]) next[key] = defaults[key];
   }
   return next;
 }
@@ -178,7 +179,7 @@ function runMatchesSubject(run, subject) {
   const value = recordValue(run);
   const ref = typeof subject === "string" ? subject : subject?.ref;
   if (!ref) return false;
-  return value.photo === ref || [...(value.subjects || []), ...(value.products || [])].some((item) => item.ref === ref);
+  return [...(value.subjects || []), ...(value.products || [])].some((item) => item.ref === ref);
 }
 
 export async function createProcessSession(agent, did, processKind, fields = {}) {
@@ -187,12 +188,11 @@ export async function createProcessSession(agent, did, processKind, fields = {})
   return saveRecord(agent, did, collection, { createdAt: new Date().toISOString(), ...fields }, null);
 }
 
-export async function saveWorkflowRun(agent, did, input) {
+function workflowRunValue(input) {
   const existing = input.existing || null;
-  const value = {
+  return {
     ...(existing?.value || {}),
     ...(input.value || {}),
-    ...(input.photo ? { photo: input.photo } : {}),
     medium: input.medium || input.value?.medium || existing?.value?.medium || "digital",
     stages: input.stages || input.value?.stages || existing?.value?.stages || [],
     ...(input.subjects?.length ? { subjects: input.subjects } : {}),
@@ -207,7 +207,10 @@ export async function saveWorkflowRun(agent, did, input) {
     ...(input.plannedAt ? { plannedAt: input.plannedAt } : {}),
     createdAt: existing?.value?.createdAt || input.value?.createdAt || new Date().toISOString(),
   };
-  return saveRecord(agent, did, NS.workflow.run, value, existing);
+}
+
+export function saveWorkflowRun(agent, did, input) {
+  return saveRecord(agent, did, NS.workflow.run, workflowRunValue(input), input.existing || null);
 }
 
 export function saveWorkflowStage(agent, did, payload, existing) {
@@ -244,6 +247,7 @@ export async function instantiateWorkflowTemplate(
     occurrences = {},
     processDefaults = {},
     stepDefaults = {},
+    createRecord = (collection, value) => saveRecord(agent, did, collection, value, null),
   },
 ) {
   const record = templateRecord(template);
@@ -289,7 +293,7 @@ export async function instantiateWorkflowTemplate(
   const stageEntries = [];
   for (let position = 0; position < expanded.length; position += 1) {
     const entry = expanded[position];
-    const uri = await saveWorkflowStage(agent, did, entry.value, null);
+    const uri = await createRecord(NS.workflow.stage, entry.value);
     stageEntries.push({ ...entry, uri, position });
   }
   const branches = runtimeBranches(normalized.connections, stageEntries);
@@ -301,21 +305,22 @@ export async function instantiateWorkflowTemplate(
   }));
   const resolvedTemplateUri = templateUri || template?.uri;
   const resolvedTemplateCid = templateCid || template?.cid;
-  const runUri = await saveWorkflowRun(agent, did, {
-    photo,
-    medium: record.value.medium || "digital",
-    subjects: normalizedSubjects,
-    products: normalizedProducts,
-    stages: stageLinks,
-    branches,
-    template: resolvedTemplateUri,
-    templateRevision: resolvedTemplateCid,
-    templateName: record.value.name,
-    topology: "graph",
-    status: "ready",
-    plannedAt,
-    existing: null,
-  });
+  const runUri = await createRecord(
+    NS.workflow.run,
+    workflowRunValue({
+      medium: record.value.medium || "digital",
+      subjects: normalizedSubjects,
+      products: normalizedProducts,
+      stages: stageLinks,
+      branches,
+      template: resolvedTemplateUri,
+      templateRevision: resolvedTemplateCid,
+      templateName: record.value.name,
+      topology: "graph",
+      status: "ready",
+      plannedAt,
+    }),
+  );
   if (photo && linkPhoto) {
     const existingLink = store?.photoWorkflowByPhoto?.get(photo);
     await linkPhotoWorkflow(agent, did, photo, runUri, existingLink || null);
@@ -372,7 +377,7 @@ export async function completeWorkflowStageAndAdvance(
     : stage.value.outputBindings;
   const completedValue = {
     ...stage.value,
-    ...(sessionUri ? { session: sessionUri } : {}),
+    ...(sessionUri ? (stageKind(stage) === "capture" ? { shoot: sessionUri } : { session: sessionUri }) : {}),
     ...(productRefs.length ? { output: productRefs[0], outputs: productRefs, outputBindings } : {}),
     status,
     ...(status === "skipped" ? { skippedAt: completedAt } : { completedAt }),
@@ -450,7 +455,6 @@ export async function buildWorkflowForPhoto(agent, did, photoUri, medium, steps,
     templateUri: first?.templateUri,
     subjects: [],
     products: [{ kind: "digital-raster", ref: photoUri }],
-    photo: photoUri,
     linkPhoto: false,
     store,
     occurrences,

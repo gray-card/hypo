@@ -109,18 +109,28 @@ async function libraryFeature(load = {}) {
   return initializeLibrary(module);
 }
 
-async function openLibrary() {
-  return (await libraryFeature()).openLibrary();
+async function openLibrary(options) {
+  return (await libraryFeature()).openLibrary(options);
 }
 
-async function openSessions(scope) {
+async function openSessions(scope, options) {
   return (
     await libraryFeature({
       view: "sessions-view",
       target: "#sessions-body",
       message: "Loading session history…",
     })
-  ).openSessions(scope);
+  ).openSessions(scope, options);
+}
+
+async function openRolls(options) {
+  return (
+    await libraryFeature({
+      view: "rolls-view",
+      target: "#rolls-body",
+      message: "Loading your rolls…",
+    })
+  ).openRolls(options);
 }
 
 async function openSessionRecord(target) {
@@ -247,7 +257,10 @@ async function openPalette() {
 async function openMeter() {
   if (!agent) return shell.showLoggedOut();
   const library = await libraryFeature();
-  const store = library.getStore() || (await library.refreshStore());
+  // Meter choices depend on cameras, lenses, film, exposures, and owned meters.
+  // Refresh at this top-level boundary so a complete but stale Library snapshot
+  // cannot hide records written by another device or client.
+  const store = await library.refreshStore();
   showView("library-view");
   setActiveSection("setup");
   return (await loadMeterModule()).openMeter({ agent, did, store });
@@ -257,8 +270,10 @@ async function refreshAccountData() {
   if (!agent || !did) return shell.showLoggedOut();
   try {
     const library = await libraryFeature();
-    await library.refreshStore();
     if (activeSection === "setup") await library.openLibrary();
+    else if (activeSection === "rolls") await library.openRolls();
+    else if (activeSection === "sessions") await library.openSessions();
+    else await library.refreshStore();
     if (activeSection === "galleries") await loadGalleries();
     if (activeSection === "following") await openFollowing();
     toast("Data refreshed from your PDS", "ok");
@@ -282,6 +297,12 @@ document.addEventListener("hypo:complement-conflict", async (event) => {
   } catch (error) {
     toast(`Schema conflict tools couldn't load: ${error?.message || error}`, "err");
   }
+});
+
+document.addEventListener("hypo:record-repaired", (event) => {
+  const fields = event.detail?.fields || [];
+  const label = fields.includes("maxRollsRecommended") ? "chemistry capacity" : "record data";
+  toast(`Recovered invalid ${label} without losing your other entries`, "ok", 8_000);
 });
 
 const { openSettings, openVisionConnect } = createSettingsActions({
@@ -350,8 +371,9 @@ const paletteCommands = createPaletteCommands({
 
 /* ---------- primary navigation ---------- */
 const SECTIONS = {
-  setup: { view: "library-view", icon: "library", load: () => openLibrary() },
-  sessions: { view: "sessions-view", icon: "clock", load: () => openSessions() },
+  setup: { view: "library-view", icon: "library", load: (options) => openLibrary(options) },
+  rolls: { view: "rolls-view", icon: "film", load: (options) => openRolls(options) },
+  sessions: { view: "sessions-view", icon: "clock", load: (options) => openSessions(undefined, options) },
   galleries: { view: "list-view", icon: "image", load: () => loadGalleries() },
   following: { view: "following-view", icon: "users", load: () => openFollowing() },
   discover: { view: "profile-view", icon: "compass", load: () => openProfileSearch() },
@@ -386,7 +408,7 @@ const galleryList = createGalleryListView({
     const [grain, graycard, lazy] = await Promise.all([loadGrain(), loadGraycard(), loadLazyThumbModule()]);
     return {
       getGalleries: grain.getGalleries,
-      listRecords: grain.listRecords,
+      listRecordCollections: grain.listRecordCollections,
       collections: grain.COLLECTIONS,
       ns: graycard.NS,
       lazyThumb: lazy.lazyThumb,
@@ -416,13 +438,16 @@ const appBootstrap = createAppBootstrap({
   loadOutbox: loadOutboxModule,
   loadOnboarding: loadOnboardingModule,
   libraryFeature,
+  prefetchFollowing: (viewer) => loadFollowingModule().then((module) => module.prefetchFollowing(viewer)),
   openLibraryRecord: async (target) => (await libraryFeature()).openLibraryRecordRoute(target),
+  openRolls,
   openSessions,
   openSessionRecord,
   openSessionAction,
   closeLibraryRecord: () => loadLibraryModule.peek()?.closeLibraryRecordRoute(),
   goSection,
   navigateSection,
+  getLibraryTab: () => $("#library-body")?.dataset.tab,
   setLibraryTab: (tab) => {
     const body = $("#library-body");
     if (body) body.dataset.tab = tab;
@@ -464,15 +489,16 @@ function setActiveSection(name) {
   });
 }
 
-async function goSection(name) {
+async function goSection(name, { refresh = true, reuse = false } = {}) {
   const s = SECTIONS[name];
-  if (!s) return;
-  if (!guardLeave()) return;
+  if (!s || !guardLeave()) return false;
+  if (reuse && activeSection === name && loadLibraryModule.peek()?.hasReadySection(name)) return true;
   destroyProfileMap(); // release the profile heatmap's WebGL context when leaving the profile view
   destroyFollowing(); // ignore a slow public-feed response after leaving Following
   showView(s.view);
   setActiveSection(name);
-  await s.load();
+  await s.load({ refresh });
+  return true;
 }
 
 async function showProfile(seg) {
@@ -483,6 +509,7 @@ async function showProfile(seg) {
 function navigateSection(name) {
   const routeName = {
     setup: "home",
+    rolls: "rolls",
     sessions: "sessions",
     galleries: "galleries",
     following: "following",
@@ -523,18 +550,13 @@ async function loadGalleries() {
   return galleryList.load();
 }
 
-let photoIdx = -1;
 function navigatePhotos(dir) {
-  const cards = [...document.querySelectorAll("#editor-body .photo-card")];
-  if (!cards.length) return;
-  photoIdx = photoIdx < 0 ? 0 : Math.max(0, Math.min(cards.length - 1, photoIdx + dir));
-  cards.forEach((c, i) => c.classList.toggle("photo-focused", i === photoIdx));
-  cards[photoIdx].scrollIntoView({ behavior: "smooth", block: "center" });
+  document.querySelector("#photos")?.dispatchEvent(new CustomEvent("navigate-photo", { detail: dir }));
 }
 
 /* ---------- unsaved-changes guard ---------- */
 function guardLeave() {
-  return !hasUnsavedChanges() || confirm("You have unsaved photo edits. Leave without saving?");
+  return !hasUnsavedChanges() || confirm("You have unsaved gallery edits. Leave without saving?");
 }
 window.addEventListener("beforeunload", (e) => {
   if (hasUnsavedChanges()) {

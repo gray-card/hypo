@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderInsightsView } from "../apps/web/src/views/library/insights-view.ts";
+import { renderChemistryStatus, renderInsightsView } from "../apps/web/src/views/library/insights-view.ts";
+import { instanceLabel } from "../src/graycard.js";
 import {
   openDevelopmentSession,
   openLabDevelopment,
@@ -178,6 +179,25 @@ describe("extracted library activity views", () => {
     expect(createShootSelect("at://shoot", services).selectedOptions[0].textContent).toBe("Walk");
   });
 
+  it("keeps film-back reference values while displaying resolved or unavailable catalog labels", () => {
+    const store = emptyStore({
+      catalog: { filmBackType: [item("at://back-type", { make: "Bronica", model: "SQ 120" })] },
+      instance: {
+        filmBack: [
+          item("at://known-back", { type: "at://back-type", nickname: "Color" }),
+          item("at://missing-back", { type: "at://missing-type", serialNumber: "123" }),
+        ],
+      },
+    });
+    const services = createServices(store, { instanceLabel: (kind, value) => instanceLabel(kind, value, store) });
+    const select = createInstanceSelect("filmBack", "at://known-back", services);
+    expect(select.selectedOptions[0].textContent).toBe("Color · Bronica SQ 120");
+    select.value = "at://missing-back";
+    expect(select.selectedOptions[0].textContent).toBe("Film back (details unavailable) · 123");
+    expect(select.value).toBe("at://missing-back");
+    expect(select.textContent).not.toContain("at://");
+  });
+
   it("saves workflow templates with ordered stages and injected selectors", async () => {
     const store = emptyStore({
       instance: { camera: [], lens: [], filmRoll: [], chemistry: [], scanner: [] },
@@ -196,7 +216,10 @@ describe("extracted library activity views", () => {
     expect(services.saveWorkflowTemplate.mock.calls[0][0]).toMatchObject({
       name: "Film workflow",
       medium: "film",
-      stageKinds: ["capture", "develop"],
+      steps: [
+        { id: expect.any(String), kind: "capture" },
+        { id: expect.any(String), kind: "develop" },
+      ],
     });
     expect(services.reloadStore).toHaveBeenCalled();
   });
@@ -212,8 +235,7 @@ describe("extracted library activity views", () => {
       item("at://template", {
         name: "Two bath",
         medium: "film",
-        stageKinds: ["develop"],
-        stageDefaults: [{ kind: "develop", fields: { chemistry: chemistry.uri } }],
+        steps: [{ id: "develop-1", kind: "develop", processDefaults: { chemistry: chemistry.uri } }],
         createdAt: "2026-01-01T00:00:00Z",
       }),
       undefined,
@@ -225,12 +247,10 @@ describe("extracted library activity views", () => {
     document.querySelector(".modal-actions button:not(.ghost)").click();
     await vi.waitFor(() => expect(services.saveWorkflowTemplate).toHaveBeenCalledTimes(1));
     expect(services.saveWorkflowTemplate.mock.calls[0][0]).toMatchObject({
-      stageKinds: ["develop", "develop"],
-      stageDefaults: [
-        { kind: "develop", fields: { chemistry: chemistry.uri } },
-        { kind: "develop", fields: { chemistry: chemistry.uri } },
+      steps: [
+        { id: expect.any(String), kind: "develop", processDefaults: { chemistry: chemistry.uri } },
+        { id: expect.any(String), kind: "develop", processDefaults: { chemistry: chemistry.uri } },
       ],
-      defaultChemistry: chemistry.uri,
     });
   });
 
@@ -241,7 +261,7 @@ describe("extracted library activity views", () => {
       item("at://template", {
         name: "Optional development",
         medium: "film",
-        stageKinds: ["develop"],
+        steps: [{ id: "develop-1", kind: "develop" }],
         createdAt: "2026-01-01T00:00:00Z",
       }),
       undefined,
@@ -748,6 +768,74 @@ describe("extracted library activity views", () => {
     expect(body.textContent).toContain("3 in reserve");
     expect(body.textContent).toContain("Chemistry status");
     expect(body.textContent).toContain("Most used");
+  });
+
+  it("keeps volume and roll usage separate, with a quantity meter only for recorded volume", () => {
+    const store = emptyStore({
+      instance: {
+        chemistry: [
+          item("at://both", { volumeMl: 1000, volumeRemainingMl: 625, rollsProcessed: 5, maxRollsRecommended: 16 }),
+          item("at://count", { rollsProcessed: 10, maxRollsRecommended: 10 }),
+          item("at://unknown", {}),
+        ],
+      },
+    });
+    const body = document.createElement("div");
+    renderChemistryStatus(body, createServices(store));
+    const rows = body.querySelectorAll(".chemistry-status-row");
+    const meter = rows[0].querySelector('[role="meter"]');
+    expect(meter.getAttribute("aria-valuenow")).toBe("625");
+    expect(meter.getAttribute("aria-valuemax")).toBe("1000");
+    expect(meter.getAttribute("aria-valuetext")).toBe("625 of 1000 mL remaining");
+    expect(meter.firstElementChild.style.width).toBe("62.5%");
+    expect(rows[0].textContent).toContain("5 of 16 recommended rolls used");
+    expect(rows[1].querySelector('[role="meter"]')).toBeNull();
+    expect(rows[1].textContent).toContain("Recommended limit reached");
+    expect(rows[2].querySelector('[role="meter"]')).toBeNull();
+    expect(rows[2].textContent).toContain("Volume remainingNot recordedRoll usageNot recorded");
+    expect(body.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it("shows multi-role chips separately from chemistry names and keeps selector categories once", () => {
+    const product = item("at://type", { brand: "CineStill", name: "Df96", roles: ["film-developer", "fixer"] });
+    const store = emptyStore({
+      catalog: { chemistryType: [product] },
+      instance: { chemistry: [item("at://bottle", { type: product.uri })] },
+    });
+    const deps = createServices(store, {
+      instanceLabel: (kind, value, options) => instanceLabel(kind, value, store, options),
+      chemistryRoles: () => product.value.roles,
+    });
+    const body = document.createElement("div");
+    renderChemistryStatus(body, deps);
+    expect(body.querySelector("strong").textContent).toBe("CineStill Df96");
+    expect([...body.querySelectorAll(".chemistry-role-chip")].map((chip) => chip.textContent)).toEqual([
+      "Film developer",
+      "Fixer",
+    ]);
+    const select = createChemistrySelect("", undefined, deps);
+    expect(select.options[1].textContent.match(/fixer/gi)).toHaveLength(1);
+    expect(select.options[1].textContent).toContain("CineStill Df96");
+  });
+
+  it.each([
+    [{ volumeMl: 1000, volumeRemainingMl: 0 }, "0 of 1000 mL remaining", "0%"],
+    [{ volumeMl: 1000, volumeRemainingMl: 1000 }, "1000 of 1000 mL remaining", "100%"],
+    [{ volumeMl: 1000, volumeRemainingMl: 1200 }, "1200 of 1000 mL remaining", "100%"],
+    [{ volumeMl: 0, volumeRemainingMl: 50 }, "50 mL remaining · total not recorded", null],
+    [{ volumeMl: 1000 }, "Remaining not recorded · 1000 mL total", null],
+    [{ rollsProcessed: 0, maxRollsRecommended: 10 }, "0 of 10 recommended rolls used", null],
+    [{ rollsProcessed: 11, maxRollsRecommended: 10 }, "Recommended limit exceeded", null],
+    [{ maxRollsRecommended: 10 }, "Usage not recorded · 10 rolls recommended", null],
+  ])("preserves recorded chemistry quantities without inventing missing capacity: %j", (value, label, width) => {
+    const body = document.createElement("div");
+    renderChemistryStatus(
+      body,
+      createServices(emptyStore({ instance: { chemistry: [item("at://chemistry", value)] } })),
+    );
+    expect(body.textContent).toContain(label);
+    const fill = body.querySelector(".chemistry-capacity-fill");
+    expect(fill?.style.width ?? null).toBe(width);
   });
 
   it("renders workflow completion and next action on a roll", () => {

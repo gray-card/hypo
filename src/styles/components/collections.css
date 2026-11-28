@@ -125,6 +125,77 @@
   border-bottom: none;
 }
 
+.chemistry-status-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 38%);
+  gap: 18px;
+  align-items: center;
+  padding: 14px 0;
+}
+.chemistry-status-copy,
+.chemistry-capacity,
+.chemistry-roll-usage {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.chemistry-measures {
+  display: grid;
+  min-width: 0;
+  width: 100%;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.chemistry-measure-heading {
+  font-weight: 600;
+}
+.chemistry-limit-status {
+  color: var(--danger);
+}
+.chemistry-status-copy strong {
+  overflow-wrap: anywhere;
+}
+.chemistry-role-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+}
+.chip.chemistry-role-chip {
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.chemistry-capacity-label {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.chemistry-capacity-track {
+  display: block;
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.chemistry-capacity-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .chemistry-status-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
 /* Row layout for gear / reserve / roll / workflow / scene-tag rows.
    Each is an identity (name + metadata) on the left and an action cluster on
    the right. On anything short of a wide desktop the fixed-width action cluster
@@ -164,6 +235,11 @@
   flex-wrap: wrap;
   row-gap: 4px;
 }
+.gear-row .reserve-id,
+.gear-row .type-label > span:not(.type-thumb) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 /* Film and shoot ledgers: dense enough for a large archive, with the status
    rail doing real navigation work instead of acting as decorative summary. */
@@ -192,14 +268,9 @@
 }
 .library-scope-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   margin: 14px 0 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.library-scope-bar::-webkit-scrollbar {
-  display: none;
 }
 .library-scope {
   display: inline-flex;
@@ -219,6 +290,7 @@
   border-color: color-mix(in oklab, var(--accent) 64%, var(--border));
   color: var(--text);
   background: color-mix(in oklab, var(--accent) 9%, transparent);
+  box-shadow: none;
 }
 .library-scope-count {
   min-width: 1.55em;
@@ -235,11 +307,113 @@
   align-items: end;
 }
 .library-filter-bar .field,
-.library-filter-input {
+.library-filter-bar .library-filter-input,
+.library-filter-bar .search-input {
   margin: 0;
+}
+.library-filter-bar .field {
+  min-width: 0;
+}
+.modal .library-filter-bar {
+  margin-bottom: var(--space-3);
 }
 .library-result-summary {
   margin: 10px 0 2px;
+}
+.roll-library-list {
+  margin-top: 12px;
+}
+.roll-stage-group + .roll-stage-group {
+  margin-top: 20px;
+}
+.roll-stage-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.roll-stage-heading h3,
+.roll-stage-heading p {
+  margin: 0;
+}
+.roll-stage-heading h3 {
+  font-size: 13px;
+}
+.roll-stage-heading p {
+  margin-top: 2px;
+}
+.roll-stage-count {
+  min-width: 1.5em;
+  text-align: right;
+}
+.roll-stage-list {
+  margin: 0;
+}
+.roll-ledger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, auto);
+  gap: 18px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.roll-stage-list .roll-ledger-row:last-child {
+  border-bottom: 0;
+}
+.roll-ledger-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 11px;
+  align-items: center;
+  min-width: 0;
+}
+.roll-ledger-main .type-thumb {
+  align-self: start;
+}
+.roll-ledger-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.roll-ledger-title,
+.roll-ledger-context,
+.roll-ledger-detail {
+  overflow-wrap: anywhere;
+}
+.roll-ledger-aside {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+}
+.roll-ledger-state,
+.roll-ledger-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.roll-ledger-actions {
+  flex-wrap: wrap;
+}
+.roll-ledger-activity {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  text-align: right;
+}
+.roll-ledger-activity-label {
+  color: var(--muted);
+  font-size: 11px;
+}
+.roll-ledger-activity time {
+  white-space: nowrap;
 }
 .shoot-row-identity {
   display: inline-flex;
@@ -255,9 +429,8 @@
   .library-filter-bar {
     grid-template-columns: 1fr;
   }
-  .library-scope-bar {
-    margin-inline: -4px;
-    padding-inline: 4px;
+  .library-scope {
+    min-height: 42px;
   }
   .roll-library-list .gear-row > .row:last-child,
   .shoot-library-list .gear-row > .row:last-child {
@@ -266,6 +439,30 @@
   .roll-library-list .gear-row > .row:last-child .primary-btn,
   .shoot-library-list .gear-row > .row:last-child .primary-btn {
     flex: 1 1 auto;
+  }
+  .roll-stage-heading {
+    align-items: start;
+  }
+  .roll-ledger-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .roll-ledger-aside {
+    align-items: stretch;
+  }
+  .roll-ledger-state {
+    justify-content: space-between;
+  }
+  .roll-ledger-activity {
+    flex-wrap: wrap;
+  }
+  .roll-ledger-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .roll-ledger-actions .primary-btn {
+    width: 100%;
   }
 }
 

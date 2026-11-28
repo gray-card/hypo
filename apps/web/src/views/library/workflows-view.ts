@@ -9,14 +9,12 @@ import {
 } from "@hypo/domain";
 import { createCatalogSelect, createChemistrySelect, createInstanceSelect } from "./maintenance-selectors.ts";
 import type { ActivityServices, LibraryRecord, LibraryValue } from "./maintenance-types.ts";
-import { renderRollBoard } from "./workflows-board.ts";
+import { openScanSetupEditor } from "./scan-setup.ts";
+import { openPrintExposurePlanEditor } from "./print-exposure-plan.ts";
+import { openDevelopmentPlanEditor } from "./development-plan.ts";
 
 function templateSteps(value: LibraryValue): WorkflowStep[] {
   return applyTemplateDefaults(stepsFromTemplate({ value }), { value });
-}
-
-function firstStepField(steps: readonly WorkflowStep[], kind: string, key: string): unknown {
-  return steps.find((step) => step.kind === kind)?.processFields[key];
 }
 
 function stepSummary(step: WorkflowStep, services: ActivityServices): string | undefined {
@@ -99,15 +97,63 @@ function openTemplateStepConfig(
     nodes.push(control.wrap);
     readers.push(() => [key, control.input.value.trim() || undefined]);
   };
+  const addFilters = (fieldLabel: string, ariaLabel: string): void => {
+    const filters = el(
+      "select",
+      { multiple: true, size: "4", "aria-label": ariaLabel },
+      (services.getStore().instance.filter || []).map((record) =>
+        el("option", { value: record.uri }, services.instanceLabel("filter", record.value)),
+      ),
+    );
+    let filterOrder = Array.isArray(step.processFields.filters) ? [...step.processFields.filters] : [];
+    const selectedFilters = new Set(filterOrder);
+    for (const option of filters.options) option.selected = selectedFilters.has(option.value);
+    const order = el("span", { class: "muted small", "aria-live": "polite" });
+    const paintOrder = () => {
+      const labels = new Map([...filters.options].map((option) => [option.value, option.textContent || option.value]));
+      order.textContent = filterOrder.length
+        ? `Order: ${filterOrder.map((uri, index) => `${index + 1}. ${labels.get(uri)}`).join(" → ")}`
+        : "Order: none";
+    };
+    filters.addEventListener("change", () => {
+      const selected = new Set([...filters.selectedOptions].map((option) => option.value));
+      filterOrder = filterOrder.filter((uri) => selected.has(uri));
+      for (const option of filters.selectedOptions)
+        if (!filterOrder.includes(option.value)) filterOrder.push(option.value);
+      paintOrder();
+    });
+    paintOrder();
+    nodes.push(field(fieldLabel, el("div", {}, [filters, order])));
+    readers.push(() => ["filters", filterOrder]);
+  };
   if (step.kind === "capture") {
     addSelect("Camera", "camera", createInstanceSelect("camera", String(step.processFields.camera || ""), services));
+    addSelect(
+      "Film back",
+      "filmBack",
+      createInstanceSelect("filmBack", String(step.processFields.filmBack || ""), services),
+    );
     addSelect("Lens", "lens", createInstanceSelect("lens", String(step.processFields.lens || ""), services));
+    addFilters("Filter stack (scene side first)", "Capture filter stack");
     addSelect(
       "Film roll",
       "filmRoll",
       createInstanceSelect("filmRoll", String(step.processFields.filmRoll || ""), services),
     );
   } else if (step.kind === "develop") {
+    const developmentPlanSelect = el("select", {}, [
+      el("option", { value: "" }, "None"),
+      ...(services.getStore().recordsByCollection?.["app.graycard.process.developmentPlan"] || []).map((plan) =>
+        el("option", { value: plan.uri }, String(plan.value.name || plan.uri)),
+      ),
+    ]);
+    developmentPlanSelect.value = String(step.processFields.developmentPlan || "");
+    addSelect("Film-processing sequence", "developmentPlan", developmentPlanSelect);
+    addSelect(
+      "Development recipe",
+      "recipe",
+      createCatalogSelect("devRecipe", String(step.processFields.recipe || ""), services),
+    );
     addSelect(
       "Developer chemistry",
       "chemistry",
@@ -120,6 +166,13 @@ function openTemplateStepConfig(
     addSelect("Lab", "lab", createCatalogSelect("lab", String(step.processFields.lab || ""), services));
   } else if (step.kind === "digitize") {
     addSelect(
+      "Scanning setup",
+      "scanSetup",
+      createInstanceSelect("scanSetup", String(step.processFields.scanSetup || ""), services),
+    );
+    addSelect("Camera", "camera", createInstanceSelect("camera", String(step.processFields.camera || ""), services));
+    addSelect("Lens", "lens", createInstanceSelect("lens", String(step.processFields.lens || ""), services));
+    addSelect(
       "Scanner",
       "scanner",
       createInstanceSelect("scanner", String(step.processFields.scanner || ""), services),
@@ -130,6 +183,14 @@ function openTemplateStepConfig(
       createCatalogSelect("scanProfile", String(step.processFields.scanProfile || ""), services),
     );
   } else if (step.kind === "print") {
+    const exposurePlanSelect = el("select", {}, [
+      el("option", { value: "" }, "None"),
+      ...(services.getStore().recordsByCollection?.["app.graycard.print.exposurePlan"] || []).map((plan) =>
+        el("option", { value: plan.uri }, String(plan.value.name || plan.uri)),
+      ),
+    ]);
+    exposurePlanSelect.value = String(step.processFields.exposurePlan || "");
+    addSelect("Print exposure plan", "exposurePlan", exposurePlanSelect);
     addSelect(
       "Printer",
       "printer",
@@ -151,18 +212,8 @@ function openTemplateStepConfig(
       "lightSource",
       createInstanceSelect("lightSource", String(step.processFields.lightSource || ""), services),
     );
-    const filters = el(
-      "select",
-      { multiple: true, size: "4", "aria-label": "Print filters" },
-      (services.getStore().instance.filter || []).map((record) =>
-        el("option", { value: record.uri }, services.instanceLabel("filter", record.value)),
-      ),
-    );
-    const selectedFilters = new Set(Array.isArray(step.processFields.filters) ? step.processFields.filters : []);
-    for (const option of filters.options) option.selected = selectedFilters.has(option.value);
-    nodes.push(field("Filters (choose any)", filters));
+    addFilters("Filters (choose any)", "Print filters");
     addText("Recipe AT-URI", "recipe", step.processFields.recipe);
-    readers.push(() => ["filters", [...filters.selectedOptions].map((option) => option.value)]);
   } else if (step.kind === "edit" || step.kind === "digital") {
     addText("Method or software", "method", step.processFields.method);
     addText("Recipe AT-URI", "recipe", step.processFields.recipe);
@@ -567,13 +618,6 @@ export function openWorkflowTemplate(
       const record: LibraryValue = templateFromSteps(name, mediumSelect.value, steps, {
         connections:
           connections.length || topologyTouched || Array.isArray(value.connections) ? connections : undefined,
-        defaultCamera: firstStepField(steps, "capture", "camera"),
-        defaultLens: firstStepField(steps, "capture", "lens"),
-        defaultFilmRoll: firstStepField(steps, "capture", "filmRoll"),
-        defaultChemistry: firstStepField(steps, "develop", "chemistry"),
-        defaultScanner: firstStepField(steps, "digitize", "scanner"),
-        defaultScanProfile: firstStepField(steps, "digitize", "scanProfile"),
-        defaultLab: firstStepField(steps, "develop", "lab"),
         notes: notes.input.value.trim() || undefined,
       });
       record.createdAt = value.createdAt || record.createdAt;
@@ -763,7 +807,6 @@ export function renderActiveWorkflowsView(body: HTMLElement, services: ActivityS
       ]),
     );
   }
-  renderRollBoard(body, services);
 }
 
 export function renderWorkflowsView(body: HTMLElement, services: ActivityServices, render: () => void): void {
@@ -780,13 +823,42 @@ export function renderDataQualityView(body: HTMLElement, services: ActivityServi
     ]),
     el("p", { class: "muted small" }, "A read-only pass over your library. Nothing changes until you act on it."),
   ]);
-  if (!findings.length) checks.append(el("p", { class: "muted" }, "No issues found — your metadata looks complete."));
+  if (!findings.length) checks.append(el("p", { class: "muted" }, "No issues found. Your metadata looks complete."));
   else {
     const list = el("ul", { class: "gear-list" });
     for (const finding of findings) {
+      const subjects = (finding.subjects || [])
+        .slice(0, 5)
+        .map((uri) => {
+          const record = services.getStore().byUri.get(uri)?.item;
+          if (!record) return null;
+          const open = () => {
+            if (uri.includes(".instance.scanSetup/")) return openScanSetupEditor(services, () => {}, record);
+            if (uri.includes(".print.exposurePlan/")) return openPrintExposurePlanEditor(services, () => {}, record);
+            if (uri.includes(".process.developmentPlan/")) return openDevelopmentPlanEditor(services, () => {}, record);
+            if (uri.includes(".process.digitizeSession/")) return services.editSession?.("digitize", record, () => {});
+            if (uri.includes(".process.developSession/")) return services.editSession?.("develop", record, () => {});
+            return services.inspect(record);
+          };
+          return el(
+            "button",
+            { type: "button", class: "ghost small-btn", onclick: open },
+            record.value.name ||
+              record.value.nickname ||
+              record.value.label ||
+              record.value.method ||
+              uri.split("/").at(-1) ||
+              "Review record",
+          );
+        })
+        .filter(Boolean);
       list.append(
         el("li", { class: "gear-row row between" }, [
-          el("div", {}, [el("strong", {}, finding.title), el("div", { class: "muted small" }, finding.detail)]),
+          el("div", {}, [
+            el("strong", {}, finding.title),
+            el("div", { class: "muted small" }, finding.detail),
+            subjects.length ? el("div", { class: "row wrap" }, subjects) : null,
+          ]),
           el("span", { class: `lint-pill ${finding.severity}` }, String(finding.count)),
         ]),
       );
@@ -797,29 +869,134 @@ export function renderDataQualityView(body: HTMLElement, services: ActivityServi
 }
 
 export function renderBatchRulesView(body: HTMLElement, services: ActivityServices): void {
-  const rulesCard = el("div", { class: "card" }, [el("h3", {}, "Saved batch rules")]);
+  const rerender = () => {
+    body.replaceChildren();
+    renderBatchRulesView(body, services);
+  };
+  const rulesCard = el("div", { class: "card" }, [
+    el("div", { class: "row between wrap" }, [
+      el("div", {}, [
+        el("h2", {}, "Batch rules"),
+        el(
+          "p",
+          { class: "muted small library-section-intro" },
+          "Save repeatable conditions and changes, then choose a rule from a gallery's Batch edit panel.",
+        ),
+      ]),
+      el(
+        "button",
+        {
+          type: "button",
+          class: "ghost small-btn",
+          onclick: () => services.openBatchRule?.(null, rerender),
+        },
+        [services.icon("plus", 15), el("span", {}, "Create batch rule")],
+      ),
+    ]),
+  ]);
   const list = el("ul", { class: "gear-list" });
   for (const rule of services.getStore().batchRules) {
+    const processRule = ["develop-session", "digitize-session", "print-session", "workflow-stage"].includes(
+      rule.value.scope,
+    );
+    const previewText = el("div", { class: "muted small", role: "status", "aria-live": "polite" });
+    let previewCount = 0;
+    const applyButton = el(
+      "button",
+      {
+        class: "ghost small-btn",
+        type: "button",
+        disabled: true,
+        onclick: async () => {
+          if (!previewCount || !services.applyProcessBatch) return;
+          if (
+            !(await confirmModal(`Apply “${rule.value.name}” to ${previewCount} records?`, {
+              confirmLabel: "Apply",
+              danger: false,
+            }))
+          )
+            return;
+          try {
+            const count = await services.applyProcessBatch(rule.value);
+            toast(`Updated ${count} records`, "ok");
+            rerender();
+          } catch (error) {
+            toast(error instanceof Error ? error.message : "The rule could not be applied.", "err");
+          }
+        },
+      },
+      "Apply",
+    );
+    const previewButton = el(
+      "button",
+      {
+        class: "ghost small-btn",
+        type: "button",
+        onclick: () => {
+          try {
+            const preview = services.previewProcessBatch?.(rule.value);
+            previewCount = preview?.matched.length || 0;
+            applyButton.disabled = !previewCount;
+            previewText.textContent = previewCount
+              ? `${previewCount} record${previewCount === 1 ? "" : "s"} would change: ${preview!.matched
+                  .slice(0, 5)
+                  .map(
+                    (item) =>
+                      `${item.record.value.name || item.record.value.method || item.record.uri.split("/").at(-1)} (${item.fields.map((change) => change.field).join(", ")})`,
+                  )
+                  .join("; ")}${previewCount > 5 ? "…" : ""}`
+              : "No records match or need changes.";
+          } catch (error) {
+            previewCount = 0;
+            applyButton.disabled = true;
+            previewText.textContent = error instanceof Error ? error.message : "The rule could not be previewed.";
+          }
+        },
+      },
+      "Preview",
+    );
     list.append(
-      el("li", { class: "gear-row row between" }, [
-        el("span", {}, rule.value.name),
-        services.isAdvanced()
-          ? el(
-              "button",
-              {
-                class: "ghost small-btn",
-                title: "Inspect record",
-                "aria-label": "Inspect record",
-                onclick: () => services.inspect(rule),
-              },
-              "{ }",
-            )
-          : null,
+      el("li", { class: "gear-row row between wrap" }, [
+        el("div", {}, [
+          el("span", {}, rule.value.name),
+          el("div", { class: "muted small" }, rule.value.scope || "gallery"),
+          processRule ? previewText : null,
+        ]),
+        el("span", { class: "row wrap" }, [
+          processRule ? previewButton : null,
+          processRule ? applyButton : null,
+          el(
+            "button",
+            {
+              class: "ghost small-btn",
+              type: "button",
+              onclick: () => services.openBatchRule?.(rule, rerender),
+            },
+            "Edit",
+          ),
+          services.isAdvanced()
+            ? el(
+                "button",
+                {
+                  class: "ghost small-btn",
+                  title: "Inspect record",
+                  "aria-label": "Inspect record",
+                  onclick: () => services.inspect(rule),
+                },
+                "{ }",
+              )
+            : null,
+        ]),
       ]),
     );
   }
   if (!services.getStore().batchRules.length)
-    list.append(el("li", { class: "muted" }, "No batch rules yet — create them from a gallery's Batch edit panel."));
+    list.append(
+      el("li", { class: "empty-state compact" }, [
+        el("div", { class: "empty-title" }, "No batch rules yet"),
+        el("div", { class: "empty-hint muted small" }, "Create one here, then apply it from any gallery."),
+      ]),
+    );
   rulesCard.append(list);
   body.append(rulesCard);
 }

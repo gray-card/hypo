@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { decodeWorkflowStage } from "@hypo/lexicon/workflow-stage";
 import {
   cancelWorkflowRun,
   completeWorkflowStageAndAdvance,
@@ -17,7 +18,7 @@ function recordsWritten(agent, collection) {
             uri: `at://did:plc:test/${collection}/rk${index + 1}`,
             cid: `cid${index + 1}`,
             rkey: `rk${index + 1}`,
-            value: write.record,
+            value: collection === NS.workflow.stage ? decodeWorkflowStage(write.record) : write.record,
           },
         ]
       : [],
@@ -132,11 +133,14 @@ describe("workflow runtime", () => {
     expect(completion.runStatus).toBe("in-progress");
     const stageUpdates = agent.put.filter((write) => write.collection === NS.workflow.stage);
     expect(stageUpdates[0].record).toMatchObject({
-      $type: "app.graycard.workflow#developStage",
-      status: "completed",
-      session: "at://did:plc:test/app.graycard.process.developSession/session",
+      $type: NS.workflow.stage,
+      stage: {
+        $type: "app.graycard.workflow.stage#developStage",
+        status: "completed",
+        session: "at://did:plc:test/app.graycard.process.developSession/session",
+      },
     });
-    expect(stageUpdates.slice(1).map((write) => write.record.status)).toEqual(["ready", "ready"]);
+    expect(stageUpdates.slice(1).map((write) => write.record.stage.status)).toEqual(["ready", "ready"]);
     const runUpdate = agent.put.find((write) => write.collection === NS.workflow.run)?.record;
     expect(runUpdate.status).toBe("in-progress");
     expect(runUpdate).not.toHaveProperty("startedAt");
@@ -169,6 +173,29 @@ describe("workflow runtime", () => {
     expect(stages.some((stage) => stage.value.templateStepId === "print")).toBe(false);
   });
 
+  it("populates film backs and ordered filter stacks on capture stages", async () => {
+    const agent = mockAgent();
+    const filmBack = "at://did:plc:test/app.graycard.instance.filmBack/sq-a";
+    const filters = [
+      "at://did:plc:test/app.graycard.instance.filter/yellow",
+      "at://did:plc:test/app.graycard.instance.filter/polarizer",
+    ];
+    await instantiateWorkflowTemplate(agent, "did:plc:test", {
+      template: {
+        value: {
+          name: "Filtered capture",
+          medium: "film",
+          steps: [{ id: "capture", kind: "capture" }],
+          createdAt: "2026-08-13T10:00:00.000Z",
+        },
+      },
+      subjects: [{ kind: "scene", ref: "at://did:plc:test/app.graycard.session.capture/shoot" }],
+      processDefaults: { filmBack, filters },
+    });
+    const [stage] = recordsWritten(agent, NS.workflow.stage);
+    expect(stage.value).toMatchObject({ filmBack, filters, processDefaults: { filmBack, filters } });
+  });
+
   it("lets an optional action be skipped and lets an active run be cancelled", async () => {
     const agent = mockAgent();
     await instantiateWorkflowTemplate(agent, "did:plc:test", {
@@ -192,7 +219,7 @@ describe("workflow runtime", () => {
     expect(next?.stage.value).toMatchObject({ optional: true, status: "ready" });
     const skipped = await skipWorkflowStageAndAdvance(agent, "did:plc:test", { store, ...next });
     expect(skipped.runStatus).toBe("completed");
-    expect(agent.put.find((write) => write.collection === NS.workflow.stage)?.record.status).toBe("skipped");
+    expect(agent.put.find((write) => write.collection === NS.workflow.stage)?.record.stage.status).toBe("skipped");
 
     const cancelAgent = mockAgent();
     await instantiateWorkflowTemplate(cancelAgent, "did:plc:test", {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { saveGallery } from "../src/grain.js";
-import { NS, loadStore, saveRecord, splitRollFromStockpile } from "../src/graycard.js";
+import { NS, loadStore, saveRecord } from "../src/graycard.js";
+import { splitRollFromStockpile } from "../src/filmReserve.js";
 import { flush, pending } from "../src/outbox.js";
 import { mockAgent } from "./setup.js";
 
@@ -23,16 +24,24 @@ describe("all-feature offline writes", () => {
       agent,
       did,
       NS.instance.camera,
-      { type: "at://catalog/camera", nickname: "field body", createdAt: "2026-08-11T12:00:00Z" },
+      {
+        type: "at://did:plc:catalog/app.graycard.catalog.cameraType/camera",
+        nickname: "field body",
+        createdAt: "2026-08-11T12:00:00Z",
+      },
       null,
     );
     const existing = {
       uri: `at://${did}/${NS.instance.camera}/camera-a`,
       rkey: "camera-a",
       cid: "cid-old",
-      value: { nickname: "old" },
+      value: {
+        type: "at://did:plc:catalog/app.graycard.catalog.cameraType/camera",
+        nickname: "old",
+        createdAt: "2026-08-11T12:00:00Z",
+      },
     };
-    await saveRecord(agent, did, NS.instance.camera, { nickname: "edited" }, existing);
+    await saveRecord(agent, did, NS.instance.camera, { ...existing.value, nickname: "edited" }, existing);
 
     expect(created).toMatch(/^outbox:/);
     expect(agent.created).toHaveLength(0);
@@ -48,27 +57,26 @@ describe("all-feature offline writes", () => {
     expect(pending(did, NS.instance.camera)).toHaveLength(0);
   });
 
-  it("queues both sides of a roll split without losing their order", async () => {
+  it("leaves the reserve and roll out of the outbox when loading offline", async () => {
     const did = "did:plc:offline-roll";
     const agent = mockAgent();
     const stockpile = {
       uri: `at://${did}/${NS.instance.filmStockpile}/reserve-a`,
       rkey: "reserve-a",
       cid: "cid-reserve",
-      value: { stock: "at://catalog/film", quantity: 3, createdAt: "2026-08-11T12:00:00Z" },
+      value: {
+        stock: "at://did:plc:catalog/app.graycard.catalog.filmStock/film",
+        quantity: 3,
+        createdAt: "2026-08-11T12:00:00Z",
+      },
     };
 
-    const rollUri = await splitRollFromStockpile(agent, did, stockpile, { label: "Roll 3" });
-    expect(rollUri).toMatch(/^outbox:/);
-    expect(pending(did).map((operation) => operation.collection)).toEqual([
-      NS.instance.filmRoll,
-      NS.instance.filmStockpile,
-    ]);
-
-    setOnline(true);
-    await flush(agent, did);
-    expect(agent.created[0].collection).toBe(NS.instance.filmRoll);
-    expect(agent.put[0]).toMatchObject({ collection: NS.instance.filmStockpile, rkey: "reserve-a" });
+    await expect(splitRollFromStockpile(agent, did, stockpile, { label: "Roll 3" })).rejects.toThrow(
+      "Connect to the internet to load a roll from reserve",
+    );
+    expect(pending(did)).toEqual([]);
+    expect(agent.created).toHaveLength(0);
+    expect(agent.put).toHaveLength(0);
   });
 
   it("queues gallery metadata edits and preserves the remote swap CID", async () => {

@@ -1,12 +1,13 @@
 {
   "name": "@hypo/lexicon",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.7.0",
   "type": "module",
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./namespaces": "./src/namespaces.ts",
-    "./validators": "./src/generated.ts"
+    "./validators": "./src/generated.ts",
+    "./workflow-stage": "./src/workflow-stage.ts"
   }
 }

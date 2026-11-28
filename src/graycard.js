@@ -1,17 +1,35 @@
 // graycard.js: app.graycard.* data layer
 
-import { exifToForm, flushRecordOperation, formToExifValue, listRecords, parseAtUri, recordRkey } from "./grain.js";
+import {
+  exifToForm,
+  flushRecordOperation,
+  formToExifValue,
+  listRecordCollections,
+  parseAtUri,
+  recordRkey,
+} from "./grain.js";
 import * as outbox from "./outbox.js";
 import { prepareSchemaWrite } from "./schemaRuntime.js";
-import { NS, CATALOG_KINDS, INSTANCE_KINDS } from "../packages/lexicon/src/namespaces.ts";
-import { assertConsumableLifecycle, assertRecordTimeSpans } from "@hypo/domain";
+import {
+  NS,
+  ALL_CATALOG_KINDS,
+  CATALOG_KINDS,
+  INSTANCE_KINDS,
+  RECORD_NSID_LIST,
+} from "../packages/lexicon/src/namespaces.ts";
+import { assertConsumableLifecycle, assertFilmRollCarrier, assertRecordTimeSpans } from "@hypo/domain";
 import { migrateLegacyDeveloperRecords } from "./legacyDeveloperMigration.ts";
 import { migrateDevelopSessions } from "./developSessionMigration.ts";
+import { migrateFilterStacks } from "./filterStackMigration.ts";
+import { migrateLegacyShapes } from "./legacyShapeMigration.ts";
+import { kindLabel } from "./ui/labels.js";
 
 export { NS, CATALOG_KINDS, INSTANCE_KINDS };
+export { resolvePhotoCapture } from "@hypo/domain/photo-capture";
 
 const TYPE_REF = {
   camera: "cameraType",
+  filmBack: "filmBackType",
   lens: "lensType",
   filter: "filterType",
   scanner: "scannerType",
@@ -79,83 +97,104 @@ export function parseFocalLengthFromModel(model) {
 
 function mapRecords(records) {
   return records
-    .map((r) => ({
-      uri: r.uri,
-      cid: r.cid,
-      rkey: recordRkey(r.uri),
-      value: r.value,
-      schemaRuntime: r.schemaRuntime,
-    }))
-    .sort((a, b) => JSON.stringify(a.value).localeCompare(JSON.stringify(b.value)));
+    .map((record) => ({ record, sortKey: JSON.stringify(record.value) }))
+    .sort((left, right) => left.sortKey.localeCompare(right.sortKey))
+    .map(({ record }) => ({
+      uri: record.uri,
+      cid: record.cid,
+      rkey: recordRkey(record.uri),
+      value: record.value,
+      schemaRuntime: record.schemaRuntime,
+    }));
 }
-
-// build a per-kind fetcher for a namespace group (catalog/instance).
-const grabWith = (agent, did, ns, options) => (kind) => listRecords(agent, did, ns[kind], options);
 
 // A shoot's date for ordering: when it was shot (startedAt), else when the record
 // was created. Shoots are shown newest-first everywhere they appear.
 export const shootDateKey = (v) => v?.startedAt || v?.createdAt || "";
 export const compareShootsByDate = (a, b) => shootDateKey(b.value).localeCompare(shootDateKey(a.value));
 
+const migrationRefreshes = new WeakMap();
+
+function refreshMigratedCollections(agent, did) {
+  let repositories = migrationRefreshes.get(agent);
+  if (!repositories) {
+    repositories = new Map();
+    migrationRefreshes.set(agent, repositories);
+  }
+  if (repositories.has(did)) return repositories.get(did);
+  const refresh = listRecordCollections(agent, did, RECORD_NSID_LIST, { refresh: true }).then(
+    (collections) => {
+      repositories.set(did, null);
+      return collections;
+    },
+    (error) => {
+      repositories.delete(did);
+      throw error;
+    },
+  );
+  repositories.set(did, refresh);
+  return refresh;
+}
+
 /** Assemble a store snapshot from the collection cache unless refresh is explicit. */
-export async function readStoreSnapshot(agent, did, { refresh = false } = {}) {
+export async function readStoreSnapshot(agent, did, { refresh = false, refreshCollections = [] } = {}) {
   const migration = await migrateLegacyDeveloperRecords(agent, did);
   const developSessionMigration = await migrateDevelopSessions(agent, did);
-  if (migration.migrated || developSessionMigration.migrated) refresh = true;
+  const filterStackMigration = await migrateFilterStacks(agent, did);
+  const legacyShapeMigration = await migrateLegacyShapes(agent, did);
+  const migrated =
+    migration.migrated ||
+    developSessionMigration.migrated ||
+    filterStackMigration.migrated ||
+    legacyShapeMigration.migrated;
   const catalog = {};
   const instance = {};
   const byUri = new Map();
 
-  // every collection is an independent read, so fetch them all concurrently
-  // rather than serially — the round trips dominate the load time.
-  const options = { refresh };
-  const grab = (nsid) => listRecords(agent, did, nsid, options);
-  const [
-    catalogLists,
-    instanceLists,
-    photoCaptureRecs,
-    photoWorkflowRecs,
-    sceneGraphRecs,
-    maintenanceRecs,
-    galleryDefaultsRecs,
-    workflowRuns,
-    workflowStages,
-    workflowTemplates,
-    shoots,
-    batchRules,
-    developSessions,
-    digitizeSessions,
-    editSessions,
-    printSessions,
-    renderSessions,
-  ] = await Promise.all([
-    Promise.all(CATALOG_KINDS.map(grabWith(agent, did, NS.catalog, options))),
-    Promise.all(INSTANCE_KINDS.map(grabWith(agent, did, NS.instance, options))),
-    grab(NS.photo.capture),
-    grab(NS.photo.workflow),
-    grab(NS.scene.graph),
-    grab(NS.process.maintenanceSession),
-    grab(NS.gallery.defaults),
-    grab(NS.workflow.run).then(mapRecords),
-    grab(NS.workflow.stage).then(mapRecords),
-    grab(NS.workflow.template).then(mapRecords),
-    grab(NS.session.capture).then(mapRecords),
-    grab(NS.rule.batch).then(mapRecords),
-    grab(NS.process.developSession).then(mapRecords),
-    grab(NS.process.digitizeSession).then(mapRecords),
-    grab(NS.process.editSession).then(mapRecords),
-    grab(NS.process.printSession).then(mapRecords),
-    grab(NS.process.renderSession).then(mapRecords),
-  ]);
+  // RECORD_NSID_LIST is generated from the lexicon suite. Loading from that
+  // exhaustive list prevents a newly added or less-visible record type from
+  // falling outside the shared store merely because no feature-specific array
+  // was updated. Every collection is independent, so fetch them concurrently.
+  // Migration results stay memoized for the agent. Share the post-migration
+  // refresh once instead of turning every later cached read into a full sync.
+  const migrationRefresh = migrated && refreshMigratedCollections(agent, did);
+  const collectionLists = await (migrationRefresh ||
+    listRecordCollections(agent, did, RECORD_NSID_LIST, { refresh, refreshCollections }));
+  const recordsByCollection = Object.fromEntries(
+    RECORD_NSID_LIST.map((collection, index) => [collection, mapRecords(collectionLists[index])]),
+  );
 
-  CATALOG_KINDS.forEach((kind, i) => {
-    catalog[kind] = mapRecords(catalogLists[i]);
+  // Index every record, including types whose primary editor is outside the
+  // Library. Catalog and instance entries below replace this generic metadata
+  // with their more specific layer and kind.
+  for (const [collection, records] of Object.entries(recordsByCollection)) {
+    for (const item of records) byUri.set(item.uri, { layer: "other", collection, item });
+  }
+
+  ALL_CATALOG_KINDS.forEach((kind) => {
+    catalog[kind] = recordsByCollection[NS.catalog[kind]];
     for (const item of catalog[kind]) byUri.set(item.uri, { layer: "catalog", kind, item });
   });
-  INSTANCE_KINDS.forEach((kind, i) => {
-    instance[kind] = mapRecords(instanceLists[i]);
+  INSTANCE_KINDS.forEach((kind) => {
+    instance[kind] = recordsByCollection[NS.instance[kind]];
     for (const item of instance[kind]) byUri.set(item.uri, { layer: "instance", kind, item });
   });
+
+  const photoCaptureRecs = recordsByCollection[NS.photo.capture];
+  const photoWorkflowRecs = recordsByCollection[NS.photo.workflow];
+  const sceneGraphRecs = recordsByCollection[NS.scene.graph];
+  const maintenanceSessions = recordsByCollection[NS.process.maintenanceSession];
+  const galleryDefaultsRecs = recordsByCollection[NS.gallery.defaults];
+  const workflowRuns = recordsByCollection[NS.workflow.run];
+  const workflowStages = recordsByCollection[NS.workflow.stage];
+  const workflowTemplates = recordsByCollection[NS.workflow.template];
+  const shoots = recordsByCollection[NS.session.capture];
+  const batchRules = recordsByCollection[NS.rule.batch];
+  const developSessions = recordsByCollection[NS.process.developSession];
+  const digitizeSessions = recordsByCollection[NS.process.digitizeSession];
+  const editSessions = recordsByCollection[NS.process.editSession];
+  const printSessions = recordsByCollection[NS.process.printSession];
+  const renderSessions = recordsByCollection[NS.process.renderSession];
 
   const photoCaptureByPhoto = new Map();
   for (const r of photoCaptureRecs) {
@@ -179,6 +218,18 @@ export async function readStoreSnapshot(agent, did, { refresh = false } = {}) {
     });
   }
 
+  const exposuresByRoll = new Map();
+  for (const exposure of instance.exposure || []) {
+    const roll = exposure.value.roll;
+    if (!roll) continue;
+    const frames = exposuresByRoll.get(roll) || [];
+    frames.push(exposure);
+    exposuresByRoll.set(roll, frames);
+  }
+  for (const frames of exposuresByRoll.values()) {
+    frames.sort((left, right) => (left.value.frameNumber ?? 0) - (right.value.frameNumber ?? 0));
+  }
+
   const sceneGraphByPhoto = new Map();
   for (const r of sceneGraphRecs) {
     if (r.value.subject)
@@ -186,7 +237,6 @@ export async function readStoreSnapshot(agent, did, { refresh = false } = {}) {
   }
 
   const maintenanceBySubject = new Map();
-  const maintenanceSessions = mapRecords(maintenanceRecs);
   for (const r of maintenanceSessions) {
     if (!r.value.subject) continue;
     const list = maintenanceBySubject.get(r.value.subject) || [];
@@ -207,28 +257,14 @@ export async function readStoreSnapshot(agent, did, { refresh = false } = {}) {
 
   shoots.sort(compareShootsByDate); // newest-first, inherited by every consumer of store.shoots
 
-  for (const item of [
-    ...workflowRuns,
-    ...workflowStages,
-    ...workflowTemplates,
-    ...shoots,
-    ...batchRules,
-    ...developSessions,
-    ...digitizeSessions,
-    ...editSessions,
-    ...printSessions,
-    ...renderSessions,
-    ...maintenanceSessions,
-  ]) {
-    byUri.set(item.uri, { layer: "other", item });
-  }
-
   return {
     catalog,
     instance,
     byUri,
+    recordsByCollection,
     photoCaptureByPhoto,
     photoWorkflowByPhoto,
+    exposuresByRoll,
     sceneGraphByPhoto,
     maintenanceBySubject,
     galleryDefaultsByGallery,
@@ -250,10 +286,11 @@ export async function readStoreSnapshot(agent, did, { refresh = false } = {}) {
 /** @deprecated Prefer readStoreSnapshot; retained for compatibility with feature modules. */
 export const loadStore = readStoreSnapshot;
 
-export function catalogLabel(kind, value) {
+export function catalogLabel(kind, value, { includeRoles = true } = {}) {
   if (!value) return "(unknown)";
   switch (kind) {
     case "cameraType":
+    case "filmBackType":
     case "lensType":
     case "scannerType":
     case "enlargerType":
@@ -266,10 +303,17 @@ export function catalogLabel(kind, value) {
       return [value.brand, value.name].filter(Boolean).join(" ");
     case "filterType":
       return [value.make, value.name].filter(Boolean).join(" ") || value.name || kind;
-    case "chemistryType":
-      return [value.brand, value.name, (value.roles || []).map((role) => role.replaceAll("-", " ")).join(" + ")]
-        .filter(Boolean)
-        .join(" ");
+    case "chemistryType": {
+      const name = [value.brand, value.name].filter(Boolean).join(" ");
+      const words = ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+      const roles = includeRoles
+        ? [...new Set(value.roles || [])]
+            .map((role) => role.replaceAll("-", " "))
+            .filter((role) => !words.includes(` ${role.toLowerCase()} `))
+            .join(" + ")
+        : "";
+      return [name, roles].filter(Boolean).join(" ") || "Chemistry";
+    }
     case "lab":
     case "scanProfile":
       return value.name || kind;
@@ -278,7 +322,7 @@ export function catalogLabel(kind, value) {
   }
 }
 
-export function instanceLabel(kind, value, store) {
+export function instanceLabel(kind, value, store, options = {}) {
   if (!value) return "(unknown)";
   const nick = value.nickname || value.label;
   const typeKey = TYPE_REF[kind];
@@ -286,7 +330,7 @@ export function instanceLabel(kind, value, store) {
     const t =
       store.catalog[typeKey]?.find((x) => x.uri === value.type)?.value ||
       store.catalog.filmStock?.find((x) => x.uri === value.stock)?.value;
-    const base = t ? catalogLabel(typeKey === "filmStock" ? "filmStock" : typeKey, t) : value.type;
+    const base = t ? catalogLabel(typeKey, t, options) : `${kindLabel(kind)} (details unavailable)`;
     return [nick, base, value.serialNumber].filter(Boolean).join(" · ");
   }
   if (kind === "filmRoll" && value.stock) {
@@ -308,19 +352,26 @@ export function instanceLabel(kind, value, store) {
     return [value.nickname, t && catalogLabel("filterType", t)].filter(Boolean).join(" · ") || "Filter";
   }
   if (kind === "storageLocation") return value.name;
+  if (kind === "scanSetup") return value.name || "Scanning setup";
   if (kind === "intermediate") return value.label || value.kind;
   if (kind === "labAccount") return value.nickname || value.accountId || "Lab account";
   if (kind === "enlarger") return [value.nickname, value.make, value.model].filter(Boolean).join(" · ");
   return nick || kind;
 }
 
-export async function saveRecord(agent, did, collection, record, existing) {
+export async function prepareRecordWrite(collection, record, existing) {
   const prepared = await prepareSchemaWrite(collection, record, existing);
   // Workflow stages are a discriminated union, so their variant $type must
   // survive the generic record writer. Other records default to the collection.
   const value = { ...prepared, $type: prepared.$type || collection };
   assertConsumableLifecycle(collection, value);
+  assertFilmRollCarrier(collection, value);
   assertRecordTimeSpans(collection, value);
+  return value;
+}
+
+export async function saveRecord(agent, did, collection, record, existing) {
+  const value = await prepareRecordWrite(collection, record, existing);
   if (existing) {
     const operation = outbox.enqueuePut(did, {
       uri: existing.uri,
@@ -337,42 +388,9 @@ export async function saveRecord(agent, did, collection, record, existing) {
   return settled.acknowledgement?.uri || operation.tempUri;
 }
 
-export async function deleteRecord(agent, did, uri) {
-  const operation = outbox.enqueueDelete(did, uri);
+export async function deleteRecord(agent, did, uri, swapRecord) {
+  const operation = outbox.enqueueDelete(did, uri, swapRecord);
   await flushRecordOperation(agent, did, operation);
-}
-
-// split one physical roll off a reserve stockpile: decrement its quantity and
-// create a filmRoll (loaded into a camera when one is given). Returns the new
-// roll's at-uri. `stockpile` is a loaded {uri, cid, rkey, value} record.
-export async function splitRollFromStockpile(agent, did, stockpile, { camera, label } = {}) {
-  const sv = stockpile.value;
-  const now = new Date().toISOString();
-  // We consider splitting a roll off the reserve to involve loading it,
-  // so the roll starts as `loaded`. The camera is
-  // optional: you can load without recording which body.
-  const roll = {
-    stock: sv.stock,
-    stockpile: stockpile.uri,
-    status: "loaded",
-    loadedAt: now,
-    createdAt: now,
-  };
-  // carry the reserve's identity onto the physical roll so batch/expiry/storage
-  // travel with it (the stockpile link keeps the provenance).
-  if (sv.format) roll.format = sv.format;
-  if (sv.expiresAt) roll.expiresAt = sv.expiresAt;
-  if (sv.emulsionBatch) roll.emulsionBatch = sv.emulsionBatch;
-  if (sv.storage) roll.storage = sv.storage;
-  if (label) roll.label = label;
-  if (camera) roll.camera = camera;
-
-  const rollUri = await saveRecord(agent, did, NS.instance.filmRoll, roll, null);
-
-  const nextQty = Math.max(0, (Number(sv.quantity) || 1) - 1);
-  await saveRecord(agent, did, NS.instance.filmStockpile, { ...sv, quantity: nextQty, updatedAt: now }, stockpile);
-
-  return rollUri;
 }
 
 function resolveTypeValue(store, kind, uri) {
@@ -390,18 +408,6 @@ function resolveTypeValue(store, kind, uri) {
     }
   }
   return null;
-}
-
-export function resolvePhotoCapture(capture, defaults) {
-  const c = capture?.value || {};
-  const d = defaults?.value || {};
-  return {
-    camera: c.camera || d.camera || null,
-    lens: c.lens || d.lens || null,
-    filmRoll: c.filmRoll || d.filmRoll || null,
-    shoot: c.shoot || d.shoot || null,
-    medium: c.medium || null,
-  };
 }
 
 export function projectCaptureToExif(form, refs, store, { mode = "fill" } = {}) {
@@ -444,6 +450,7 @@ export function projectCaptureToExif(form, refs, store, { mode = "fill" } = {}) 
 
 export async function savePhotoCapture(agent, did, photoUri, fields, existing) {
   const value = {
+    ...(existing?.value || {}),
     photo: photoUri,
     createdAt: existing?.value?.createdAt || new Date().toISOString(),
     ...fields,

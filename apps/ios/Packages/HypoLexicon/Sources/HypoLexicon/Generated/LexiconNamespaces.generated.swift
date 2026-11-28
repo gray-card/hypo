@@ -12,6 +12,7 @@ public enum GeneratedRecordNSID {
     public static let catalogDevRecipe = try! NSID("app.graycard.catalog.devRecipe")
     public static let catalogEnlargerType = try! NSID("app.graycard.catalog.enlargerType")
     public static let catalogEnlargingLensType = try! NSID("app.graycard.catalog.enlargingLensType")
+    public static let catalogFilmBackType = try! NSID("app.graycard.catalog.filmBackType")
     public static let catalogFilmStock = try! NSID("app.graycard.catalog.filmStock")
     public static let catalogFilterType = try! NSID("app.graycard.catalog.filterType")
     public static let catalogLab = try! NSID("app.graycard.catalog.lab")
@@ -29,6 +30,7 @@ public enum GeneratedRecordNSID {
     public static let instanceEnlarger = try! NSID("app.graycard.instance.enlarger")
     public static let instanceEnlargingLens = try! NSID("app.graycard.instance.enlargingLens")
     public static let instanceExposure = try! NSID("app.graycard.instance.exposure")
+    public static let instanceFilmBack = try! NSID("app.graycard.instance.filmBack")
     public static let instanceFilmRoll = try! NSID("app.graycard.instance.filmRoll")
     public static let instanceFilmStockpile = try! NSID("app.graycard.instance.filmStockpile")
     public static let instanceFilter = try! NSID("app.graycard.instance.filter")
@@ -39,11 +41,14 @@ public enum GeneratedRecordNSID {
     public static let instanceMeter = try! NSID("app.graycard.instance.meter")
     public static let instancePrinter = try! NSID("app.graycard.instance.printer")
     public static let instanceScanner = try! NSID("app.graycard.instance.scanner")
+    public static let instanceScanSetup = try! NSID("app.graycard.instance.scanSetup")
     public static let instanceStorageLocation = try! NSID("app.graycard.instance.storageLocation")
     public static let meterCalibration = try! NSID("app.graycard.meter.calibration")
     public static let meterReading = try! NSID("app.graycard.meter.reading")
     public static let photoCapture = try! NSID("app.graycard.photo.capture")
     public static let photoWorkflow = try! NSID("app.graycard.photo.workflow")
+    public static let printExposurePlan = try! NSID("app.graycard.print.exposurePlan")
+    public static let processDevelopmentPlan = try! NSID("app.graycard.process.developmentPlan")
     public static let processDevelopSession = try! NSID("app.graycard.process.developSession")
     public static let processDigitizeSession = try! NSID("app.graycard.process.digitizeSession")
     public static let processEditSession = try! NSID("app.graycard.process.editSession")
@@ -69,6 +74,7 @@ public enum GeneratedRecordNSID {
         catalogDevRecipe,
         catalogEnlargerType,
         catalogEnlargingLensType,
+        catalogFilmBackType,
         catalogFilmStock,
         catalogFilterType,
         catalogLab,
@@ -86,6 +92,7 @@ public enum GeneratedRecordNSID {
         instanceEnlarger,
         instanceEnlargingLens,
         instanceExposure,
+        instanceFilmBack,
         instanceFilmRoll,
         instanceFilmStockpile,
         instanceFilter,
@@ -96,11 +103,14 @@ public enum GeneratedRecordNSID {
         instanceMeter,
         instancePrinter,
         instanceScanner,
+        instanceScanSetup,
         instanceStorageLocation,
         meterCalibration,
         meterReading,
         photoCapture,
         photoWorkflow,
+        printExposurePlan,
+        processDevelopmentPlan,
         processDevelopSession,
         processDigitizeSession,
         processEditSession,
@@ -123,7 +133,7 @@ public enum GeneratedRecordNSID {
 
 /// Reproducibility metadata for the generated record layer.
 public enum GeneratedLexiconMetadata {
-    public static let schemaCount = 59
-    public static let recordCount = 55
-    public static let sourceSHA256 = "2a5a841bf5ad5d3de8c20ca05b7bbb31abe196b85748f2de6dc89a1adb0b4a9a"
+    public static let schemaCount = 64
+    public static let recordCount = 60
+    public static let sourceSHA256 = "a221c5c068644a12eed5b34b22ea6ffd613579eb629ab17b30a3b34205e860ce"
 }

@@ -13,12 +13,13 @@ import { resolveGearTypeForSave } from "./gear-save.ts";
 import type { GearFormOptions, GearInput, GearInputMap, GearRecord, GearServices, GearValue } from "./gear-types.ts";
 
 const GUIDED_IDENTITY: Readonly<Record<string, readonly string[]>> = {
-  cameraType: ["make", "model", "mount", "format", "category"],
+  cameraType: ["make", "model", "mount", "format", "category", "backInterface"],
+  filmBackType: ["make", "model", "backInterface", "format", "exposuresTotal"],
   lensType: ["make", "model", "mount", "focalLengthMin", "focalLengthMax", "maxAperture"],
   filmStock: ["brand", "name", "iso", "filmType", "process"],
   chemistryType: ["brand", "name", "roles", "productKind", "process", "form", "defaultDilution", "defaultTemperature"],
   scannerType: ["make", "model", "scannerKind"],
-  filterType: ["make", "name", "filterKind", "threadDiameterMm"],
+  filterType: ["make", "name", "filterKind", "threadDiameterMm", "factorStops"],
   lab: ["name", "website", "location"],
   enlargerType: ["make", "model", "maxFormat", "headType"],
   enlargingLensType: ["make", "model", "focalLengthMm", "coversFormat"],
@@ -28,6 +29,7 @@ const GUIDED_IDENTITY: Readonly<Record<string, readonly string[]>> = {
 
 const GUIDED_INSTANCE: Readonly<Record<string, readonly string[]>> = {
   camera: ["nickname"],
+  filmBack: ["nickname", "serialNumber"],
   lens: ["nickname"],
   filter: ["nickname", "threadSize"],
   chemistry: ["nickname", "componentName", "dilution"],
@@ -60,6 +62,8 @@ function setPresetField(key: string, value: unknown, inputs: GearInputMap, servi
   else if (["minShutterSpeed", "maxShutterSpeed"].includes(key) && typeof value === "number")
     displayValue = services.shutterScaledToDisplay(value);
   else if (Array.isArray(value) && (ENUM_LIST.has(key) || STRING_LIST.has(key))) displayValue = value.join("\n");
+  else if (["factorStops", "maxAperture"].includes(key) && typeof value === "object")
+    displayValue = services.measureToDisplay(value);
   else if (typeof value === "object") return;
   const text = String(displayValue);
   const native = nativeInput(input);
@@ -84,7 +88,9 @@ export function openGearForm(
   const typeInputs: GearInputMap = {};
   const typeNodes: Record<string, HTMLElement> = {};
   const instanceInputs: GearInputMap = {};
+  const instanceNodes = new Map<string, Node>();
   const nodes: Node[] = [];
+  let instanceSectionHeading: HTMLElement | null = null;
   let labLocation: ReturnType<GearServices["locationField"]> | null = null;
   const currentTypeUri = typeKind ? existing?.value[TYPE_KEY[kind]] || null : null;
   const currentType = currentTypeUri
@@ -144,8 +150,16 @@ export function openGearForm(
       typeInputs[key] = control.input;
       typeNodes[key] = control.node;
       const input = nativeInput(control.input);
-      if ((key === "brand" || key === "make") && input instanceof HTMLInputElement)
-        services.autocomplete(control.node, input, services.manufacturers());
+      if ((key === "brand" || key === "make") && input instanceof HTMLInputElement) {
+        const catalogOnly = typeKind === "enlargerType" || typeKind === "enlargingLensType";
+        services.autocomplete(
+          control.node,
+          input,
+          catalogOnly && preset
+            ? () => [...new Set(preset.items.map((item) => item.make).filter(Boolean))].sort()
+            : services.manufacturers(),
+        );
+      }
       nodes.push(control.node);
     }
     for (const [key, value] of Object.entries(prefill)) {
@@ -184,10 +198,9 @@ export function openGearForm(
         const model = normalized(valueOf(typeInputs[primaryKey]));
         if (!model) return;
         const make = makeKey ? normalized(valueOf(typeInputs[makeKey])) : "";
-        const item =
-          preset.items.find(
-            (candidate) => normalized(candidate[primaryKey]) === model && (!make || makeOf(candidate) === make),
-          ) || preset.items.find((candidate) => normalized(candidate[primaryKey]) === model);
+        const item = preset.items.find(
+          (candidate) => normalized(candidate[primaryKey]) === model && (!make || makeOf(candidate) === make),
+        );
         if (!item) return;
         matchedPreset = item;
         for (const [key, value] of Object.entries(item)) setPresetField(key, value, typeInputs, services);
@@ -236,19 +249,25 @@ export function openGearForm(
         ? "This roll (optional)"
         : kind === "filmStockpile"
           ? "In reserve"
-          : kind === "labAccount"
-            ? "My account (optional)"
-            : "Your copy (optional)";
-    nodes.push(el("h3", { class: "modal-sub" }, title));
+          : kind === "chemistry"
+            ? "Bottle or mixed bath"
+            : kind === "labAccount"
+              ? "My account (optional)"
+              : "Your copy (optional)";
+    instanceSectionHeading = el("h3", { class: "modal-sub" }, title);
+    nodes.push(instanceSectionHeading);
   }
   for (const [key, label, required] of instanceFields) {
     if (label.startsWith("@")) {
       const select = services.instanceSelect(label.slice(1), "");
       instanceInputs[key] = select;
-      nodes.push(field(services.kindLabel(label.slice(1)), select));
+      const node = field(services.kindLabel(label.slice(1)), select);
+      instanceNodes.set(key, node);
+      nodes.push(node);
     } else {
       const control = instanceFieldControl(kind, key, label + (required ? " *" : ""), services);
       instanceInputs[key] = control.input;
+      instanceNodes.set(key, control.node);
       nodes.push(control.node);
     }
   }
@@ -269,21 +288,99 @@ export function openGearForm(
   const photoInput = guided || kind === "labAccount" ? null : el("input", { type: "file", accept: "image/*" });
   if (photoInput) nodes.push(field("Photo (optional, a stock image is used otherwise)", photoInput));
 
-  return openModal(
+  let modalNodes: Node[] = nodes;
+  if (kind === "chemistry" && instanceSectionHeading) {
+    const split = nodes.indexOf(instanceSectionHeading);
+    const productNodes = nodes.slice(0, split);
+    const productDetailsAt = productNodes.findIndex(
+      (node) =>
+        node instanceof HTMLElement && node.matches(".modal-sub") && node.textContent === "Picture and datasheet",
+    );
+    const productStatus = productNodes.filter(
+      (node) => node instanceof HTMLElement && node.classList.contains("catalog-load-status"),
+    );
+    const productCore = (productDetailsAt >= 0 ? productNodes.slice(0, productDetailsAt) : productNodes).filter(
+      (node) => !productStatus.includes(node),
+    );
+    const productDetails = productDetailsAt >= 0 ? productNodes.slice(productDetailsAt) : [];
+    const primaryInstanceKeys = new Set([
+      "nickname",
+      "componentName",
+      "dilution",
+      "status",
+      "volumeMl",
+      "volumeRemainingMl",
+      "maxRollsRecommended",
+      "storageLocation",
+    ]);
+    const primaryInstanceNodes = instanceFields
+      .filter(([key]) => primaryInstanceKeys.has(key))
+      .map(([key]) => instanceNodes.get(key))
+      .filter((node): node is Node => Boolean(node));
+    const additionalInstanceNodes = instanceFields
+      .filter(([key]) => !primaryInstanceKeys.has(key))
+      .map(([key]) => instanceNodes.get(key))
+      .filter((node): node is Node => Boolean(node));
+    if (photoInput) additionalInstanceNodes.push(nodes.at(-1) as Node);
+    modalNodes = [
+      el(
+        "p",
+        { class: "resource-editor-intro muted small" },
+        "Describe the chemistry product and this physical bottle or mixed bath. Capacity and dates belong to the chemistry you use.",
+      ),
+      ...productStatus,
+      el("div", { class: "resource-editor-grid chemistry-editor-grid" }, [
+        el("section", { class: "resource-editor-section" }, [
+          ...productCore,
+          productDetails.length
+            ? el("details", { class: "resource-editor-more form-disclosure" }, [
+                el("summary", {}, "Image and technical details"),
+                ...productDetails,
+              ])
+            : null,
+        ]),
+        el("section", { class: "resource-editor-section" }, [
+          instanceSectionHeading,
+          ...primaryInstanceNodes,
+          el("details", { class: "resource-editor-more form-disclosure" }, [
+            el("summary", {}, "Dates, usage, and photo"),
+            ...additionalInstanceNodes,
+          ]),
+        ]),
+      ]),
+    ];
+  }
+
+  const modal = openModal(
     `${existing ? "Edit" : "Add"} ${services.kindLabel(kind).toLowerCase()}`,
-    nodes,
+    modalNodes,
     async () => {
       let typeUri: string | null = null;
       if (typeKind) {
-        const typeRecord = readGearFormFields(typeInputs, services, {
-          scaledKeys: ["focalLengthMin", "focalLengthMax", "maxAperture", "minAperture"],
+        const submittedType = readGearFormFields(typeInputs, services, {
+          scaledKeys: [
+            "focalLengthMin",
+            "focalLengthMax",
+            ...(typeKind === "enlargingLensType" ? [] : ["maxAperture"]),
+            "minAperture",
+          ],
           shutterScaledKeys: ["minShutterSpeed", "maxShutterSpeed"],
           scaledArrayKeys: {
             apertureSteps: (value) => services.displayToScaled(value),
             shutterSpeedSteps: (value) => services.displayToShutterScaled(value),
           },
-          measureKeys: { defaultTemperature: "celsius" },
+          measureKeys: {
+            defaultTemperature: "celsius",
+            factorStops: "stop",
+            ...(typeKind === "enlargingLensType" ? { maxAperture: "f-number" } : {}),
+          },
         });
+        // Guided setup hides technical fields, but a catalog selection still
+        // supplies those verified specs and their document provenance.
+        const typeRecord =
+          guided && matchedPreset && (typeKind === "enlargerType" || typeKind === "enlargingLensType")
+            ? { ...matchedPreset, ...submittedType }
+            : submittedType;
         const required = TYPE_IDENTITY[typeKind].filter(([, , isRequired]) => isRequired).map(([key]) => key);
         if (required.some((key) => !valueOf(typeInputs[key]).trim()))
           throw new Error("Please fill the required fields");
@@ -299,8 +396,14 @@ export function openGearForm(
         const knownType = (services.getStore().catalog[typeKind] || []).find(
           (item) => services.catalogLabel(typeKind, item.value).toLowerCase().trim() === submittedLabel,
         );
-        if (matchedPreset?.datasheetUrl && !typeRecord.datasheet && !knownType?.value.datasheet)
-          typeRecord.datasheet = { url: matchedPreset.datasheetUrl };
+        const presetDocumentUrl =
+          matchedPreset?.datasheetUrl ||
+          ((typeKind === "enlargerType" || typeKind === "enlargingLensType") &&
+            matchedPreset?.documents?.find((document: GearValue) =>
+              /\.pdf(?:[?#]|$)/i.test(String(document.asset?.url || "")),
+            )?.asset?.url);
+        if (presetDocumentUrl && !typeRecord.datasheet && !knownType?.value.datasheet)
+          typeRecord.datasheet = { url: presetDocumentUrl };
         typeUri = await resolveGearTypeForSave(
           typeKind,
           typeRecord,
@@ -333,8 +436,10 @@ export function openGearForm(
       await services.reloadStore();
       onDone?.();
     },
-    { onClose: options.onClose, restoreFocus: options.restoreFocus },
+    { wide: kind === "chemistry", onClose: options.onClose, restoreFocus: options.restoreFocus },
   );
+  modal.modal.classList.add("resource-editor", `${kind}-editor`);
+  return modal;
 }
 
 export function openGearEditor(
@@ -351,10 +456,16 @@ export function openGearEditor(
     const typeValue = services.getStore().catalog[typeKind]?.find((record) => record.uri === typeUri)?.value;
     if (typeValue) {
       const converted = { ...typeValue };
-      for (const key of ["focalLengthMin", "focalLengthMax", "maxAperture", "minAperture"])
+      for (const key of ["focalLengthMin", "focalLengthMax", "minAperture"])
         if (converted[key] != null) converted[key] = services.scaledToDisplay(converted[key]);
+      if (converted.maxAperture != null)
+        converted.maxAperture =
+          typeKind === "enlargingLensType"
+            ? services.measureToDisplay(converted.maxAperture)
+            : services.scaledToDisplay(converted.maxAperture);
       for (const key of ["minShutterSpeed", "maxShutterSpeed"])
         if (converted[key] != null) converted[key] = services.shutterScaledToDisplay(converted[key]);
+      if (converted.factorStops != null) converted.factorStops = services.measureToDisplay(converted.factorStops);
       if (converted.apertureSteps?.length)
         converted.apertureSteps = services.formatScaledList(converted.apertureSteps, services.scaledToDisplay);
       if (converted.shutterSpeedSteps?.length)

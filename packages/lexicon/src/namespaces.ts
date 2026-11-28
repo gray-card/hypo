@@ -9,6 +9,7 @@ export const NS = {
     "devRecipe": "app.graycard.catalog.devRecipe",
     "enlargerType": "app.graycard.catalog.enlargerType",
     "enlargingLensType": "app.graycard.catalog.enlargingLensType",
+    "filmBackType": "app.graycard.catalog.filmBackType",
     "filmStock": "app.graycard.catalog.filmStock",
     "filterType": "app.graycard.catalog.filterType",
     "lab": "app.graycard.catalog.lab",
@@ -32,6 +33,7 @@ export const NS = {
     "enlarger": "app.graycard.instance.enlarger",
     "enlargingLens": "app.graycard.instance.enlargingLens",
     "exposure": "app.graycard.instance.exposure",
+    "filmBack": "app.graycard.instance.filmBack",
     "filmRoll": "app.graycard.instance.filmRoll",
     "filmStockpile": "app.graycard.instance.filmStockpile",
     "filter": "app.graycard.instance.filter",
@@ -42,6 +44,7 @@ export const NS = {
     "meter": "app.graycard.instance.meter",
     "printer": "app.graycard.instance.printer",
     "scanner": "app.graycard.instance.scanner",
+    "scanSetup": "app.graycard.instance.scanSetup",
     "storageLocation": "app.graycard.instance.storageLocation"
   },
   "meter": {
@@ -52,7 +55,11 @@ export const NS = {
     "capture": "app.graycard.photo.capture",
     "workflow": "app.graycard.photo.workflow"
   },
+  "print": {
+    "exposurePlan": "app.graycard.print.exposurePlan"
+  },
   "process": {
+    "developmentPlan": "app.graycard.process.developmentPlan",
     "developSession": "app.graycard.process.developSession",
     "digitizeSession": "app.graycard.process.digitizeSession",
     "editSession": "app.graycard.process.editSession",
@@ -87,6 +94,7 @@ export const RECORD_NSID_LIST = [
   "app.graycard.catalog.devRecipe",
   "app.graycard.catalog.enlargerType",
   "app.graycard.catalog.enlargingLensType",
+  "app.graycard.catalog.filmBackType",
   "app.graycard.catalog.filmStock",
   "app.graycard.catalog.filterType",
   "app.graycard.catalog.lab",
@@ -104,6 +112,7 @@ export const RECORD_NSID_LIST = [
   "app.graycard.instance.enlarger",
   "app.graycard.instance.enlargingLens",
   "app.graycard.instance.exposure",
+  "app.graycard.instance.filmBack",
   "app.graycard.instance.filmRoll",
   "app.graycard.instance.filmStockpile",
   "app.graycard.instance.filter",
@@ -114,11 +123,14 @@ export const RECORD_NSID_LIST = [
   "app.graycard.instance.meter",
   "app.graycard.instance.printer",
   "app.graycard.instance.scanner",
+  "app.graycard.instance.scanSetup",
   "app.graycard.instance.storageLocation",
   "app.graycard.meter.calibration",
   "app.graycard.meter.reading",
   "app.graycard.photo.capture",
   "app.graycard.photo.workflow",
+  "app.graycard.print.exposurePlan",
+  "app.graycard.process.developmentPlan",
   "app.graycard.process.developSession",
   "app.graycard.process.digitizeSession",
   "app.graycard.process.editSession",
@@ -137,6 +149,6 @@ export const RECORD_NSID_LIST = [
   "app.graycard.workflow.stage",
   "app.graycard.workflow.template"
 ] as const;
-export const CATALOG_KINDS = Object.freeze(["cameraType","chemistryType","enlargerType","enlargingLensType","filmStock","filterType","lab","lensType","lightSourceType","meterType","paperType","printerType","scannerType","scanProfile"]);
+export const CATALOG_KINDS = Object.freeze(["cameraType","chemistryType","enlargerType","enlargingLensType","filmBackType","filmStock","filterType","lab","lensType","lightSourceType","meterType","paperType","printerType","scannerType","scanProfile"]);
 export const ALL_CATALOG_KINDS = Object.freeze(Object.keys(NS.catalog));
 export const INSTANCE_KINDS = Object.freeze(Object.keys(NS.instance));

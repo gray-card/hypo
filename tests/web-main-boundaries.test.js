@@ -17,6 +17,36 @@ beforeEach(() => {
 });
 
 describe("session app boundary", () => {
+  it.each([undefined, {}])(
+    "treats an empty OAuth init result (%j) as signed out and permits sign-in",
+    async (result) => {
+      const oauthClient = { init: vi.fn(async () => result), signIn: vi.fn(async () => undefined) };
+      const onAuthenticated = vi.fn();
+      const onLoggedOut = vi.fn();
+      const logger = { warn: vi.fn() };
+      const controller = createSessionController({
+        location: {
+          hostname: "hypo.graycard.app",
+          href: "https://hypo.graycard.app/",
+          origin: "https://hypo.graycard.app",
+          reload: vi.fn(),
+        },
+        loadScope: async () => "repo:one",
+        loadBrowserClient: async () => oauthClient,
+        onAuthenticated,
+        onLoggedOut,
+        logger,
+      });
+
+      await expect(controller.bootstrap()).resolves.toBeUndefined();
+      expect(onLoggedOut).toHaveBeenCalledOnce();
+      expect(onAuthenticated).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
+      await controller.signIn("alice.test");
+      expect(oauthClient.signIn).toHaveBeenCalledWith("alice.test", { scope: "repo:one" });
+    },
+  );
+
   it("strips only OAuth callback parameters while retaining the route", () => {
     expect(
       stripOAuthCallbackParams("https://hypo.graycard.app/profile/alice.test?code=abc&view=gear&state=xyz#cameras"),
@@ -91,6 +121,58 @@ describe("session app boundary", () => {
 });
 
 describe("gallery-list boundary", () => {
+  it.each(["camera", "filmBack", "lens", "filmRoll", "filters"])(
+    "counts inherited %s gear without requiring a photo capture record",
+    (field) => {
+      const gallery = "at://gallery/shared";
+      const photo = "at://photo/one";
+      const gear = field === "filters" ? ["at://gear/one"] : "at://gear/one";
+      const result = deriveGalleryPresentation(
+        [{ uri: "at://item/one", value: { gallery, item: photo } }],
+        [],
+        [],
+        [],
+        [],
+        [{ uri: "at://defaults/one", value: { gallery, [field]: gear } }],
+      );
+      expect(result.coverage.get(gallery).gear).toBe(1);
+    },
+  );
+
+  it("counts film-back-only photo gear", () => {
+    const result = deriveGalleryPresentation(
+      [{ uri: "at://item/one", value: { gallery: "at://gallery", item: "at://photo" } }],
+      [],
+      [{ uri: "at://capture", value: { photo: "at://photo", filmBack: "at://back" } }],
+      [],
+      [],
+    );
+    expect(result.coverage.get("at://gallery").gear).toBe(1);
+  });
+
+  it("resolves shared gear per gallery and respects an explicitly empty photo filter stack", () => {
+    const result = deriveGalleryPresentation(
+      [
+        { uri: "at://item/1", value: { gallery: "at://gallery/camera", item: "at://photo/1" } },
+        { uri: "at://item/2", value: { gallery: "at://gallery/filters", item: "at://photo/1" } },
+        { uri: "at://item/3", value: { gallery: "at://gallery/filters", item: "at://photo/2" } },
+        { uri: "at://item/4", value: { gallery: "at://gallery/shoot", item: "at://photo/2" } },
+      ],
+      [],
+      [{ uri: "at://capture/1", value: { photo: "at://photo/1", filters: [] } }],
+      [],
+      [],
+      [
+        { uri: "at://defaults/1", value: { gallery: "at://gallery/camera", camera: "at://camera" } },
+        { uri: "at://defaults/2", value: { gallery: "at://gallery/filters", filters: ["at://filter"] } },
+        { uri: "at://defaults/3", value: { gallery: "at://gallery/shoot", shoot: "at://shoot" } },
+      ],
+    );
+    expect(result.coverage.get("at://gallery/camera").gear).toBe(1);
+    expect(result.coverage.get("at://gallery/filters").gear).toBe(1);
+    expect(result.coverage.get("at://gallery/shoot").gear).toBe(0);
+  });
+
   it("derives the ordered cover and Gray Card coverage independently of the DOM", () => {
     const gallery = "at://did/social.grain.gallery/summer";
     const first = "at://did/social.grain.photo/first";
@@ -129,14 +211,20 @@ describe("gallery-list boundary", () => {
     const showView = vi.fn();
     const providers = {
       getGalleries: vi.fn(async () => [{ uri: gallery, value: { title: "Summer", description: "Lake" } }]),
-      listRecords: vi.fn(async (_agent, _did, collection) => {
-        if (collection === "gallery.item") return [{ uri: "at://item/1", value: { gallery, item: photo } }];
-        if (collection === "photo") return [{ uri: photo, value: { photo: { ref: "cover" } } }];
-        if (collection === "capture") return [{ uri: "at://capture/1", value: { photo, camera: "camera" } }];
-        return [];
-      }),
+      listRecordCollections: vi.fn(async (_agent, _did, collections) =>
+        collections.map((collection) => {
+          if (collection === "gallery.item") return [{ uri: "at://item/1", value: { gallery, item: photo } }];
+          if (collection === "photo") return [{ uri: photo, value: { photo: { ref: "cover" } } }];
+          if (collection === "defaults") return [{ uri: "at://defaults/1", value: { gallery, camera: "camera" } }];
+          return [];
+        }),
+      ),
       collections: { galleryItem: "gallery.item", photo: "photo" },
-      ns: { photo: { capture: "capture", workflow: "workflow" }, scene: { graph: "scene" } },
+      ns: {
+        photo: { capture: "capture", workflow: "workflow" },
+        scene: { graph: "scene" },
+        gallery: { defaults: "defaults" },
+      },
       lazyThumb: vi.fn(() => {
         const thumb = document.createElement("div");
         thumb.className = "gallery-thumb";
@@ -159,6 +247,8 @@ describe("gallery-list boundary", () => {
 
     expect(document.querySelector(".g-title").textContent).toBe("Summer");
     expect(document.querySelector(".cov-row").textContent).toContain("gear 1/1");
+    expect(providers.listRecordCollections).toHaveBeenCalledOnce();
+    expect(providers.listRecordCollections.mock.calls[0][3]).toEqual({ refresh: true });
     document.querySelector(".gallery-row").click();
     expect(activate).toHaveBeenCalledOnce();
     expect(showView).toHaveBeenLastCalledWith("editor-view");

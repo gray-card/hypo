@@ -24,6 +24,7 @@ export type AppGraycardCatalogCameraTypeMain = {
   "category"?: AppGraycardDefsCameraCategory;
   "mount"?: AppGraycardDefsMount;
   "format"?: AppGraycardDefsCaptureFormat;
+  "backInterface"?: string;
   "shutterType"?: AppGraycardDefsShutterType;
   "minShutterSpeed"?: AppGraycardDefsScaledInteger;
   "maxShutterSpeed"?: AppGraycardDefsScaledInteger;
@@ -229,6 +230,8 @@ export type AppGraycardCatalogEnlargerTypeMain = {
   "lensMount"?: string;
   "image"?: AppGraycardDefsAssetRef;
   "datasheet"?: AppGraycardDefsAssetRef;
+  "documents"?: Array<AppGraycardDefsProductDocument>;
+  "specSources"?: Array<AppGraycardDefsSpecSource>;
   "links"?: AppGraycardDefsCatalogLinks;
   "notes"?: string;
   "createdAt": string;
@@ -245,11 +248,31 @@ export type AppGraycardCatalogEnlargingLensTypeMain = {
   "coversFormat"?: AppGraycardDefsNegativeFormat;
   "image"?: AppGraycardDefsAssetRef;
   "datasheet"?: AppGraycardDefsAssetRef;
+  "documents"?: Array<AppGraycardDefsProductDocument>;
+  "specSources"?: Array<AppGraycardDefsSpecSource>;
   "links"?: AppGraycardDefsCatalogLinks;
   "notes"?: string;
   "createdAt": string;
   "updatedAt"?: string;
   $type?: "app.graycard.catalog.enlargingLensType";
+};
+
+export type AppGraycardCatalogFilmBackTypeMain = {
+  "make": string;
+  "model": string;
+  "alternativeNames"?: Array<string>;
+  "backInterface": string;
+  "format"?: AppGraycardDefsCaptureFormat;
+  "exposuresTotal"?: number;
+  "image"?: AppGraycardDefsAssetRef;
+  "datasheet"?: AppGraycardDefsAssetRef;
+  "documents"?: Array<AppGraycardDefsProductDocument>;
+  "specSources"?: Array<AppGraycardDefsSpecSource>;
+  "links"?: AppGraycardDefsCatalogLinks;
+  "notes"?: string;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.catalog.filmBackType";
 };
 
 export type AppGraycardCatalogFilmStockFormatVariant = {
@@ -307,7 +330,6 @@ export type AppGraycardCatalogFilmStockMain = {
   "isoMax"?: number;
   "filmType"?: AppGraycardDefsFilmType;
   "process"?: AppGraycardDefsFilmProcess;
-  "format"?: AppGraycardDefsCaptureFormat;
   "formats"?: Array<AppGraycardDefsCaptureFormat>;
   "variants"?: Array<AppGraycardCatalogFilmStockFormatVariant>;
   "base"?: KnownValue<"acetate" | "triacetate" | "polyester" | "other">;
@@ -727,7 +749,9 @@ export type AppGraycardEditRecipeMain = {
 export type AppGraycardGalleryDefaultsMain = {
   "gallery": string;
   "camera"?: string;
+  "filmBack"?: string;
   "lens"?: string;
+  "filters"?: Array<string>;
   "filmRoll"?: string;
   "shoot"?: string;
   "location"?: AppGraycardDefsGeoLocation;
@@ -810,8 +834,9 @@ export type AppGraycardInstanceExposureMain = {
   "multipleExposure"?: boolean;
   "frameExposureIndex"?: number;
   "camera"?: string;
+  "filmBack"?: string;
   "lens"?: string;
-  "filter"?: string;
+  "filters"?: Array<string>;
   "aperture"?: string;
   "shutterSpeed"?: string;
   "exposureCompensation"?: string;
@@ -835,6 +860,17 @@ export type AppGraycardInstanceExposureMain = {
   $type?: "app.graycard.instance.exposure";
 };
 
+export type AppGraycardInstanceFilmBackMain = {
+  "type": string;
+  "nickname"?: string;
+  "serialNumber"?: string;
+  "notes"?: string;
+  "createdAt": string;
+  "updatedAt"?: string;
+  "image"?: BlobRef;
+  $type?: "app.graycard.instance.filmBack";
+};
+
 export type AppGraycardInstanceFilmRollMain = {
   "stock": string;
   "label"?: string;
@@ -848,13 +884,13 @@ export type AppGraycardInstanceFilmRollMain = {
   "format"?: AppGraycardDefsCaptureFormat;
   "exposuresTotal"?: number;
   "exposuresUsed"?: number;
-  "quantity"?: number;
   "shotAtIso"?: number;
   "developedWith"?: string;
   "lab"?: string;
   "stockpile"?: string;
   "cassetteType"?: KnownValue<"factory" | "plastic-reload" | "metal-reload" | "sheet-holder" | "other">;
   "camera"?: string;
+  "filmBack"?: string;
   "loadedAt"?: string;
   "partialAt"?: string;
   "exposedAt"?: string;
@@ -988,6 +1024,47 @@ export type AppGraycardInstanceScannerMain = {
   $type?: "app.graycard.instance.scanner";
 };
 
+export type AppGraycardInstanceScanSetupSetting = {
+  "key": string;
+  "value": string;
+  "unit"?: string;
+};
+
+export type AppGraycardInstanceScanSetupComponent = {
+  "id": string;
+  "role": string;
+  "ref"?: string;
+  "label"?: string;
+  "settings"?: Array<AppGraycardInstanceScanSetupSetting>;
+  "notes"?: string;
+};
+
+export type AppGraycardInstanceScanSetupConnection = {
+  "from": string;
+  "to": string;
+  "relation": string;
+  "notes"?: string;
+};
+
+export type AppGraycardInstanceScanSetupSnapshot = {
+  "name": string;
+  "components": Array<AppGraycardInstanceScanSetupComponent>;
+  "connections"?: Array<AppGraycardInstanceScanSetupConnection>;
+  "settings"?: Array<AppGraycardInstanceScanSetupSetting>;
+};
+
+export type AppGraycardInstanceScanSetupMain = {
+  "name": string;
+  "method"?: AppGraycardWorkflowDefsDigitizeMethod;
+  "components": Array<AppGraycardInstanceScanSetupComponent>;
+  "connections"?: Array<AppGraycardInstanceScanSetupConnection>;
+  "settings"?: Array<AppGraycardInstanceScanSetupSetting>;
+  "notes"?: string;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.instance.scanSetup";
+};
+
 export type AppGraycardInstanceStorageLocationMain = {
   "name": string;
   "storage"?: AppGraycardDefsStorage;
@@ -1064,7 +1141,7 @@ export type AppGraycardMeterReadingMain = {
   "exposureCompensation"?: string;
   "frameRate"?: AppGraycardDefsMeasure;
   "shutterAngle"?: AppGraycardDefsMeasure;
-  "filter"?: string;
+  "filters"?: Array<string>;
   "filterCompensation"?: AppGraycardDefsMeasure;
   "reciprocity"?: {
     "applied"?: boolean;
@@ -1105,7 +1182,9 @@ export type AppGraycardPhotoCaptureMain = {
   "medium"?: AppGraycardWorkflowDefsMedium;
   "shoot"?: string;
   "camera"?: string;
+  "filmBack"?: string;
   "lens"?: string;
+  "filters"?: Array<string>;
   "filmRoll"?: string;
   "frameIndex"?: number;
   "location"?: AppGraycardDefsGeoLocation;
@@ -1124,6 +1203,104 @@ export type AppGraycardPhotoWorkflowMain = {
   "createdAt": string;
   "updatedAt"?: string;
   $type?: "app.graycard.photo.workflow";
+};
+
+export type AppGraycardPrintExposurePlanPoint = {
+  "x": number;
+  "y": number;
+};
+
+export type AppGraycardPrintExposurePlanSelection = {
+  "kind": KnownValue<"brush" | "polygon" | "ellipse" | "linear-gradient">;
+  "combine"?: KnownValue<"add" | "subtract" | "intersect">;
+  "points": Array<AppGraycardPrintExposurePlanPoint>;
+  "width"?: number;
+  "feather"?: number;
+  "opacity"?: number;
+  "invert"?: boolean;
+  "sourceRegion"?: string;
+};
+
+export type AppGraycardPrintExposurePlanExposure = {
+  "id": string;
+  "label"?: string;
+  "targetNode"?: string;
+  "targetLabel"?: string;
+  "action": KnownValue<"base" | "dodge" | "burn">;
+  "durationMs": number;
+  "grade"?: string;
+  "filtration"?: AppGraycardProcessPrintSessionFiltration;
+  "baseId"?: string;
+  "startOffsetMs"?: number;
+  "selections"?: Array<AppGraycardPrintExposurePlanSelection>;
+  "toolNote"?: string;
+  "notes"?: string;
+};
+
+export type AppGraycardPrintExposurePlanTestStrip = {
+  "grade"?: string;
+  "baseDurationMs": number;
+  "incrementMs"?: number;
+  "strips"?: number;
+  "chosenDurationMs"?: number;
+  "notes"?: string;
+};
+
+export type AppGraycardPrintExposurePlanSnapshot = {
+  "name": string;
+  "referencePhoto"?: string;
+  "imageWidth"?: number;
+  "imageHeight"?: number;
+  "exposures": Array<AppGraycardPrintExposurePlanExposure>;
+  "testStrips"?: Array<AppGraycardPrintExposurePlanTestStrip>;
+  "notes"?: string;
+};
+
+export type AppGraycardPrintExposurePlanMain = {
+  "name": string;
+  "referencePhoto"?: string;
+  "imageWidth"?: number;
+  "imageHeight"?: number;
+  "exposures": Array<AppGraycardPrintExposurePlanExposure>;
+  "testStrips"?: Array<AppGraycardPrintExposurePlanTestStrip>;
+  "notes"?: string;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.print.exposurePlan";
+};
+
+export type AppGraycardProcessDevelopmentPlanStep = {
+  "name"?: string;
+  "kind"?: AppGraycardProcessDevelopSessionStepKind;
+  "roles": Array<AppGraycardDefsChemistryRole>;
+  "recipe"?: string;
+  "chemistries"?: Array<string>;
+  "dilution"?: string;
+  "temperatureSetpoint"?: AppGraycardDefsMeasure;
+  "publishedTimeSeconds"?: number;
+  "agitationMethod"?: AppGraycardProcessDevelopSessionAgitationMethod;
+  "agitationScheme"?: AppGraycardCatalogDevRecipeAgitation;
+  "volumeMl"?: number;
+  "notes"?: string;
+};
+
+export type AppGraycardProcessDevelopmentPlanSnapshot = {
+  "name": string;
+  "process": AppGraycardDefsFilmProcess;
+  "tankType"?: AppGraycardDefsTankType;
+  "steps": Array<AppGraycardProcessDevelopmentPlanStep>;
+  "notes"?: string;
+};
+
+export type AppGraycardProcessDevelopmentPlanMain = {
+  "name": string;
+  "process": AppGraycardDefsFilmProcess;
+  "tankType"?: AppGraycardDefsTankType;
+  "steps": Array<AppGraycardProcessDevelopmentPlanStep>;
+  "notes"?: string;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.process.developmentPlan";
 };
 
 export type AppGraycardProcessDevelopSessionStep = {
@@ -1162,6 +1339,8 @@ export type AppGraycardProcessDevelopSessionMain = {
   "filmRolls"?: Array<string>;
   "process": AppGraycardDefsFilmProcess;
   "steps"?: Array<AppGraycardProcessDevelopSessionStep>;
+  "developmentPlan"?: string;
+  "developmentPlanSnapshot"?: AppGraycardProcessDevelopmentPlanSnapshot;
   "tankType"?: AppGraycardDefsTankType;
   "provenance"?: AppGraycardDefsProvenance;
   "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
@@ -1182,6 +1361,8 @@ export type AppGraycardProcessDigitizeSessionMain = {
   "filmRolls"?: Array<string>;
   "photos"?: Array<string>;
   "scanner"?: string;
+  "scanSetup"?: string;
+  "setupSnapshot"?: AppGraycardInstanceScanSetupSnapshot;
   "camera"?: string;
   "lens"?: string;
   "scanProfile"?: string;
@@ -1301,6 +1482,8 @@ export type AppGraycardProcessPrintSessionMain = {
   "filtration"?: AppGraycardProcessPrintSessionFiltration;
   "testStrip"?: string;
   "dodgeBurn"?: string;
+  "exposurePlan"?: string;
+  "exposurePlanSnapshot"?: AppGraycardPrintExposurePlanSnapshot;
   "wetProcess"?: AppGraycardProcessPrintSessionWetProcess;
   "altProcess"?: AppGraycardProcessPrintSessionAltProcess;
   "digital"?: AppGraycardProcessPrintSessionDigital;
@@ -1364,7 +1547,7 @@ export type AppGraycardRuleBatchAction = {
 
 export type AppGraycardRuleBatchMain = {
   "name": string;
-  "scope"?: KnownValue<"gallery" | "selection" | "account">;
+  "scope"?: string;
   "when": AppGraycardRuleBatchComparison | AppGraycardRuleBatchBooleanGroup;
   "actions": Array<AppGraycardRuleBatchAction>;
   "notes"?: string;
@@ -1485,6 +1668,7 @@ export type AppGraycardSessionCaptureMain = {
   "startedAt"?: string;
   "endedAt"?: string;
   "cameras"?: Array<string>;
+  "filmBacks"?: Array<string>;
   "lenses"?: Array<string>;
   "rolls"?: Array<string>;
   "filters"?: Array<string>;
@@ -1537,10 +1721,14 @@ export type AppGraycardWorkflowDefsPort = {
 
 export type AppGraycardWorkflowDefsProcessDefaults = {
   "camera"?: string;
+  "filmBack"?: string;
   "lens"?: string;
   "filmRoll"?: string;
   "chemistry"?: string;
   "scanner"?: string;
+  "scanSetup"?: string;
+  "developmentPlan"?: string;
+  "exposurePlan"?: string;
   "scanProfile"?: string;
   "lab"?: string;
   "printer"?: string;
@@ -1629,7 +1817,6 @@ export type AppGraycardWorkflowDefsBranchLink = {
 };
 
 export type AppGraycardWorkflowRunMain = {
-  "photo"?: string;
   "subjects"?: Array<AppGraycardWorkflowDefsArtifactRef>;
   "products"?: Array<AppGraycardWorkflowDefsArtifactRef>;
   "medium": AppGraycardWorkflowDefsMedium;
@@ -1653,7 +1840,7 @@ export type AppGraycardWorkflowRunMain = {
 };
 
 export type AppGraycardWorkflowStageCaptureStage = {
-  "$type": KnownValue<"app.graycard.workflow#captureStage">;
+  "$type": "app.graycard.workflow.stage#captureStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1665,10 +1852,11 @@ export type AppGraycardWorkflowStageCaptureStage = {
   "outputs"?: Array<AppGraycardWorkflowDefsArtifactRef>;
   "inputBindings"?: Array<AppGraycardWorkflowDefsArtifactBinding>;
   "outputBindings"?: Array<AppGraycardWorkflowDefsArtifactBinding>;
-  "session"?: string;
   "shoot"?: string;
   "camera"?: string;
+  "filmBack"?: string;
   "lens"?: string;
+  "filters"?: Array<string>;
   "filmRoll"?: string;
   "frameIndex"?: number;
   "temporal"?: AppGraycardDefsTemporalRef;
@@ -1685,7 +1873,7 @@ export type AppGraycardWorkflowStageCaptureStage = {
 };
 
 export type AppGraycardWorkflowStageDevelopStage = {
-  "$type": KnownValue<"app.graycard.workflow#developStage">;
+  "$type": "app.graycard.workflow.stage#developStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1712,7 +1900,7 @@ export type AppGraycardWorkflowStageDevelopStage = {
 };
 
 export type AppGraycardWorkflowStageDigitizeStage = {
-  "$type": KnownValue<"app.graycard.workflow#digitizeStage">;
+  "$type": "app.graycard.workflow.stage#digitizeStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1739,7 +1927,7 @@ export type AppGraycardWorkflowStageDigitizeStage = {
 };
 
 export type AppGraycardWorkflowStageDigitalStage = {
-  "$type": KnownValue<"app.graycard.workflow#digitalStage">;
+  "$type": "app.graycard.workflow.stage#digitalStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1766,7 +1954,7 @@ export type AppGraycardWorkflowStageDigitalStage = {
 };
 
 export type AppGraycardWorkflowStagePrintStage = {
-  "$type": KnownValue<"app.graycard.workflow#printStage">;
+  "$type": "app.graycard.workflow.stage#printStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1792,7 +1980,7 @@ export type AppGraycardWorkflowStagePrintStage = {
 };
 
 export type AppGraycardWorkflowStageEditStage = {
-  "$type": KnownValue<"app.graycard.workflow#editStage">;
+  "$type": "app.graycard.workflow.stage#editStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1819,7 +2007,7 @@ export type AppGraycardWorkflowStageEditStage = {
 };
 
 export type AppGraycardWorkflowStageOutputStage = {
-  "$type": KnownValue<"app.graycard.workflow#outputStage">;
+  "$type": "app.graycard.workflow.stage#outputStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1830,7 +2018,6 @@ export type AppGraycardWorkflowStageOutputStage = {
   "inputBindings"?: Array<AppGraycardWorkflowDefsArtifactBinding>;
   "outputBindings"?: Array<AppGraycardWorkflowDefsArtifactBinding>;
   "target"?: AppGraycardWorkflowDefsPublishTarget;
-  "photo"?: string;
   "temporal"?: AppGraycardDefsTemporalRef;
   "params"?: unknown;
   "notes"?: string;
@@ -1845,7 +2032,7 @@ export type AppGraycardWorkflowStageOutputStage = {
 };
 
 export type AppGraycardWorkflowStageOtherStage = {
-  "$type": KnownValue<"app.graycard.workflow#otherStage">;
+  "$type": "app.graycard.workflow.stage#otherStage";
   "templateStepId"?: string;
   "occurrence"?: number;
   "optional"?: boolean;
@@ -1871,25 +2058,16 @@ export type AppGraycardWorkflowStageOtherStage = {
   "updatedAt"?: string;
 };
 
-export type AppGraycardWorkflowStageMain = AppGraycardWorkflowStageCaptureStage | AppGraycardWorkflowStageDevelopStage | AppGraycardWorkflowStageDigitizeStage | AppGraycardWorkflowStageDigitalStage | AppGraycardWorkflowStagePrintStage | AppGraycardWorkflowStageEditStage | AppGraycardWorkflowStageOutputStage | AppGraycardWorkflowStageOtherStage;
+export type AppGraycardWorkflowStageMain = {
+  "stage": AppGraycardWorkflowStageCaptureStage | AppGraycardWorkflowStageDevelopStage | AppGraycardWorkflowStageDigitizeStage | AppGraycardWorkflowStageDigitalStage | AppGraycardWorkflowStagePrintStage | AppGraycardWorkflowStageEditStage | AppGraycardWorkflowStageOutputStage | AppGraycardWorkflowStageOtherStage;
+  $type?: "app.graycard.workflow.stage";
+};
 
 export type AppGraycardWorkflowTemplateMain = {
   "name": string;
   "medium": AppGraycardWorkflowDefsMedium;
   "steps"?: Array<AppGraycardWorkflowDefsTemplateStep>;
   "connections"?: Array<AppGraycardWorkflowDefsTemplateConnection>;
-  "defaultCamera"?: string;
-  "defaultLens"?: string;
-  "defaultFilmRoll"?: string;
-  "defaultChemistry"?: string;
-  "defaultScanner"?: string;
-  "defaultScanProfile"?: string;
-  "defaultLab"?: string;
-  "stageKinds"?: Array<AppGraycardWorkflowDefsStageKind>;
-  "stageDefaults"?: Array<{
-    "kind": AppGraycardWorkflowDefsStageKind;
-    "fields"?: Record<string, unknown>;
-  }>;
   "notes"?: string;
   "createdAt": string;
   "updatedAt"?: string;
@@ -1904,6 +2082,7 @@ export interface RecordTypeMap {
   "app.graycard.catalog.devRecipe": AppGraycardCatalogDevRecipeMain;
   "app.graycard.catalog.enlargerType": AppGraycardCatalogEnlargerTypeMain;
   "app.graycard.catalog.enlargingLensType": AppGraycardCatalogEnlargingLensTypeMain;
+  "app.graycard.catalog.filmBackType": AppGraycardCatalogFilmBackTypeMain;
   "app.graycard.catalog.filmStock": AppGraycardCatalogFilmStockMain;
   "app.graycard.catalog.filterType": AppGraycardCatalogFilterTypeMain;
   "app.graycard.catalog.lab": AppGraycardCatalogLabMain;
@@ -1921,6 +2100,7 @@ export interface RecordTypeMap {
   "app.graycard.instance.enlarger": AppGraycardInstanceEnlargerMain;
   "app.graycard.instance.enlargingLens": AppGraycardInstanceEnlargingLensMain;
   "app.graycard.instance.exposure": AppGraycardInstanceExposureMain;
+  "app.graycard.instance.filmBack": AppGraycardInstanceFilmBackMain;
   "app.graycard.instance.filmRoll": AppGraycardInstanceFilmRollMain;
   "app.graycard.instance.filmStockpile": AppGraycardInstanceFilmStockpileMain;
   "app.graycard.instance.filter": AppGraycardInstanceFilterMain;
@@ -1931,11 +2111,14 @@ export interface RecordTypeMap {
   "app.graycard.instance.meter": AppGraycardInstanceMeterMain;
   "app.graycard.instance.printer": AppGraycardInstancePrinterMain;
   "app.graycard.instance.scanner": AppGraycardInstanceScannerMain;
+  "app.graycard.instance.scanSetup": AppGraycardInstanceScanSetupMain;
   "app.graycard.instance.storageLocation": AppGraycardInstanceStorageLocationMain;
   "app.graycard.meter.calibration": AppGraycardMeterCalibrationMain;
   "app.graycard.meter.reading": AppGraycardMeterReadingMain;
   "app.graycard.photo.capture": AppGraycardPhotoCaptureMain;
   "app.graycard.photo.workflow": AppGraycardPhotoWorkflowMain;
+  "app.graycard.print.exposurePlan": AppGraycardPrintExposurePlanMain;
+  "app.graycard.process.developmentPlan": AppGraycardProcessDevelopmentPlanMain;
   "app.graycard.process.developSession": AppGraycardProcessDevelopSessionMain;
   "app.graycard.process.digitizeSession": AppGraycardProcessDigitizeSessionMain;
   "app.graycard.process.editSession": AppGraycardProcessEditSessionMain;
@@ -2521,6 +2704,22 @@ export const KNOWN_VALUES = {
     "factory",
     "manufacturer-spec"
   ],
+  "app.graycard.print.exposurePlan/defs/selection/properties/kind": [
+    "brush",
+    "polygon",
+    "ellipse",
+    "linear-gradient"
+  ],
+  "app.graycard.print.exposurePlan/defs/selection/properties/combine": [
+    "add",
+    "subtract",
+    "intersect"
+  ],
+  "app.graycard.print.exposurePlan/defs/exposure/properties/action": [
+    "base",
+    "dodge",
+    "burn"
+  ],
   "app.graycard.process.developSession/defs/timeBasis": [
     "published",
     "recipe-interpolation",
@@ -2656,11 +2855,6 @@ export const KNOWN_VALUES = {
     "overwrite",
     "ifEmpty"
   ],
-  "app.graycard.rule.batch/defs/main/record/properties/scope": [
-    "gallery",
-    "selection",
-    "account"
-  ],
   "app.graycard.scene.defs/defs/regionKind": [
     "whole",
     "bbox",
@@ -2765,30 +2959,6 @@ export const KNOWN_VALUES = {
   "app.graycard.workflow.run/defs/main/record/properties/topology": [
     "graph",
     "legacy-linear"
-  ],
-  "app.graycard.workflow.stage/defs/captureStage/properties/$type": [
-    "app.graycard.workflow#captureStage"
-  ],
-  "app.graycard.workflow.stage/defs/developStage/properties/$type": [
-    "app.graycard.workflow#developStage"
-  ],
-  "app.graycard.workflow.stage/defs/digitizeStage/properties/$type": [
-    "app.graycard.workflow#digitizeStage"
-  ],
-  "app.graycard.workflow.stage/defs/digitalStage/properties/$type": [
-    "app.graycard.workflow#digitalStage"
-  ],
-  "app.graycard.workflow.stage/defs/printStage/properties/$type": [
-    "app.graycard.workflow#printStage"
-  ],
-  "app.graycard.workflow.stage/defs/editStage/properties/$type": [
-    "app.graycard.workflow#editStage"
-  ],
-  "app.graycard.workflow.stage/defs/outputStage/properties/$type": [
-    "app.graycard.workflow#outputStage"
-  ],
-  "app.graycard.workflow.stage/defs/otherStage/properties/$type": [
-    "app.graycard.workflow#otherStage"
   ]
 } as const;
 export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
@@ -2915,6 +3085,11 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "format": {
               "type": "ref",
               "ref": "app.graycard.defs#captureFormat"
+            },
+            "backInterface": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Open name of the detachable film-back interface supported by this camera body, e.g. Bronica SQ. Omit for cameras without detachable backs."
             },
             "shutterType": {
               "type": "ref",
@@ -3952,6 +4127,24 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "ref": "app.graycard.defs#assetRef",
               "description": "Official datasheet: a link (preferred), an uploaded file, or another record."
             },
+            "documents": {
+              "type": "array",
+              "maxLength": 16,
+              "description": "Technical sheets, manuals, catalogs, and other documents consulted for this model.",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#productDocument"
+              }
+            },
+            "specSources": {
+              "type": "array",
+              "maxLength": 64,
+              "description": "Field-level assertions identifying the exact document location behind structured specifications.",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#specSource"
+              }
+            },
             "links": {
               "type": "ref",
               "ref": "app.graycard.defs#catalogLinks"
@@ -4024,6 +4217,117 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "type": "ref",
               "ref": "app.graycard.defs#assetRef",
               "description": "Official datasheet: a link (preferred), an uploaded file, or another record."
+            },
+            "documents": {
+              "type": "array",
+              "maxLength": 16,
+              "description": "Technical sheets, manuals, catalogs, and other documents consulted for this model.",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#productDocument"
+              }
+            },
+            "specSources": {
+              "type": "array",
+              "maxLength": 64,
+              "description": "Field-level assertions identifying the exact document location behind structured specifications.",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#specSource"
+              }
+            },
+            "links": {
+              "type": "ref",
+              "ref": "app.graycard.defs#catalogLinks"
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.catalog.filmBackType": {
+    "lexicon": 1,
+    "id": "app.graycard.catalog.filmBackType",
+    "defs": {
+      "main": {
+        "type": "record",
+        "description": "Film-back model/type for a camera system with detachable film carriers. Instances reference this record.",
+        "key": "tid",
+        "record": {
+          "type": "object",
+          "required": [
+            "make",
+            "model",
+            "backInterface",
+            "createdAt"
+          ],
+          "properties": {
+            "make": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "alternativeNames": {
+              "type": "array",
+              "maxLength": 32,
+              "items": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "backInterface": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Open name of the physical camera-back interface, e.g. Bronica SQ. A back is compatible with camera types carrying the same value."
+            },
+            "format": {
+              "type": "ref",
+              "ref": "app.graycard.defs#captureFormat"
+            },
+            "exposuresTotal": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Nominal number of frames carried by this back."
+            },
+            "image": {
+              "type": "ref",
+              "ref": "app.graycard.defs#assetRef",
+              "description": "Product photo for this type."
+            },
+            "datasheet": {
+              "type": "ref",
+              "ref": "app.graycard.defs#assetRef"
+            },
+            "documents": {
+              "type": "array",
+              "maxLength": 16,
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#productDocument"
+              }
+            },
+            "specSources": {
+              "type": "array",
+              "maxLength": 64,
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#specSource"
+              }
             },
             "links": {
               "type": "ref",
@@ -4290,11 +4594,6 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "process": {
               "type": "ref",
               "ref": "app.graycard.defs#filmProcess"
-            },
-            "format": {
-              "type": "ref",
-              "ref": "app.graycard.defs#captureFormat",
-              "description": "Primary/legacy format. Prefer `formats` for the full list."
             },
             "formats": {
               "type": "array",
@@ -4677,12 +4976,13 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             },
             "mount": {
               "type": "ref",
-              "ref": "app.graycard.defs#mount"
+              "ref": "app.graycard.defs#mount",
+              "description": "The primary catalog variant represented by this record. This is intentionally distinct from mounts, which lists every mount in which the optical family was offered."
             },
             "mounts": {
               "type": "array",
               "maxLength": 32,
-              "description": "All mounts in which the optical model was offered. mount remains the primary/legacy value.",
+              "description": "All mounts in which the optical family was offered. mount identifies the primary catalog variant represented by this record.",
               "items": {
                 "type": "ref",
                 "ref": "app.graycard.defs#mount"
@@ -6449,9 +6749,22 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "type": "string",
               "format": "at-uri"
             },
+            "filmBack": {
+              "type": "string",
+              "format": "at-uri"
+            },
             "lens": {
               "type": "string",
               "format": "at-uri"
+            },
+            "filters": {
+              "type": "array",
+              "maxLength": 32,
+              "items": {
+                "type": "string",
+                "format": "at-uri"
+              },
+              "description": "Default ordered app.graycard.instance.filter stack, in light-path order from the scene toward the film or sensor."
             },
             "filmRoll": {
               "type": "string",
@@ -6840,17 +7153,26 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "camera": {
               "type": "string",
               "format": "at-uri",
-              "description": "Optional app.graycard.instance.camera used."
+              "description": "Optional app.graycard.instance.camera body used."
+            },
+            "filmBack": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "Optional app.graycard.instance.filmBack mounted for this exposure. Omit for cameras without detachable backs."
             },
             "lens": {
               "type": "string",
               "format": "at-uri",
               "description": "Optional app.graycard.instance.lens used."
             },
-            "filter": {
-              "type": "string",
-              "format": "at-uri",
-              "description": "Optional app.graycard.instance.filter used."
+            "filters": {
+              "type": "array",
+              "maxLength": 32,
+              "items": {
+                "type": "string",
+                "format": "at-uri"
+              },
+              "description": "Ordered app.graycard.instance.filter stack used for this exposure, in light-path order from the scene toward the film or sensor."
             },
             "aperture": {
               "type": "string",
@@ -6957,6 +7279,61 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
       }
     }
   },
+  "app.graycard.instance.filmBack": {
+    "lexicon": 1,
+    "id": "app.graycard.instance.filmBack",
+    "defs": {
+      "main": {
+        "type": "record",
+        "description": "A specific detachable film back. References app.graycard.catalog.filmBackType.",
+        "key": "tid",
+        "record": {
+          "type": "object",
+          "required": [
+            "type",
+            "createdAt"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "app.graycard.catalog.filmBackType"
+            },
+            "nickname": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "serialNumber": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "image": {
+              "type": "blob",
+              "accept": [
+                "image/png",
+                "image/jpeg",
+                "image/webp"
+              ],
+              "maxSize": 3000000,
+              "description": "Optional user photo of this specific back; falls back to the catalog type's stock image."
+            }
+          }
+        }
+      }
+    }
+  },
   "app.graycard.instance.filmRoll": {
     "lexicon": 1,
     "id": "app.graycard.instance.filmRoll",
@@ -7021,11 +7398,6 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "type": "integer",
               "minimum": 0
             },
-            "quantity": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "DEPRECATED: reserve counts now live in app.graycard.instance.filmStockpile. Retained only to read legacy rolls; a filmRoll is one physical roll."
-            },
             "shotAtIso": {
               "type": "integer",
               "minimum": 1,
@@ -7059,12 +7431,17 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "camera": {
               "type": "string",
               "format": "at-uri",
-              "description": "app.graycard.instance.camera when loaded."
+              "description": "Optional app.graycard.instance.camera when loaded directly in a fixed-back camera. Legacy records may use this for any loaded camera. New detachable-back records use filmBack instead."
+            },
+            "filmBack": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "Optional app.graycard.instance.filmBack containing this roll. Clients should normally write either filmBack or camera, not both."
             },
             "loadedAt": {
               "type": "string",
               "format": "datetime",
-              "description": "When this roll was loaded into a camera."
+              "description": "When this roll was loaded into its camera or detachable film back."
             },
             "partialAt": {
               "type": "string",
@@ -7079,7 +7456,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "unloadedAt": {
               "type": "string",
               "format": "datetime",
-              "description": "When this roll was unloaded from its camera."
+              "description": "When this roll was unloaded from its camera or detachable film back."
             },
             "sentToLabAt": {
               "type": "string",
@@ -7719,6 +8096,196 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
       }
     }
   },
+  "app.graycard.instance.scanSetup": {
+    "lexicon": 1,
+    "id": "app.graycard.instance.scanSetup",
+    "defs": {
+      "setting": {
+        "type": "object",
+        "description": "An open-ended, named setting. A unit is recorded separately so values remain understandable.",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "component": {
+        "type": "object",
+        "description": "One role in an assembled digitization setup. ref may identify any owned equipment, including an existing camera, lens, or scanner; label covers unlisted or borrowed equipment. Roles are open-ended.",
+        "required": [
+          "id",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "ref": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "settings": {
+            "type": "array",
+            "maxLength": 32,
+            "items": {
+              "type": "ref",
+              "ref": "#setting"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "connection": {
+        "type": "object",
+        "description": "A directed physical or signal relationship between two component IDs, such as mounted-on, attached-to, illuminates, or controls.",
+        "required": [
+          "from",
+          "to",
+          "relation"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "relation": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      },
+      "snapshot": {
+        "type": "object",
+        "description": "The assembled configuration actually used, copied into a digitization session so later edits to the reusable setup do not rewrite history.",
+        "required": [
+          "name",
+          "components"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "components": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "ref",
+              "ref": "#component"
+            }
+          },
+          "connections": {
+            "type": "array",
+            "maxLength": 128,
+            "items": {
+              "type": "ref",
+              "ref": "#connection"
+            }
+          },
+          "settings": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "ref",
+              "ref": "#setting"
+            }
+          }
+        }
+      },
+      "main": {
+        "type": "record",
+        "description": "A reusable modular setup for photographing or otherwise digitizing physical originals. Components and their relationships are open-ended rather than tied to one camera-scanning method.",
+        "key": "tid",
+        "record": {
+          "type": "object",
+          "required": [
+            "name",
+            "components",
+            "createdAt"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "method": {
+              "type": "ref",
+              "ref": "app.graycard.workflow.defs#digitizeMethod"
+            },
+            "components": {
+              "type": "array",
+              "maxLength": 64,
+              "items": {
+                "type": "ref",
+                "ref": "#component"
+              }
+            },
+            "connections": {
+              "type": "array",
+              "maxLength": 128,
+              "items": {
+                "type": "ref",
+                "ref": "#connection"
+              }
+            },
+            "settings": {
+              "type": "array",
+              "maxLength": 64,
+              "items": {
+                "type": "ref",
+                "ref": "#setting"
+              }
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
   "app.graycard.instance.storageLocation": {
     "lexicon": 1,
     "id": "app.graycard.instance.storageLocation",
@@ -8109,10 +8676,14 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "ref": "app.graycard.defs#measure",
               "description": "Cine mode: shutter angle in degrees (time = angle / (360 × fps))."
             },
-            "filter": {
-              "type": "string",
-              "format": "at-uri",
-              "description": "Optional app.graycard.instance.filter whose factor is included in the solution."
+            "filters": {
+              "type": "array",
+              "maxLength": 32,
+              "items": {
+                "type": "string",
+                "format": "at-uri"
+              },
+              "description": "Ordered app.graycard.instance.filter stack whose combined factor is included in the solution, in light-path order from the scene toward the film or sensor."
             },
             "filterCompensation": {
               "type": "ref",
@@ -8305,9 +8876,22 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "type": "string",
               "format": "at-uri"
             },
+            "filmBack": {
+              "type": "string",
+              "format": "at-uri"
+            },
             "lens": {
               "type": "string",
               "format": "at-uri"
+            },
+            "filters": {
+              "type": "array",
+              "maxLength": 32,
+              "items": {
+                "type": "string",
+                "format": "at-uri"
+              },
+              "description": "Ordered app.graycard.instance.filter stack used for this photo, in light-path order from the scene toward the film or sensor."
             },
             "filmRoll": {
               "type": "string",
@@ -8388,6 +8972,467 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
           }
         },
         "description": "Links a photo to the workflow run that produced it."
+      }
+    }
+  },
+  "app.graycard.print.exposurePlan": {
+    "lexicon": 1,
+    "id": "app.graycard.print.exposurePlan",
+    "defs": {
+      "point": {
+        "type": "object",
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        }
+      },
+      "selection": {
+        "type": "object",
+        "description": "One image-relative selection. Coordinates are ten-thousandths of the uncropped source image, independent of preview size.",
+        "required": [
+          "kind",
+          "points"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "knownValues": [
+              "brush",
+              "polygon",
+              "ellipse",
+              "linear-gradient"
+            ]
+          },
+          "combine": {
+            "type": "string",
+            "knownValues": [
+              "add",
+              "subtract",
+              "intersect"
+            ]
+          },
+          "points": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 256,
+            "items": {
+              "type": "ref",
+              "ref": "#point"
+            }
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000,
+            "description": "Brush diameter in ten-thousandths of image width."
+          },
+          "feather": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "description": "Edge softness in ten-thousandths."
+          },
+          "opacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "description": "Selection strength; 10000 is fully selected."
+          },
+          "invert": {
+            "type": "boolean"
+          },
+          "sourceRegion": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "Optional app.graycard.scene.region from which this selection was copied. Geometry remains snapshotted here."
+          }
+        }
+      },
+      "exposure": {
+        "type": "object",
+        "description": "One timed exposure instruction. A dodge overlaps the referenced base exposure; a burn is an additional exposure. Array order is execution order among base and burn steps.",
+        "required": [
+          "id",
+          "action",
+          "durationMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "targetNode": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "Optional semantic app.graycard.scene.node targeted by this dodge or burn."
+          },
+          "targetLabel": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Human-readable target when no scene node is linked."
+          },
+          "action": {
+            "type": "string",
+            "knownValues": [
+              "base",
+              "dodge",
+              "burn"
+            ]
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600000
+          },
+          "grade": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Contrast grade for this exposure, allowing split-grade printing."
+          },
+          "filtration": {
+            "type": "ref",
+            "ref": "app.graycard.process.printSession#filtration"
+          },
+          "baseId": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Base exposure during which a dodge occurs."
+          },
+          "startOffsetMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600000,
+            "description": "When to start the dodge within its base exposure."
+          },
+          "selections": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "#selection"
+            }
+          },
+          "toolNote": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Physical card, wand, motion, or other masking instruction."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      },
+      "testStrip": {
+        "type": "object",
+        "required": [
+          "baseDurationMs"
+        ],
+        "properties": {
+          "grade": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "baseDurationMs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600000
+          },
+          "incrementMs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600000
+          },
+          "strips": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "chosenDurationMs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600000
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      },
+      "snapshot": {
+        "type": "object",
+        "required": [
+          "name",
+          "exposures"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "referencePhoto": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "imageWidth": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "imageHeight": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "exposures": {
+            "type": "array",
+            "maxLength": 48,
+            "items": {
+              "type": "ref",
+              "ref": "#exposure"
+            }
+          },
+          "testStrips": {
+            "type": "array",
+            "maxLength": 24,
+            "items": {
+              "type": "ref",
+              "ref": "#testStrip"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "main": {
+        "type": "record",
+        "description": "Reusable darkroom print exposure plan: ordered base exposures, overlapping dodges, additional burns, split-grade filtration, and image-relative selections. This is a plan, not a record of a completed print.",
+        "key": "tid",
+        "record": {
+          "type": "object",
+          "required": [
+            "name",
+            "exposures",
+            "createdAt"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "referencePhoto": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "Existing photo used as the visual reference for selections."
+            },
+            "imageWidth": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "imageHeight": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "exposures": {
+              "type": "array",
+              "maxLength": 48,
+              "items": {
+                "type": "ref",
+                "ref": "#exposure"
+              }
+            },
+            "testStrips": {
+              "type": "array",
+              "maxLength": 24,
+              "items": {
+                "type": "ref",
+                "ref": "#testStrip"
+              }
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.process.developmentPlan": {
+    "lexicon": 1,
+    "id": "app.graycard.process.developmentPlan",
+    "defs": {
+      "step": {
+        "type": "object",
+        "description": "A planned bath or physical operation; actual observations belong in a development session.",
+        "required": [
+          "roles"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "ref",
+            "ref": "app.graycard.process.developSession#stepKind"
+          },
+          "roles": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.defs#chemistryRole"
+            }
+          },
+          "recipe": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "chemistries": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "string",
+              "format": "at-uri"
+            }
+          },
+          "dilution": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "temperatureSetpoint": {
+            "type": "ref",
+            "ref": "app.graycard.defs#measure"
+          },
+          "publishedTimeSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 604800
+          },
+          "agitationMethod": {
+            "type": "ref",
+            "ref": "app.graycard.process.developSession#agitationMethod"
+          },
+          "agitationScheme": {
+            "type": "ref",
+            "ref": "app.graycard.catalog.devRecipe#agitation"
+          },
+          "volumeMl": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "snapshot": {
+        "type": "object",
+        "required": [
+          "name",
+          "process",
+          "steps"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "process": {
+            "type": "ref",
+            "ref": "app.graycard.defs#filmProcess"
+          },
+          "tankType": {
+            "type": "ref",
+            "ref": "app.graycard.defs#tankType"
+          },
+          "steps": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "ref",
+              "ref": "#step"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "main": {
+        "type": "record",
+        "description": "Reusable film-processing sequence with ordered baths, temperatures, times, agitation, and chemistry. Manufacturer devRecipe records remain source-backed recommendations for individual developer stages.",
+        "key": "tid",
+        "record": {
+          "type": "object",
+          "required": [
+            "name",
+            "process",
+            "steps",
+            "createdAt"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "process": {
+              "type": "ref",
+              "ref": "app.graycard.defs#filmProcess"
+            },
+            "tankType": {
+              "type": "ref",
+              "ref": "app.graycard.defs#tankType"
+            },
+            "steps": {
+              "type": "array",
+              "maxLength": 64,
+              "items": {
+                "type": "ref",
+                "ref": "#step"
+              }
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
       }
     }
   },
@@ -8593,6 +9638,16 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
                 "ref": "#step"
               }
             },
+            "developmentPlan": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "Reusable app.graycard.process.developmentPlan selected for this session."
+            },
+            "developmentPlanSnapshot": {
+              "type": "ref",
+              "ref": "app.graycard.process.developmentPlan#snapshot",
+              "description": "The planned sequence at the time of development, independent of later plan edits. Actual observations remain in steps."
+            },
             "tankType": {
               "type": "ref",
               "ref": "app.graycard.defs#tankType"
@@ -8697,6 +9752,16 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "type": "string",
               "format": "at-uri",
               "description": "app.graycard.instance.scanner"
+            },
+            "scanSetup": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "Reusable app.graycard.instance.scanSetup chosen for this session. Existing scanner, camera, and lens fields describe the actual primary devices and remain valid independently of a setup."
+            },
+            "setupSnapshot": {
+              "type": "ref",
+              "ref": "app.graycard.instance.scanSetup#snapshot",
+              "description": "The components, connections, and settings actually used, independent of later changes to scanSetup."
             },
             "camera": {
               "type": "string",
@@ -9246,6 +10311,16 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "maxLength": 1000,
               "description": "Local dodge/burn notes."
             },
+            "exposurePlan": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "Reusable app.graycard.print.exposurePlan used for this print."
+            },
+            "exposurePlanSnapshot": {
+              "type": "ref",
+              "ref": "app.graycard.print.exposurePlan#snapshot",
+              "description": "The exposure sequence actually used, independent of later edits to the plan."
+            },
             "wetProcess": {
               "type": "ref",
               "ref": "#wetProcess"
@@ -9571,11 +10646,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             },
             "scope": {
               "type": "string",
-              "knownValues": [
-                "gallery",
-                "selection",
-                "account"
-              ]
+              "description": "Target surface. Gallery, selection, account, development, scanning, printing, and workflow-stage scopes are supported; new scopes can be added without rewriting saved rules."
             },
             "when": {
               "type": "union",
@@ -10168,6 +11239,14 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               },
               "description": "app.graycard.instance.camera bodies used in this shoot."
             },
+            "filmBacks": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "at-uri"
+              },
+              "description": "app.graycard.instance.filmBack backs available in this shoot."
+            },
             "lenses": {
               "type": "array",
               "items": {
@@ -10448,6 +11527,10 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "type": "string",
             "format": "at-uri"
           },
+          "filmBack": {
+            "type": "string",
+            "format": "at-uri"
+          },
           "lens": {
             "type": "string",
             "format": "at-uri"
@@ -10461,6 +11544,18 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "format": "at-uri"
           },
           "scanner": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "scanSetup": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "developmentPlan": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "exposurePlan": {
             "type": "string",
             "format": "at-uri"
           },
@@ -10498,7 +11593,8 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "items": {
               "type": "string",
               "format": "at-uri"
-            }
+            },
+            "description": "Ordered app.graycard.instance.filter resources used by the stage. For capture stages, order follows the light path from the scene toward the film or sensor."
           },
           "recipe": {
             "type": "string",
@@ -10849,11 +11945,6 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "createdAt"
           ],
           "properties": {
-            "photo": {
-              "type": "string",
-              "format": "at-uri",
-              "description": "Legacy convenience for a single published-photo product. Prefer products."
-            },
             "subjects": {
               "type": "array",
               "maxLength": 256,
@@ -10914,7 +12005,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "branches": {
               "type": "array",
               "maxLength": 512,
-              "description": "Legacy explicit run-stage branch links.",
+              "description": "Canonical directed run-stage edges. For graph topology this is the complete edge set.",
               "items": {
                 "type": "ref",
                 "ref": "app.graycard.workflow.defs#branchLink"
@@ -10975,9 +12066,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#captureStage"
-            ]
+            "const": "app.graycard.workflow.stage#captureStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11040,11 +12129,6 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "ref": "app.graycard.workflow.defs#artifactBinding"
             }
           },
-          "session": {
-            "type": "string",
-            "format": "at-uri",
-            "description": "Deprecated alias of shoot. When present, references app.graycard.session.capture."
-          },
           "shoot": {
             "type": "string",
             "format": "at-uri",
@@ -11054,9 +12138,22 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "type": "string",
             "format": "at-uri"
           },
+          "filmBack": {
+            "type": "string",
+            "format": "at-uri"
+          },
           "lens": {
             "type": "string",
             "format": "at-uri"
+          },
+          "filters": {
+            "type": "array",
+            "maxLength": 32,
+            "items": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "description": "Ordered capture filter stack, in light-path order from the scene toward the film or sensor."
           },
           "filmRoll": {
             "type": "string",
@@ -11121,9 +12218,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#developStage"
-            ]
+            "const": "app.graycard.workflow.stage#developStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11244,9 +12339,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#digitizeStage"
-            ]
+            "const": "app.graycard.workflow.stage#digitizeStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11358,7 +12451,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
       },
       "digitalStage": {
         "type": "object",
-        "description": "A render or export stage that materializes a digital output artifact. Editing decisions belong in editStage; the digitalStage name is retained for compatibility with existing workflow records.",
+        "description": "A render or export stage that materializes a digital output artifact. digitalStage is the stable wire identifier; editing decisions belong in editStage.",
         "required": [
           "$type",
           "input",
@@ -11367,9 +12460,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#digitalStage"
-            ]
+            "const": "app.graycard.workflow.stage#digitalStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11490,9 +12581,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#printStage"
-            ]
+            "const": "app.graycard.workflow.stage#printStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11609,9 +12698,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#editStage"
-            ]
+            "const": "app.graycard.workflow.stage#editStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11731,9 +12818,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#outputStage"
-            ]
+            "const": "app.graycard.workflow.stage#outputStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11787,11 +12872,6 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "type": "ref",
             "ref": "app.graycard.workflow.defs#publishTarget",
             "description": "Preferred: abstract publish target."
-          },
-          "photo": {
-            "type": "string",
-            "format": "at-uri",
-            "description": "Deprecated convenience: published photo AT-URI (e.g. social.grain.photo). Prefer target."
           },
           "temporal": {
             "type": "ref",
@@ -11850,9 +12930,7 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
         "properties": {
           "$type": {
             "type": "string",
-            "knownValues": [
-              "app.graycard.workflow#otherStage"
-            ]
+            "const": "app.graycard.workflow.stage#otherStage"
           },
           "templateStepId": {
             "type": "string",
@@ -11964,20 +13042,29 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
       },
       "main": {
         "type": "record",
-        "description": "One workflow step (discriminated union).",
+        "description": "One workflow step. The stage field identifies the operation and carries its payload.",
         "key": "tid",
         "record": {
-          "type": "union",
-          "refs": [
-            "#captureStage",
-            "#developStage",
-            "#digitizeStage",
-            "#digitalStage",
-            "#printStage",
-            "#editStage",
-            "#outputStage",
-            "#otherStage"
-          ]
+          "type": "object",
+          "required": [
+            "stage"
+          ],
+          "properties": {
+            "stage": {
+              "type": "union",
+              "closed": true,
+              "refs": [
+                "#captureStage",
+                "#developStage",
+                "#digitizeStage",
+                "#digitalStage",
+                "#printStage",
+                "#editStage",
+                "#outputStage",
+                "#otherStage"
+              ]
+            }
+          }
         }
       }
     }
@@ -12021,65 +13108,6 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "items": {
                 "type": "ref",
                 "ref": "app.graycard.workflow.defs#templateConnection"
-              }
-            },
-            "defaultCamera": {
-              "type": "string",
-              "format": "at-uri"
-            },
-            "defaultLens": {
-              "type": "string",
-              "format": "at-uri"
-            },
-            "defaultFilmRoll": {
-              "type": "string",
-              "format": "at-uri"
-            },
-            "defaultChemistry": {
-              "type": "string",
-              "format": "at-uri",
-              "description": "Default app.graycard.instance.chemistry for the primary developer or multi-role bath."
-            },
-            "defaultScanner": {
-              "type": "string",
-              "format": "at-uri"
-            },
-            "defaultScanProfile": {
-              "type": "string",
-              "format": "at-uri"
-            },
-            "defaultLab": {
-              "type": "string",
-              "format": "at-uri"
-            },
-            "stageKinds": {
-              "type": "array",
-              "maxLength": 256,
-              "description": "Legacy ordered stage kinds. New writers also write steps; readers normalize either representation.",
-              "items": {
-                "type": "ref",
-                "ref": "app.graycard.workflow.defs#stageKind"
-              }
-            },
-            "stageDefaults": {
-              "type": "array",
-              "maxLength": 256,
-              "description": "Legacy per-kind process defaults. New writers use step.processDefaults and may mirror these for older readers.",
-              "items": {
-                "type": "object",
-                "required": [
-                  "kind"
-                ],
-                "properties": {
-                  "kind": {
-                    "type": "ref",
-                    "ref": "app.graycard.workflow.defs#stageKind"
-                  },
-                  "fields": {
-                    "type": "object",
-                    "description": "Legacy open process-default object."
-                  }
-                }
               }
             },
             "notes": {

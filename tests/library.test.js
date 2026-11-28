@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   initLibrary,
+  getStore,
   refreshStore,
+  openLibrary,
   openAddGear,
   openEditGear,
   renderLibrary,
+  openRolls,
   openSessions,
   effectiveShootGear,
 } from "../src/ui/library.js";
@@ -27,7 +30,227 @@ const labelInput = (root, prefix) => {
   return lab?.querySelector("input, select, textarea");
 };
 
+describe("Library PDS refresh", () => {
+  it("rechecks remote collections when Library is reopened", async () => {
+    const did = "did:plc:library-reopen-refresh";
+    const stockUri = `at://${did}/${NS.catalog.filmStock}/trix`;
+    const stockpileUri = `at://${did}/${NS.instance.filmStockpile}/batch-2241`;
+    const remote = new Map();
+    agent.com.atproto.repo.listRecords = vi.fn(async ({ collection }) => ({
+      data: { records: remote.get(collection) || [] },
+    }));
+    initLibrary({ agent, did });
+    await refreshStore();
+
+    remote.set(NS.catalog.filmStock, [
+      {
+        uri: stockUri,
+        cid: "cid-stock",
+        value: {
+          $type: NS.catalog.filmStock,
+          brand: "Kodak",
+          name: "Tri-X 400",
+          createdAt: "2026-10-24T18:15:48.446Z",
+        },
+      },
+    ]);
+    remote.set(NS.instance.filmStockpile, [
+      {
+        uri: stockpileUri,
+        cid: "cid-stockpile",
+        value: {
+          $type: NS.instance.filmStockpile,
+          stock: stockUri,
+          quantity: 11,
+          createdAt: "2026-10-24T18:15:48.966Z",
+        },
+      },
+    ]);
+    remote.set(NS.catalog.devRecipe, [
+      {
+        uri: `at://${did}/${NS.catalog.devRecipe}/d76-trix`,
+        cid: "cid-recipe",
+        value: {
+          filmMake: "Kodak",
+          filmName: "Tri-X 400",
+          developerName: "D-76",
+          createdAt: "2026-10-24T18:15:49.000Z",
+        },
+      },
+    ]);
+    const body = document.createElement("div");
+    body.id = "library-body";
+    body.dataset.tab = "film";
+    document.body.append(body);
+
+    await openLibrary();
+
+    expect(body.textContent).toContain("Kodak Tri-X 400");
+    expect(body.textContent).toContain("×11");
+    expect(getStore().catalog.devRecipe).toHaveLength(1);
+  });
+
+  it("refreshes the shared store before opening Rolls", async () => {
+    const did = "did:plc:rollsreopenrefresh000001";
+    const collection = NS.instance.filmRoll;
+    const remote = new Map();
+    agent.com.atproto.repo.listRecords = vi.fn(async ({ collection: requested }) => ({
+      data: { records: remote.get(requested) || [] },
+    }));
+    initLibrary({ agent, did });
+    await refreshStore();
+    remote.set(collection, [
+      {
+        uri: `at://${did}/${collection}/new-roll`,
+        cid: "cid-new-roll",
+        value: { label: "New remote roll", createdAt: "2026-10-25T12:00:00.000Z" },
+      },
+    ]);
+    const body = document.createElement("div");
+    body.id = "rolls-body";
+    document.body.append(body);
+
+    await openRolls();
+
+    expect(getStore().instance.filmRoll.map((record) => record.value.label)).toContain("New remote roll");
+  });
+
+  it("refreshes the shared store before opening Sessions", async () => {
+    const did = "did:plc:sessionsreopenrefresh0001";
+    const collection = NS.session.capture;
+    const remote = new Map();
+    agent.com.atproto.repo.listRecords = vi.fn(async ({ collection: requested }) => ({
+      data: { records: remote.get(requested) || [] },
+    }));
+    initLibrary({ agent, did });
+    await refreshStore();
+    remote.set(collection, [
+      {
+        uri: `at://${did}/${collection}/new-session`,
+        cid: "cid-new-session",
+        value: { name: "New remote session", createdAt: "2026-10-25T12:00:00.000Z" },
+      },
+    ]);
+    const body = document.createElement("div");
+    body.id = "sessions-body";
+    document.body.append(body);
+
+    await openSessions();
+
+    expect(getStore().shoots.map((record) => record.value.name)).toContain("New remote session");
+  });
+});
+
 describe("openAddGear — the add-gear form (types hidden)", () => {
+  it("offers enlarger makers only from the sourced catalog and saves Omega B-22", async () => {
+    openAddGear("enlarger", () => {});
+    const modal = document.querySelector(".modal");
+    const make = labelInput(modal, "Make");
+    make.value = "Ome";
+    make.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(modal.querySelector(".ac-menu")?.textContent).toContain("Omega");
+    expect(modal.querySelector(".ac-menu")?.textContent).not.toContain("Nikon");
+    make.value = "Omega";
+    const model = labelInput(modal, "Model");
+    model.value = "B-22";
+    model.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(labelInput(modal, "Max negative format").value).toBe("6x6");
+    expect(labelInput(modal, "Head / light source").value).toBe("condenser");
+    [...modal.querySelectorAll("button")].find((button) => button.textContent === "Save").click();
+    await vi.waitFor(() => expect(agent.created).toHaveLength(2));
+    expect(agent.created[0].record).toMatchObject({ make: "Omega", model: "B-22", maxFormat: "6x6" });
+    expect(agent.created[0].record.datasheet?.url).toMatch(/01787\.pdf$/);
+    expect(agent.created[0].record.documents).toHaveLength(1);
+    expect(agent.created[1].record.type).toBe("at://did:plc:test/app.graycard.catalog.enlargerType/rk1");
+  });
+
+  it("saves an enlarging lens with a schema-native aperture measure", async () => {
+    openAddGear("enlargingLens", () => {});
+    const modal = document.querySelector(".modal");
+    labelInput(modal, "Make").value = "Rodenstock";
+    const model = labelInput(modal, "Model");
+    model.value = "Rodagon 80mm f/4";
+    model.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(labelInput(modal, "Max aperture").value).toBe("4");
+    expect(labelInput(modal, "Covers format").value).toBe("6x7");
+    [...modal.querySelectorAll("button")].find((button) => button.textContent === "Save").click();
+    await vi.waitFor(() => expect(agent.created).toHaveLength(2));
+    expect(agent.created[0].record).toMatchObject({
+      make: "Rodenstock",
+      model: "Rodagon 80mm f/4",
+      maxAperture: { value: 4_000_000, unit: "f-number", scale: 1_000_000 },
+    });
+    expect(agent.created[0].record.documents).toHaveLength(1);
+    expect(agent.created[1].record.type).toBe("at://did:plc:test/app.graycard.catalog.enlargingLensType/rk1");
+  });
+
+  it("keeps sourced darkroom specifications when guided setup hides technical fields", async () => {
+    openAddGear("enlargingLens", () => {}, {}, null, { guided: true });
+    const modal = document.querySelector(".modal");
+    expect(modal.querySelector(".technical-specs")).toBeNull();
+    labelInput(modal, "Make").value = "Rodenstock";
+    const model = labelInput(modal, "Model");
+    model.value = "Rodagon 80mm f/4";
+    model.dispatchEvent(new Event("input", { bubbles: true }));
+    [...modal.querySelectorAll("button")].find((button) => button.textContent === "Save").click();
+    await vi.waitFor(() => expect(agent.created).toHaveLength(2));
+    expect(agent.created[0].record.maxAperture).toEqual({
+      value: 4_000_000,
+      unit: "f-number",
+      scale: 1_000_000,
+    });
+    expect(agent.created[0].record.documents).toHaveLength(1);
+    expect(agent.created[0].record.specSources).toHaveLength(1);
+  });
+
+  it("round-trips an existing enlarging lens aperture without changing its unit or scale", async () => {
+    const typeUri = "at://did:plc:test/app.graycard.catalog.enlargingLensType/lens-type";
+    const instanceUri = "at://did:plc:test/app.graycard.instance.enlargingLens/lens-copy";
+    initLibrary({
+      agent,
+      did: "did:plc:test",
+      store: {
+        catalog: {
+          enlargingLensType: [
+            {
+              uri: typeUri,
+              rkey: "lens-type",
+              cid: "type-cid",
+              value: {
+                make: "Rodenstock",
+                model: "Rodagon 80mm f/4",
+                maxAperture: { value: 4_000_000, unit: "f-number", scale: 1_000_000 },
+                createdAt: "2026-10-30T00:00:00.000Z",
+              },
+            },
+          ],
+        },
+        instance: { enlargingLens: [] },
+      },
+    });
+    openEditGear(
+      "enlargingLens",
+      {
+        uri: instanceUri,
+        rkey: "lens-copy",
+        cid: "instance-cid",
+        value: { type: typeUri, nickname: "My Rodagon", createdAt: "2026-10-30T00:00:00.000Z" },
+      },
+      () => {},
+    );
+    const modal = document.querySelector(".modal");
+    expect(labelInput(modal, "Max aperture").value).toBe("4");
+    labelInput(modal, "Covers format").value = "6x7";
+    labelInput(modal, "Nickname").value = "My 80mm Rodagon";
+    [...modal.querySelectorAll("button")].find((button) => button.textContent === "Save").click();
+    await vi.waitFor(() => expect(agent.put.length).toBeGreaterThan(0));
+    const typeWrite = agent.put.find((entry) => entry.collection === NS.catalog.enlargingLensType);
+    expect(typeWrite.record.maxAperture).toEqual({ value: 4_000_000, unit: "f-number", scale: 1_000_000 });
+    expect(agent.put.find((entry) => entry.collection === NS.instance.enlargingLens)?.record.nickname).toBe(
+      "My 80mm Rodagon",
+    );
+  });
+
   it("splits camera into 'which camera' identity and 'your copy', never says 'type'", () => {
     openAddGear("camera", () => {});
     const modal = document.querySelector(".modal");
@@ -583,8 +806,8 @@ describe("renderLibrary — grouped resource library", () => {
       (heading) => heading.textContent,
     );
     const items = [...navigation.querySelectorAll(".library-navigation-item")].map((button) => button.textContent);
-    expect(groups).toEqual(["Library", "Materials", "Equipment", "Services and places", "Presets", "Maintenance"]);
-    expect(items).toContain("Film and rolls");
+    expect(groups).toEqual(["Library", "Equipment", "Materials", "Services and places", "Presets", "Maintenance"]);
+    expect(items).toContain("Film reserve");
     expect(items).toContain("Chemistry");
     expect(items).toContain("Labs");
     expect(items).toContain("Data quality");
@@ -606,13 +829,18 @@ describe("renderLibrary — grouped resource library", () => {
     expect(body.textContent).not.toMatch(/cameraType|filmStock|chemistryType|filmRoll/);
   });
 
-  it("the Film tab splits reserve stockpile from physical rolls", async () => {
+  it("keeps reserve stock in Library and physical rolls in the Rolls workspace", async () => {
     const body = document.createElement("div");
     document.body.append(body);
     body.dataset.tab = "film";
     await renderLibrary(body);
-    const headings = [...body.querySelectorAll(".gear-section h2")].map((h) => h.textContent);
-    expect(headings).toEqual(["Film in reserve", "Roll library"]);
+    expect([...body.querySelectorAll(".gear-section h2")].map((h) => h.textContent)).toEqual(["Film in reserve"]);
+
+    const rollsBody = document.createElement("div");
+    rollsBody.id = "rolls-body";
+    document.body.append(rollsBody);
+    await openRolls();
+    expect([...rollsBody.querySelectorAll(".gear-section h2")].map((h) => h.textContent)).toEqual(["Roll library"]);
   });
 });
 
@@ -634,16 +862,19 @@ describe("photo picker accessibility", () => {
     },
   ];
 
-  function servePhotos() {
+  function servePhotos(recordsByCollection = {}) {
     agent.com.atproto.repo.listRecords = vi.fn(async ({ collection }) => ({
-      data: { records: collection === "social.grain.photo" ? photoRecords : [] },
+      data: { records: collection === "social.grain.photo" ? photoRecords : recordsByCollection[collection] || [] },
     }));
   }
 
   it("names the add-frame photo buttons from alt text with a numbered fallback", async () => {
-    servePhotos();
     const stockUri = "at://did:plc:test/app.graycard.catalog.filmStock/stock";
     const rollUri = "at://did:plc:test/app.graycard.instance.filmRoll/roll";
+    servePhotos({
+      [NS.catalog.filmStock]: [{ uri: stockUri, value: { brand: "Kodak", name: "Tri-X" } }],
+      [NS.instance.filmRoll]: [{ uri: rollUri, value: { stock: stockUri } }],
+    });
     initLibrary({
       agent,
       did: "did:plc:test",
@@ -654,9 +885,9 @@ describe("photo picker accessibility", () => {
       },
     });
     const body = document.createElement("div");
-    body.dataset.tab = "film";
+    body.id = "rolls-body";
     document.body.append(body);
-    await renderLibrary(body);
+    await openRolls();
 
     [...body.querySelectorAll("button")].find((button) => button.textContent.includes("Manage")).click();
     [...document.querySelectorAll(".modal button")].find((button) => button.textContent.includes("Add frame")).click();
@@ -672,8 +903,13 @@ describe("photo picker accessibility", () => {
   });
 
   it("names the frame-linker photo buttons and exposes selection state", async () => {
-    servePhotos();
     const rollUri = "at://did:plc:test/app.graycard.instance.filmRoll/roll";
+    servePhotos({
+      [NS.instance.filmRoll]: [{ uri: rollUri, value: { label: "Roll 1" } }],
+      [NS.instance.exposure]: [
+        { uri: "at://did:plc:test/app.graycard.instance.exposure/frame", value: { roll: rollUri, frameNumber: 1 } },
+      ],
+    });
     initLibrary({
       agent,
       did: "did:plc:test",

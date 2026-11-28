@@ -13,8 +13,8 @@ import {
   chemistryRoles,
   matchGear,
   saveWorkflowTemplate,
-  splitRollFromStockpile,
 } from "../graycard.js";
+import { splitRollFromStockpile } from "../filmReserve.js";
 import { el, toast, isAdvanced, autocomplete, openModal, showView } from "./dom.js";
 import { locationField } from "./mapView.js";
 import { blobUrl, getPhotos, recordStore } from "../grain.js";
@@ -49,11 +49,17 @@ import { captureGeolocation } from "../geo.js";
 import { repoClient } from "../pds.js";
 import * as outbox from "../outbox.js";
 import { activeDevRun } from "./devTimerState.js";
+import { openRuleBuilder } from "./ruleBuilder.js";
+import { applyProcessBatch, previewProcessBatch } from "../processBatch.js";
 import { loadShotLoggerState, saveShotLoggerState } from "./shotLoggerState.js";
-import { renderFilmView } from "../../apps/web/src/views/library/film-view.ts";
+import { renderFilmReserveView, renderRollLibraryView } from "../../apps/web/src/views/library/film-view.ts";
 import { maybeRemoveDepletedStockpile, openRollDetail } from "../../apps/web/src/views/library/film-roll.ts";
 import { createLibraryRecordRouteController } from "../../apps/web/src/views/library/library-record-route.ts";
-import { consumeGearRouteFocus, rememberGearRouteFocus } from "../../apps/web/src/routes/library-record-focus.ts";
+import {
+  consumeGearRouteFocus,
+  rememberGearRouteFocus,
+  restorePendingGearRouteFocus,
+} from "../../apps/web/src/routes/library-record-focus.ts";
 import {
   filmStockLabel as filmStockLabelForStore,
   framesForRoll as framesForRollInStore,
@@ -134,13 +140,6 @@ async function openDevTimerLazy(ctx, opts) {
 const LIBRARY_NAVIGATION = [
   { label: "Library", items: [{ id: "overview", label: "Overview" }] },
   {
-    label: "Materials",
-    items: [
-      { id: "film", label: "Film and rolls" },
-      { id: "chemistry", label: "Chemistry" },
-    ],
-  },
-  {
     label: "Equipment",
     items: [
       { id: "cameras", label: "Cameras" },
@@ -148,6 +147,13 @@ const LIBRARY_NAVIGATION = [
       { id: "filters", label: "Filters" },
       { id: "darkroom", label: "Darkroom" },
       { id: "scanning", label: "Scanning" },
+    ],
+  },
+  {
+    label: "Materials",
+    items: [
+      { id: "film", label: "Film reserve" },
+      { id: "chemistry", label: "Chemistry" },
     ],
   },
   {
@@ -168,30 +174,83 @@ const LIBRARY_NAVIGATION = [
 ];
 
 let ctx = null;
-let storeLoadPromise = null;
+const readyViews = new WeakMap();
+const viewLoads = new WeakMap();
 
 export function initLibrary(context) {
   recordRouteController.close();
   ctx = context;
-  storeLoadPromise = null;
 }
 
-function ensureLibraryStore() {
-  if (ctx?.store) return Promise.resolve(ctx.store);
+function ensureLibraryStore({ refresh = false } = {}) {
+  if (ctx?.store && !refresh) return Promise.resolve(ctx.store);
   if (!ctx?.agent || !ctx?.did) return Promise.resolve(null);
-  if (!storeLoadPromise) {
-    const activeContext = ctx;
-    const pending = loadStore(activeContext.agent, activeContext.did)
-      .then((store) => {
-        if (ctx === activeContext) activeContext.store = store;
-        return store;
-      })
-      .finally(() => {
-        if (storeLoadPromise === pending) storeLoadPromise = null;
-      });
-    storeLoadPromise = pending;
+  const context = ctx;
+  if (context.storeLoad) {
+    if (!refresh || context.storeLoad.refresh) return context.storeLoad.promise;
+    return context.storeLoad.promise.then(() => (ctx === context ? ensureLibraryStore({ refresh }) : null));
   }
-  return storeLoadPromise;
+  const promise = loadStore(context.agent, context.did, { refresh })
+    .then((store) => {
+      if (ctx === context) {
+        if (!context.store || !sameStoreRecords(context.store, store)) context.store = store;
+        return context.store;
+      }
+      return store;
+    })
+    .finally(() => {
+      if (context.storeLoad?.promise === promise) context.storeLoad = null;
+    });
+  context.storeLoad = { refresh, promise };
+  return promise;
+}
+
+export function readLibraryStore({ refreshIfCold = false } = {}) {
+  return ensureLibraryStore({ refresh: refreshIfCold && !ctx?.store });
+}
+
+export async function reloadLibraryStore() {
+  const context = ctx;
+  const store = await loadStore(context.agent, context.did);
+  if (ctx === context) context.store = store;
+  return store;
+}
+
+function sameStoreRecords(previous, next) {
+  if (previous === next) return true;
+  if (!previous.byUri || !next.byUri || previous.byUri.size !== next.byUri.size) return false;
+  for (const [uri, { item }] of previous.byUri) {
+    const updated = next.byUri.get(uri)?.item;
+    if (!updated || updated.cid !== item.cid) return false;
+    if (updated.value !== item.value && JSON.stringify(updated.value) !== JSON.stringify(item.value)) return false;
+  }
+  return true;
+}
+
+async function renderStoreView(body, render, refresh, key = "") {
+  const context = ctx;
+  const load = {};
+  viewLoads.set(body, load);
+  const isCurrent = () => ctx === context && viewLoads.get(body) === load;
+  const previous = context?.store;
+  if (!(await ensureSessionStore({ refresh: refresh && !previous })) || !isCurrent()) return;
+  const paint = async () => {
+    const store = context.store;
+    await render();
+    if (isCurrent()) readyViews.set(body, { context, store, key });
+  };
+  const ready = readyViews.get(body);
+  if (ready?.context !== context || ready.store !== context.store || ready.key !== key) await paint();
+  if (!refresh || !previous || !isCurrent()) return;
+  if (!(await ensureSessionStore({ refresh: true })) || !isCurrent() || previous === context.store) return;
+  const focused = document.activeElement;
+  if (!body.contains(focused) || focused.matches("summary")) await paint();
+}
+
+export function hasReadySection(section) {
+  const body = document.querySelector(section === "rolls" ? "#rolls-body" : "#library-body");
+  const content = section === "rolls" ? ".gear-section" : ".library-shell:not(.library-shell-loading)";
+  return Boolean(ctx && body?.querySelector(content) && readyViews.get(body)?.context === ctx);
 }
 
 const TECH_SCHEMA_KEYS = Object.fromEntries(
@@ -202,6 +261,11 @@ const TECH_SCHEMA_KEYS = Object.fromEntries(
     chemistryType: chemistryTypeLexicon,
   }).map(([kind, lexicon]) => [kind, new Set(Object.keys(lexicon.defs.main.record.properties))]),
 );
+
+async function uploadRecordBlob(file, fallbackMime) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return repoClient(ctx.agent).uploadBlob({ bytes, mimeType: file.type || fallbackMime });
+}
 
 function gearServices() {
   return {
@@ -216,20 +280,13 @@ function gearServices() {
       ctx.store = await loadStore(ctx.agent, ctx.did);
     },
     saveRecord: (collection, value, existing) => saveRecord(ctx.agent, ctx.did, collection, value, existing),
-    uploadBlob: async (file, fallbackMime) => {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      return repoClient(ctx.agent).uploadBlob({ bytes, mimeType: file.type || fallbackMime });
-    },
+    uploadBlob: uploadRecordBlob,
     deleteRecord: (uri) => deleteRecord(ctx.agent, ctx.did, uri),
-    uploadBlob: async (file, fallbackMime) => {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      return repoClient(ctx.agent).uploadBlob({ bytes, mimeType: file.type || fallbackMime });
-    },
     catalogImageUrl: (kind, value) =>
       catalogImageUrl(kind, value, { blobUrl: (blob) => blobUrl(ctx.agent, ctx.did, blob) }),
     instanceImageUrl: (kind, value) => instanceImageUrl(ctx.agent, ctx.did, ctx.store, kind, value),
     catalogLabel,
-    instanceLabel: (kind, value) => instanceLabel(kind, value, ctx.store),
+    instanceLabel: (kind, value, options = {}) => instanceLabel(kind, value, ctx.store, options),
     kindLabel,
     kindLabelPlural,
     enumLabel,
@@ -335,7 +392,7 @@ async function advanceWorkflowStageForSubjects(kind, subjectUris, sessionUri) {
   return advanced;
 }
 
-function filmViewServices(_body) {
+function filmViewServices(render = renderLibrary) {
   return {
     stageLabels: STAGE_LABELS,
     collections: {
@@ -345,12 +402,17 @@ function filmViewServices(_body) {
       capture: NS.session.capture,
     },
     getStore: () => ctx.store,
-    reloadStore: async () => {
-      ctx.store = await loadStore(ctx.agent, ctx.did);
+    reloadStore: async ({ refreshReserveLoad = false } = {}) => {
+      ctx.store = await loadStore(ctx.agent, ctx.did, {
+        refreshCollections: refreshReserveLoad
+          ? [NS.instance.filmStockpile, NS.instance.filmRoll, NS.workflow.run, NS.workflow.stage]
+          : [],
+      });
     },
-    renderLibrary: () => renderLibrary(),
+    renderLibrary: () => render?.(),
     saveRecord: (collection, value, existing) => saveRecord(ctx.agent, ctx.did, collection, value, existing),
-    deleteRecord: (uri) => deleteRecord(ctx.agent, ctx.did, uri),
+    uploadBlob: uploadRecordBlob,
+    deleteRecord: (uri, swapRecord) => deleteRecord(ctx.agent, ctx.did, uri, swapRecord),
     splitRoll: (stockpile, options) => splitRollFromStockpile(ctx.agent, ctx.did, stockpile, options),
     instantiateWorkflow: (template, subjects, processDefaults, occurrences) =>
       instantiateWorkflowTemplate(ctx.agent, ctx.did, {
@@ -373,14 +435,14 @@ function filmViewServices(_body) {
     openScanSession: (roll, onDone) => openScanSession(onDone, activityServices(), { selectedRoll: roll.uri }),
     instanceSelect,
     instanceThumb,
-    instanceLabel: (kind, value) => instanceLabel(kind, value, ctx.store),
+    instanceLabel: (kind, value, options = {}) => instanceLabel(kind, value, ctx.store, options),
     catalogLabel,
     enumLabel,
     icon,
     isAdvanced,
     inspect: openInspector,
     matchGear: (exif) => matchGear(exif, ctx.store),
-    getPhotos: () => getPhotos(ctx.agent, ctx.did),
+    getPhotos: (options) => getPhotos(ctx.agent, ctx.did, options),
     blobUrl: (blob) => blobUrl(ctx.agent, ctx.did, blob),
     rollStatuses: ENUMS.rollStatus,
     cassetteTypes: ENUMS.cassetteType,
@@ -389,7 +451,20 @@ function filmViewServices(_body) {
 }
 
 function renderFilmTab(body) {
-  renderFilmView(body, filmViewServices(body));
+  renderFilmReserveView(body, filmViewServices());
+}
+
+function renderRolls() {
+  const body = document.querySelector("#rolls-body");
+  if (!body) return;
+  body.replaceChildren();
+  renderRollLibraryView(body, filmViewServices(renderRolls));
+  readyViews.set(body, { context: ctx, store: ctx.store, key: "" });
+}
+
+export async function openRolls({ refresh = true } = {}) {
+  const body = document.querySelector("#rolls-body");
+  if (body) await renderStoreView(body, renderRolls, refresh);
 }
 
 // -- Shoots: typed view + logger wiring behind application services ------------
@@ -444,7 +519,7 @@ function shootServices() {
     captureLocation: captureGeolocation,
     framesForRoll,
     filmStockLabel,
-    instanceLabel: (kind, value) => instanceLabel(kind, value, ctx.store),
+    instanceLabel: (kind, value, options = {}) => instanceLabel(kind, value, ctx.store, options),
     kindLabelPlural,
     enumLabel,
     icon,
@@ -471,7 +546,44 @@ export function openShotLogger(shoot, body) {
   return openShootLogger(shoot, shootServices(), body ? () => renderLibrary() : undefined);
 }
 
+async function openPrintSessionEditor(record, onDone) {
+  const { buildProcessSessionForm } = await import("./processForms.ts");
+  const photos = await getPhotos(ctx.agent, ctx.did).catch(() => []);
+  const form = buildProcessSessionForm("printSession", { ...ctx.store, photos }, record?.value || {});
+  return openModal(
+    record ? "Edit print session" : "Log print session",
+    form.nodes,
+    async () => {
+      const values = form.read();
+      const now = new Date().toISOString();
+      const next = {
+        ...(record?.value || {}),
+        ...values,
+        createdAt: record?.value.createdAt || now,
+        ...(record ? { updatedAt: now } : {}),
+        provenance: record?.value.provenance || { source: "manual", assertedAt: now },
+      };
+      for (const [key, value] of Object.entries(values)) if (value === undefined) delete next[key];
+      await saveRecord(ctx.agent, ctx.did, NS.process.printSession, next, record || null);
+      ctx.store = await loadStore(ctx.agent, ctx.did, { refresh: true });
+      toast(record ? "Print session updated" : "Print session logged", "ok");
+      onDone?.();
+    },
+    { wide: true, saveLabel: record ? "Save changes" : "Log print", onClose: () => form.dispose?.() },
+  );
+}
+
 function activityServices() {
+  const workflowDefaults = (kind, subjectUris) => {
+    const stages = [...new Set(subjectUris.filter(Boolean))]
+      .map((uri) => findNextActionableStage(ctx.store, uri, { kind })?.stage)
+      .filter(Boolean);
+    if (!stages.length) return {};
+    const defaults = stages[0].value.processDefaults || {};
+    return stages.every((stage) => JSON.stringify(stage.value.processDefaults || {}) === JSON.stringify(defaults))
+      ? { ...defaults }
+      : {};
+  };
   const openWorkflowStageLogger = async (run, stage, onDone) => {
     const variant =
       String(stage.value.$type || "")
@@ -484,9 +596,17 @@ function activityServices() {
       ...(stage.value.processDefaults?.filmRoll ? { filmRolls: [stage.value.processDefaults.filmRoll] } : {}),
     };
     const form = processKind
-      ? (await import("./processForms.ts")).buildProcessSessionForm(processKind, ctx.store, defaults, {
-          signals: recordStore(ctx.did),
-        })
+      ? (await import("./processForms.ts")).buildProcessSessionForm(
+          processKind,
+          {
+            ...ctx.store,
+            ...(processKind === "printSession" ? { photos: await getPhotos(ctx.agent, ctx.did).catch(() => []) } : {}),
+          },
+          defaults,
+          {
+            signals: recordStore(ctx.did),
+          },
+        )
       : null;
     const title = processKind ? `Log ${STAGE_LABELS[kind] || kind}` : `Complete ${STAGE_LABELS[kind] || kind}`;
     openModal(
@@ -539,7 +659,7 @@ function activityServices() {
     saveRecord: (collection, value, existing) => saveRecord(ctx.agent, ctx.did, collection, value, existing),
     deleteRecord: (uri) => deleteRecord(ctx.agent, ctx.did, uri),
     saveWorkflowTemplate: (value, existing) => saveWorkflowTemplate(ctx.agent, ctx.did, value, existing),
-    instanceLabel: (kind, value) => instanceLabel(kind, value, ctx.store),
+    instanceLabel: (kind, value, options = {}) => instanceLabel(kind, value, ctx.store, options),
     catalogLabel,
     chemistryRoles: (value) => chemistryRoles(value, ctx.store),
     enumLabel,
@@ -547,11 +667,31 @@ function activityServices() {
     icon,
     isAdvanced,
     inspect: openInspector,
+    openBatchRule: (record, onDone) =>
+      openRuleBuilder(
+        { agent: ctx.agent, did: ctx.did, store: ctx.store, detail: null },
+        null,
+        record?.value || null,
+        async () => {
+          ctx.store = await loadStore(ctx.agent, ctx.did, { refresh: true });
+          onDone?.();
+        },
+        { existing: record },
+      ),
+    previewProcessBatch: (rule) => previewProcessBatch(ctx.store, rule),
+    applyProcessBatch: async (rule) => {
+      const result = await applyProcessBatch(ctx.store, rule, (collection, value, existing) =>
+        saveRecord(ctx.agent, ctx.did, collection, value, existing),
+      );
+      ctx.store = await loadStore(ctx.agent, ctx.did, { refresh: true });
+      return result.matched.length;
+    },
     navigateSessions: (scope) => ctx?.navigateSessions?.(scope),
     navigateSession: (kind, rkey) => ctx?.navigateSession?.({ kind, rkey }),
     editSession: (kind, record, onDone) => {
       if (kind === "develop") return openDevelopmentSession(record, onDone, activityServices());
       if (kind === "digitize") return openScanSession(onDone, activityServices(), { existing: record });
+      if (kind === "print") return openPrintSessionEditor(record, onDone);
       return openInspector(record);
     },
     activeDevelopment: () => activeDevRun(ctx.did),
@@ -564,6 +704,7 @@ function activityServices() {
         },
       }),
     advanceWorkflowStage: advanceWorkflowStageForSubjects,
+    workflowDefaults,
     workflowActions: (run) => getActionableWorkflowStages(ctx.store, run),
     openWorkflowStageLogger,
     skipWorkflowStage: async (run, stage, onDone) => {
@@ -599,18 +740,21 @@ function sessionViewServices() {
       if (kind === "capture") return openShootEditor(record, done);
       if (kind === "develop") return openDevelopmentSession(record, done, services);
       if (kind === "digitize") return openScanSession(done, services, { existing: record });
+      if (kind === "print") return openPrintSessionEditor(record, onDone);
       return services.inspect(record);
     },
     duplicateSession: (kind, record, onDone) => {
       const done = () => refresh(onDone);
       if (kind === "develop") return openManualDevelopment(done, services, { initial: record.value });
       if (kind === "digitize") return openScanSession(done, services, { initial: record.value });
+      if (kind === "print") return openPrintSessionEditor(null, onDone);
       return undefined;
     },
     createSession: (kind, onDone) => {
       const done = () => refresh(onDone);
       if (kind === "capture") return openShootEditor(null, done);
       if (kind === "develop") return openManualDevelopment(done, services);
+      if (kind === "print") return openPrintSessionEditor(null, onDone);
       return openScanSession(done, services);
     },
     logFrames: (record, onDone) => openShootLogger(record, shootServices(), () => refresh(onDone)),
@@ -647,8 +791,8 @@ function renderDataQualityTab(body) {
   renderDataQualityView(body, activityServices());
 }
 
-export function renderLibrary(bodyElement) {
-  return renderLibraryShell(bodyElement, {
+export async function renderLibrary(bodyElement) {
+  await renderLibraryShell(bodyElement, {
     navigationGroups: LIBRARY_NAVIGATION,
     gearTabs: GEAR_TABS,
     defaultTab: "overview",
@@ -658,45 +802,47 @@ export function renderLibrary(bodyElement) {
     },
     matches: fuzzyMatches,
     renderOverview: renderOverviewTab,
-    renderFilm: renderFilmTab,
+    renderFilmReserve: renderFilmTab,
     renderGear: renderGearTab,
     renderWorkflowTemplates: renderWorkflowTemplatesTab,
     renderBatchRules: renderBatchRulesTab,
     renderDataQuality: renderDataQualityTab,
   });
+  restorePendingGearRouteFocus();
 }
 
-export async function openLibrary() {
-  // If the session was lost (or Library is opened before login), bounce to login
-  // instead of throwing on a null context.
-  if (!ctx?.agent || !ctx?.did) {
-    showView("login-view");
-    return;
-  }
-  ctx.store = null; // force a fresh load; renderLibrary shows the skeleton meanwhile
-  await renderLibrary();
+export async function openLibrary({ refresh = true } = {}) {
+  const body = document.querySelector("#library-body");
+  if (body) await renderStoreView(body, () => renderLibrary(body), refresh, body.dataset.tab || "overview");
 }
 
-async function ensureSessionStore() {
+async function ensureSessionStore(options = {}) {
   if (!ctx?.agent || !ctx?.did) {
     showView("login-view");
     return false;
   }
-  const store = await ensureLibraryStore();
+  const store = await ensureLibraryStore(options);
   return Boolean(store && ctx?.store === store);
 }
 
-export async function openSessions(scope = "all") {
-  if (!(await ensureSessionStore())) return;
+export async function openSessions(scope = "all", { refresh = true } = {}) {
   const body = document.querySelector("#sessions-body");
-  if (body) renderSessionsView(body, sessionViewServices(), scope);
+  if (body) await renderStoreView(body, () => renderSessionsView(body, sessionViewServices(), scope), refresh, scope);
 }
 
 export async function openSessionRecordRoute(target) {
-  if (!(await ensureSessionStore())) return;
-  const entry = findSession(ctx.store, target.kind, target.rkey);
-  if (!entry) throw new Error(`Could not find ${target.kind} session “${target.rkey}”.`);
   const body = document.querySelector("#sessions-body");
+  const context = ctx;
+  const load = {};
+  if (body) {
+    viewLoads.set(body, load);
+    readyViews.delete(body);
+  }
+  if (!(await ensureSessionStore())) return;
+  let entry = findSession(ctx.store, target.kind, target.rkey);
+  if (!entry && (await ensureSessionStore({ refresh: true }))) entry = findSession(ctx.store, target.kind, target.rkey);
+  if (ctx !== context || (body && viewLoads.get(body) !== load)) return;
+  if (!entry) throw new Error(`Could not find ${target.kind} session “${target.rkey}”.`);
   if (body) renderSessionDetail(body, entry, sessionViewServices());
 }
 
@@ -725,16 +871,13 @@ export function getStore() {
 }
 
 export function refreshStore() {
-  return loadStore(ctx.agent, ctx.did, { refresh: true }).then((s) => {
-    ctx.store = s;
-    return s;
-  });
+  return ensureLibraryStore({ refresh: true });
 }
 
 const recordRouteController = createLibraryRecordRouteController({
   getStore,
   refreshStore,
-  openRoll: (roll, onClose) => openRollDetail(roll, filmViewServices(null), { onClose }),
+  openRoll: (roll, onClose) => openRollDetail(roll, filmViewServices(renderRolls), { onClose }),
   openGear: (kind, item, onClose) => {
     const rkey = recordRkey(item);
     const restoreFocus = consumeGearRouteFocus(kind, rkey);

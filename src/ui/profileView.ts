@@ -2,7 +2,7 @@
 // reachable at /<handle> (e.g. hypo.graycard.app/alice.bsky.social) or via handle search.
 // No auth, no backend.
 
-import { el, $, showView, stagger, field, getVisionConfig, loadPhase } from "./dom.js";
+import { el, $, showView, field, getVisionConfig, loadPhase } from "./dom.js";
 import { NS, catalogLabel, instanceLabel } from "../graycard.js";
 import { recordStore } from "../grain.js";
 import { renderOn, type RecordStore } from "@hypo/store";
@@ -51,7 +51,7 @@ interface RecordValue {
   title?: string | null;
   description?: string | null;
   alt?: string | null;
-  stageKinds?: string[];
+  steps?: Array<{ kind?: string }>;
   medium?: string | null;
   createdAt?: string | null;
 }
@@ -1020,7 +1020,10 @@ export async function openProfile(handle: string): Promise<void> {
     if (templates.length) {
       const ul = el("ul", { class: "gear-list" });
       for (const t of templates) {
-        const kinds = (t.value.stageKinds || []).map((kind) => STAGE_LABELS[kind] || kind).join(" → ");
+        const kinds = (t.value.steps || [])
+          .map((step) => String(step.kind || "other"))
+          .map((kind) => STAGE_LABELS[kind] || kind)
+          .join(" → ");
         ul.append(
           el("li", { class: "gear-row" }, [
             el("div", {}, [
@@ -1070,7 +1073,6 @@ export async function openProfile(handle: string): Promise<void> {
 
     if (!store.instance.camera?.length && !templates.length && !galleries.length)
       body.append(el("p", { class: "muted" }, "No public graycard records yet."));
-    stagger([...body.querySelectorAll(".card")]);
   } catch (error) {
     if (revision === profileRevision)
       body.replaceChildren(el("p", { class: "error" }, `Couldn't load @${handle}: ${errorMessage(error)}`));

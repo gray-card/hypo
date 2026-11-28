@@ -2,6 +2,258 @@
 
 Notable changes to Hypo are recorded here.
 
+## 1.11.5
+
+### Patch Changes
+
+- Keep taps on the mobile Library section menu working while data refreshes.
+- Open roll, gear, session, and gallery editors from data already on the device. Keep existing lists usable while they refresh.
+- Start checking for Following updates as soon as your session is ready.
+
+## 1.11.4
+
+### Patch Changes
+
+- Use the repository record type when saving workflow stages. Workflow starts, stage updates, and imports now use an encoding accepted by the account server.
+- Save a loaded roll, its reserve count, and any selected workflow together. If a save fails, retry from the same form without creating a duplicate roll. Loading from reserve requires a connection.
+
+## 1.11.3
+
+### Patch Changes
+
+- 81d3b7a: Count shared gallery gear and film backs in gallery coverage badges using the same inheritance rules as the photo inspector. Preserve photo-specific overrides, including explicitly empty filter stacks.
+
+## 1.11.2
+
+### Patch Changes
+
+- e0921cc: Show film-back make and model in gear labels. When a referenced gear type is unavailable, show a readable label with any saved nickname and serial number instead of a raw AT-URI.
+
+## 1.11.1
+
+### Patch Changes
+
+- Keep the mobile Library section menu open across refreshes so a section can still be selected while refreshed data arrives.
+- 9aef5f3: Treat an absent saved OAuth session as a normal signed-out state. First-time visitors no longer see a session-restoration error before signing in.
+
+## [1.11.0] - 2026-11-04
+
+### Added
+
+- Add a gallery contact sheet with a persistent photo inspector, keyboard photo
+  navigation, compact settings, and batch tools shown for selected photos.
+- Keep photo drafts and expanded sections when moving between photos. Show shared
+  gear sources and let individual fields override or return to gallery defaults.
+
+### Changed
+
+- Run the same mobile browser suite locally and in CI, including gallery editing
+  and spacing checks. Use reviewed Linux chemistry screenshots and allow longer
+  WebKit workflows enough total time without relaxing their assertions.
+- Show chemistry roles as separate category chips in lists and status cards,
+  avoiding repeated terms such as "Rapid Fixer fixer" in product labels.
+- Save gallery details, shared gear, photo edits, and photo order only through an
+  explicit save action. Leaving a field keeps the draft without writing records.
+- Scope batch previews and writes to selected photos while retaining gallery frame
+  numbers. Label the committing action "Apply and save".
+- Reveal invalid fields, preserve failed edits for retry, serialize overlapping
+  saves, and keep mobile save controls above the bottom navigation.
+- Align gallery and session headings, page margins, panel density, and editor
+  disclosures with the shared interface. Keep photo EXIF rows aligned across
+  missing or wrapped captions, refresh coverage badges after saves, and use theme
+  colors for gallery surfaces.
+- Separate photo toolbars from their grids, keep checkbox labels beside their
+  controls, and align chemistry columns, development filters, and stage timing
+  fields across desktop and mobile layouts.
+- Give chemistry volume meters equal widths and a consistent remaining-volume
+  meaning. Show roll usage separately, including recommended-limit warnings,
+  without substituting count bars for missing volume data.
+
+## [1.10.0] - 2026-11-01
+
+### Added
+
+- Add reusable camera-scanning setups that link owned cameras and lenses with
+  supports, light sources, carriers, adapters, and other components. Scanning
+  sessions retain a snapshot of the setup used.
+- Add reusable film-processing sequences and print exposure plans. The print
+  editor supports ordered, timed exposures and dodge/burn selections drawn with
+  brush, polygon, ellipse, and gradient tools or imported from scene regions.
+
+### Changed
+
+- Connect scanning setups and processing plans to session logging, workflow
+  defaults, preview-first batch rules, and Data Quality checks. Sessions keep
+  their actual observations separate from the selected plan.
+- Commit the current 64-document Panproto schema snapshot and require its
+  freshness in release checks.
+
+## [1.9.0] - 2026-11-01
+
+### Added
+
+- Add sourced catalogue entries for 47 enlarger models and 27 enlarging lenses,
+  including the Omega B-22 and Rodenstock Rodagon 80mm f/4.
+- Carry verified specifications, source documents, and provenance into new
+  enlarger and enlarging-lens type records.
+
+### Changed
+
+- Use the new enlarger and enlarging-lens catalogues for make and model
+  suggestions in Library and guided setup, while retaining manual entry for
+  equipment not yet catalogued.
+
+## [1.8.1] - 2026-11-01
+
+### Fixed
+
+- Recover record writes when a browser closes an idle IndexedDB connection,
+  including the schema-complement store used by versioned records.
+- Wait for saved AT URIs before linking uploaded photos to a gallery, even when
+  another outbox flush is already running.
+- Report failed local queue writes instead of treating a temporary or
+  memory-only record as saved. Give users actionable storage, sync, and
+  conflict messages that prompt them to check for an existing record before
+  retrying.
+
+## [1.8.0] - 2026-10-30
+
+### Added
+
+- Add ordered filter stacks to exposures, meter readings, photo and gallery
+  capture metadata, workflow defaults, the shot logger, and `.frames` imports.
+- Record filter kind, thread size, dimensions, optical effect, and light loss on
+  catalog and owned-filter records.
+
+### Changed
+
+- Canonicalize workflow templates on stable `steps` and `connections`, workflow
+  publications on `products`, capture stages on `shoot`, output stages on
+  `target`, and film-stock availability on `formats`.
+- Preserve the distinct meanings of a lens type's primary `mount` and its full
+  `mounts` list, and define workflow-run `branches` as the canonical graph edge
+  set.
+- Advance the checked-in schema suite to `lexicons-v3`. Reviewed Panproto lenses
+  now migrate every supported legacy shape before the first current-schema
+  store read.
+
+### Fixed
+
+- Preserve legacy grouped film inventory by rewriting a quantity of N as one
+  physical roll plus a linked stockpile containing the remaining N−1 rolls.
+- Stop new workflow records from writing legacy mirrors alongside their
+  canonical fields, eliminating conflicting sources of truth.
+
+## [1.7.0] - 2026-10-29
+
+### Added
+
+- Add catalog and physical-instance records for detachable film backs, with an
+  open back-interface identifier shared by compatible camera-body and back
+  types.
+- Seed 92 manufacturer-sourced film magazines and roll-film holders across
+  Bronica, Hasselblad, Mamiya, Fujifilm, Contax, Rollei, Horseman, Linhof,
+  Toyo, Sinar, and Cambo systems, including medium-format, panoramic 35 mm,
+  instant, and view-camera variants.
+- Track the containing film back on a roll and snapshot the camera body, film
+  back, lens, and roll together on each exposure.
+- Include film backs in shoots, photo and gallery capture metadata, workflow
+  defaults, `.frames` imports, and manual frame entry.
+
+### Changed
+
+- Keep the fixed-back camera workflow unchanged while showing film-back
+  controls only when a detachable back exists in the library.
+- Prevent incompatible body/back pairs in the shot logger and reject film-roll
+  records that claim to be loaded directly in a body and in a detachable back
+  at the same time.
+
+## [1.6.3] - 2026-10-25
+
+### Changed
+
+- Populate the authenticated store from the generated inventory of every
+  `app.graycard.*` record collection, including development recipes and record
+  types whose editors live outside Library.
+
+### Fixed
+
+- Refresh Library, Rolls, Sessions, Meter, galleries, and scene data from the
+  PDS when their interfaces open, while retaining the saved snapshot for
+  offline fallback.
+- Keep bundle import, export, and prune operations synchronized with current
+  PDS records so an old device cache cannot hide, omit, or delete newer data.
+- Scope recent scene terms to the signed-in account and refresh imported
+  collections after direct repository writes.
+
+## [1.6.2] - 2026-09-27
+
+### Fixed
+
+- Restore film-roll edits opened from record routes by treating the suppressed
+  background renderer as optional after a successful write.
+- Wire film-roll photos through the same blob-upload service as other resource
+  photos instead of calling a missing production service.
+- Exercise create, update, validation, and deletion for every current
+  `app.graycard.*` collection Hypo writes, plus the complete browser path for a
+  film-roll photo edit.
+
+## [1.6.1] - 2026-09-26
+
+### Changed
+
+- Group the roll library by workflow stage and show each roll's latest named
+  event, including logged frame dates, beside its exact status.
+- Give roll rows and session cards a shared ledger structure while preserving
+  the distinct meaning of roll stages and session dates.
+
+### Fixed
+
+- Align search, sort, and date controls to one field grid instead of inheriting
+  an extra search-input margin.
+- Anchor session times, durations, and actions to the card's right edge and keep
+  roll and session controls contained on desktop, Android-sized, and iPhone-sized
+  viewports.
+- Align wrapped development-field labels without adding empty label space on
+  phones, and show role-choice outlines only during keyboard focus.
+
+## [1.6.0] - 2026-09-25
+
+### Added
+
+- Add a top-level Rolls workspace for managing physical rolls, frames, and
+  processing state without mixing that work into the resource Library or the
+  session ledger.
+- Add a complete Batch Rule editor in Library, with plain-language conditions,
+  contextual action fields, and direct reuse from gallery batch editing.
+
+### Changed
+
+- Put equipment before materials in Library and give each resource section its
+  own specific add action. Guided setup now remains a first-use experience.
+- Limit Following to public Hypo activity, such as adding equipment or logging
+  photographic work, instead of showing unrelated Grain gallery activity.
+- Rework chemistry status as a labeled remaining-capacity meter and reorganize
+  the chemistry and development editors into responsive, scannable sections.
+- Align controls, filters, dialogs, chips, navigation, and action areas across
+  desktop, tablet, and phone layouts, including mobile Chromium and WebKit.
+
+### Fixed
+
+- Write schema-declared integer fields as integers, including chemistry's
+  recommended roll capacity.
+- Validate application records before they enter the offline queue and again
+  before replay, preventing malformed writes from reaching a PDS.
+- Keep development role choices, Batch Rule rows, session filters, long names,
+  and modal controls inside their containers at narrow and wide viewport sizes.
+
+### Recovery
+
+- Detect the chemistry integer serialization fault introduced in 1.5.0 and
+  swap-repair affected records in place. The repair changes only numeric strings
+  in known chemistry integer fields after full schema validation, preserving the
+  record key and every other entered value.
+
 ## [1.5.0] - 2026-09-25
 
 ### Changed
@@ -317,3 +569,11 @@ Notable changes to Hypo are recorded here.
 [1.3.3]: https://github.com/gray-card/hypo/compare/v1.3.2...v1.3.3
 [1.4.0]: https://github.com/gray-card/hypo/compare/v1.3.3...v1.4.0
 [1.5.0]: https://github.com/gray-card/hypo/compare/v1.4.0...v1.5.0
+[1.6.0]: https://github.com/gray-card/hypo/compare/v1.5.0...v1.6.0
+[1.6.1]: https://github.com/gray-card/hypo/compare/v1.6.0...v1.6.1
+[1.6.2]: https://github.com/gray-card/hypo/compare/v1.6.1...v1.6.2
+[1.6.3]: https://github.com/gray-card/hypo/compare/v1.6.2...v1.6.3
+[1.7.0]: https://github.com/gray-card/hypo/compare/v1.6.3...v1.7.0
+[1.8.0]: https://github.com/gray-card/hypo/compare/v1.7.0...v1.8.0
+[1.8.1]: https://github.com/gray-card/hypo/compare/v1.8.0...v1.8.1
+[1.9.0]: https://github.com/gray-card/hypo/compare/v1.8.1...v1.9.0

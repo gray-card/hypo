@@ -243,13 +243,15 @@ test("login view has landmarks, visible keyboard focus, ordered controls, and no
   await expectAccessible(page, "#login-view");
 });
 
-test("Library and Sessions support keyboard navigation, focus restoration, and logging", async ({ page }) => {
+test("Library, Rolls, and Sessions support keyboard navigation, focus restoration, and logging", async ({ page }) => {
   await login(page);
   await expectLoggedInLandmarks(page, "setup");
 
   const setupNav = primaryNavButton(page, "setup");
   await tabTo(page, setupNav);
   await expectVisibleKeyboardFocus(setupNav);
+  await page.keyboard.press("Tab");
+  await expectVisibleKeyboardFocus(primaryNavButton(page, "rolls"));
   await page.keyboard.press("Tab");
   await expectVisibleKeyboardFocus(primaryNavButton(page, "sessions"));
   await page.keyboard.press("Tab");
@@ -278,8 +280,8 @@ test("Library and Sessions support keyboard navigation, focus restoration, and l
   await expect(edit).toBeFocused();
 
   const sessionsNav = primaryNavButton(page, "sessions");
-  await sessionsNav.focus();
-  await page.keyboard.press("Enter");
+  await sessionsNav.press("Enter");
+  await expect(page.locator("#sessions-view")).toBeVisible();
   const shoot = page
     .locator("#sessions-body .session-card[data-kind='capture']")
     .filter({ hasText: "Fixture photo walk" });
@@ -347,8 +349,9 @@ test("editor photo grid is named and keyboard-operable", async ({ page }) => {
   await tabTo(page, photo, 10);
   await expectVisibleKeyboardFocus(photo);
   await page.keyboard.press("Space");
-  await expect(page.locator("#photos")).not.toHaveClass(/grid-mode/);
-  await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#photos")).toHaveClass(/grid-mode/);
+  await expect(page.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#photo-inspector")).toBeVisible();
 
   await expect(page.getByRole("main")).toBeVisible();
   await expect(page.locator('nav[aria-label="Primary"]:visible')).toHaveCount(1);
