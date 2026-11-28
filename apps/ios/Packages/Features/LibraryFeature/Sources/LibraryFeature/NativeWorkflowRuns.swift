@@ -84,7 +84,7 @@ extension NativeAccountRecords {
                 let data = try Self.plannedStage(
                     step, kind: kind, id: id, occurrence: occurrence + 1, ready: !incoming.contains(id),
                     now: now)
-                let key = UUID().uuidString.lowercased()
+                let key = await NativeRecordKey.shared.next()
                 stages.append(
                     .init(
                         key: key, uri: "at://\(repo)/\(stageCollection)/\(key)", step: id,
@@ -116,7 +116,8 @@ extension NativeAccountRecords {
         var writes: [(collection: String, rkey: String?, record: Data)] = stages.map {
             (stageCollection, $0.key, $0.data)
         }
-        writes.append((WorkspaceCollection.workflowRun.rawValue, UUID().uuidString.lowercased(), runData))
+        writes.append(
+            (WorkspaceCollection.workflowRun.rawValue, await NativeRecordKey.shared.next(), runData))
         for write in writes {
             let issues = try GeneratedLexiconValidator.validate(write.record, as: NSID(write.collection))
             if let issue = issues.first { throw NativeAccountRecordError.validation(issue.message) }
@@ -241,8 +242,9 @@ private struct NativeWorkflowStageDetail: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Status", value: stageStatusLabel(stage))
-                    .accessibilityIdentifier("workflow.stage-status")
+                LabeledContent("Status") {
+                    Text(stageStatusLabel(stage)).accessibilityIdentifier("workflow.stage-status")
+                }
                 let notes = stage.childField("stage", key: "notes")
                 if !notes.isEmpty { Text(notes) }
                 if let reference = NativeWorkflowProgress.sessionReference(for: stage) {

@@ -214,7 +214,7 @@ final class HypoAcceptanceUITests: XCTestCase {
     }
 
     func testNativeWorkflowTemplateStartsARun() {
-        let app = makeApp(fixture: "synchronization", reset: true)
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
         app.launch()
         let library = app.tabBars.buttons["Library"]
         XCTAssertTrue(library.waitForExistence(timeout: 10))
@@ -249,7 +249,7 @@ final class HypoAcceptanceUITests: XCTestCase {
         let complete = app.buttons["Complete stage"]
         XCTAssertTrue(complete.waitForExistence(timeout: 10))
         complete.tap()
-        XCTAssertTrue(app.staticTexts["Completed"].waitForExistence(timeout: 10))
+        assertLabel("Completed", for: "workflow.stage-status", in: app)
     }
 
     func testDarkroomRecipeSearchAndTimerControls() {

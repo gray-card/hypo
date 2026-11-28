@@ -48,11 +48,12 @@ struct NativeGalleryUploadView: View {
     @State private var failure: String?
 
     var body: some View {
+        let selectionTitle = photo == nil ? "Choose photo" : "Choose another photo"
         NavigationStack {
             Form {
                 Section {
                     PhotosPicker(selection: $selection, matching: .images) {
-                        Label(photo == nil ? "Choose photo" : "Choose another photo", systemImage: "photo")
+                        Label(selectionTitle, systemImage: "photo")
                     }
                     .disabled(uploading)
                     if let photo, let source = CGImageSourceCreateWithData(photo.data as CFData, nil),

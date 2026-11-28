@@ -33,7 +33,7 @@ public struct NativeAccountRecords: Sendable {
         else {
             throw NativeAccountRecordError.validation("The repository returned an invalid photo descriptor.")
         }
-        let photoKey = UUID().uuidString.lowercased()
+        let photoKey = await NativeRecordKey.shared.next()
         let time = ATProtoDate(Date()).rawValue
         let photoCollection = WorkspaceCollection.photo.rawValue
         let itemCollection = "social.grain.gallery.item"
@@ -51,7 +51,7 @@ public struct NativeAccountRecords: Sendable {
             repo: repo,
             records: [
                 (photoCollection, photoKey, photoRecord),
-                (itemCollection, UUID().uuidString.lowercased(), galleryItem),
+                (itemCollection, await NativeRecordKey.shared.next(), galleryItem),
             ])
     }
 
@@ -125,7 +125,7 @@ public struct NativeAccountRecords: Sendable {
                 swapRecord: cid)
             return NativeAccountRecord(uri: uri.rawValue, cid: cid, data: data, pending: true)
         } else {
-            let key = UUID().uuidString.lowercased()
+            let key = await NativeRecordKey.shared.next()
             try await engine.enqueueCreate(repo: repo, collection: collection, rkey: key, record: data)
             return NativeAccountRecord(
                 uri: "at://\(repo)/\(collection)/\(key)", cid: nil, data: data, pending: true)

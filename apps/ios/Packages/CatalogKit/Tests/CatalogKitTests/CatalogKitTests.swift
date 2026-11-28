@@ -10,7 +10,8 @@ struct CatalogSnapshotTests {
         let snapshot = try BundledCatalog.load()
         #expect(
             snapshot.manifest.shards.keys.sorted() == [
-                "cameras", "darkroom-products", "dev-times", "film-stocks", "lenses",
+                "cameras", "darkroom-products", "dev-times", "enlargers", "enlarging-lenses", "film-backs",
+                "film-stocks", "lenses",
             ])
         #expect(snapshot.shards["cameras"]?.items.isEmpty == false)
         #expect(snapshot.shards["lenses"]?.items.isEmpty == false)
