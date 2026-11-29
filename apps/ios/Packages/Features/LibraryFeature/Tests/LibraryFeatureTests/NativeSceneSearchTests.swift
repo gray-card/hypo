@@ -95,6 +95,13 @@ import Testing
         NativeSceneSearch.Candidate(uri: "first", text: "Riverside"),
         NativeSceneSearch.Candidate(uri: "second", text: "Bridge"),
     ]
+    let geminiRequest = try NativeSearchRanking(provider: .gemini, key: "fixture", model: "test")
+        .request("Bridge", candidates: candidates)
+    let requestBody = try #require(geminiRequest.httpBody)
+    let body = try #require(JSONSerialization.jsonObject(with: requestBody) as? [String: Any])
+    let format = try #require(body["generationConfig"] as? [String: Any])
+    #expect(format["responseMimeType"] as? String == "application/json")
+    #expect(format["responseJsonSchema"] is [String: Any])
     let output =
         #"{"scores":[{"index":2,"relevance":3},{"index":1,"relevance":4},{"index":8,"relevance":1}]}"#
     let claude = try JSONSerialization.data(withJSONObject: ["content": [["type": "text", "text": output]]])

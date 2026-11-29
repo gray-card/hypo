@@ -75,9 +75,7 @@ struct NativeSearchRanking: Sendable {
                 body: [
                     "systemInstruction": ["parts": [["text": prompt]]],
                     "contents": [["parts": [["text": text]]]],
-                    "generationConfig": [
-                        "responseFormat": ["text": ["mimeType": "application/json", "schema": schema]]
-                    ],
+                    "generationConfig": GalleryAnalysisProvider.geminiJSONConfig(schema),
                 ], key: key, timeout: 25)
         }
     }

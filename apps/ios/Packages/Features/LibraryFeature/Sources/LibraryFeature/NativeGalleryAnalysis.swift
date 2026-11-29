@@ -46,12 +46,14 @@ enum GalleryAnalysisProvider: String, CaseIterable, Identifiable, Sendable {
                         ],
                     ]
                 ],
-                "generationConfig": [
-                    "responseFormat": ["text": ["mimeType": "application/json", "schema": Self.schema]]
-                ],
+                "generationConfig": Self.geminiJSONConfig(Self.schema),
             ]
         }
         return try post(to: url, body: body, key: key)
+    }
+
+    static func geminiJSONConfig(_ schema: [String: Any]) -> [String: Any] {
+        ["responseMimeType": "application/json", "responseJsonSchema": schema]
     }
 
     func validatedModel(_ value: String) throws -> String {
