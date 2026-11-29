@@ -39,7 +39,8 @@ struct PublicCommunityRecord: Decodable, Hashable, Sendable {
     }
 
     var title: String { text("title") ?? text("name") ?? text("label") ?? kind }
-    var notes: String? { text("notes") ?? text("description") }
+    var notes: String? { text("summary") ?? text("notes") ?? text("description") }
+    var hasGear: Bool { if case .array(let items) = value["gear"] { !items.isEmpty } else { false } }
     var date: String { text("publishedAt") ?? text("createdAt") ?? "" }
 }
 
@@ -173,70 +174,123 @@ actor NativeCommunityRecords {
         }.value
     }
 
-    func galleries(_ person: NativePhotographer) async throws -> [NativeAccountRecord] {
+    struct GalleryLibrary: Sendable {
+        let galleries: [NativeAccountRecord]
+        let index: NativeGalleryIndex
+        let pds: URL
+    }
+
+    func galleries(_ person: NativePhotographer) async throws -> GalleryLibrary {
         let pds = try await repository(person.did)
-        return try await publicRecords(
+        async let galleries = publicRecords(
             pds: pds, did: person.did, collection: WorkspaceCollection.gallery.rawValue)
+        async let photos = publicRecords(
+            pds: pds, did: person.did, collection: WorkspaceCollection.photo.rawValue)
+        async let links = publicRecords(pds: pds, did: person.did, collection: NativeGalleryIndex.links)
+        return try await .init(galleries: galleries, index: .init(photos: photos, links: links), pds: pds)
     }
 
-    func photos(in gallery: NativeAccountRecord, for person: NativePhotographer) async throws
-        -> (pds: URL, records: [NativeAccountRecord])
-    {
+    struct GearSection: Identifiable, Sendable {
+        let title: String
+        let labels: [String]
+        var id: String { title }
+    }
+
+    func publicGear(_ person: NativePhotographer) async throws -> [GearSection] {
         let pds = try await repository(person.did)
-        let links = try await publicRecords(
-            pds: pds, did: person.did, collection: "social.grain.gallery.item"
-        )
-        .filter { $0.field("gallery") == gallery.uri }
-        .sorted { left, right in
-            if left.position != right.position { return left.position < right.position }
-            return left.uri < right.uri
-        }
-        var seen = Set<String>()
-        let keys = links.compactMap { link -> String? in
-            guard let photo = try? ATURI(link.field("item")), photo.authority == person.did,
-                photo.collection?.rawValue == WorkspaceCollection.photo.rawValue,
-                let key = photo.recordKey, seen.insert(key).inserted
-            else { return nil }
-            return key
-        }
-        var photos: [String: NativeAccountRecord] = [:]
-        for start in stride(from: 0, to: keys.count, by: 8) {
-            try Task.checkCancellation()
-            let batch = keys[start..<min(start + 8, keys.count)]
-            try await withThrowingTaskGroup(of: (String, NativeAccountRecord).self) { group in
-                for key in batch {
-                    group.addTask {
-                        let result: PublicCommunityRecord = try await self.request(
-                            pds, "xrpc/com.atproto.repo.getRecord",
-                            [
-                                "repo": person.did, "collection": WorkspaceCollection.photo.rawValue,
-                                "rkey": key,
-                            ]
-                        )
-                        let record = NativeAccountRecord(
-                            uri: result.uri, cid: nil, data: try JSONEncoder().encode(result.value),
-                            pending: false
-                        )
-                        return (key, record)
-                    }
+        let kinds = [
+            ("Cameras", "camera", "cameraType"), ("Lenses", "lens", "lensType"),
+            ("Filters", "filter", "filterType"), ("Scanners", "scanner", "scannerType"),
+            ("Film stocks", "", "filmStock"),
+        ]
+        let results = await withTaskGroup(of: (Int, GearSection)?.self) { group in
+            for (index, kind) in kinds.enumerated() {
+                group.addTask {
+                    let section = try? await self.gearSection(
+                        pds: pds, did: person.did, title: kind.0, instance: kind.1, catalog: kind.2)
+                    return section.map { (index, $0) }
                 }
-                for try await (key, photo) in group { photos[key] = photo }
             }
+            var results: [(Int, GearSection)] = []
+            for await item in group {
+                if let item { results.append(item) }
+            }
+            return results
         }
-        return (pds, keys.compactMap { photos[$0] })
+        try Task.checkCancellation()
+        guard !results.isEmpty else { throw CommunityFailure.unavailable }
+        return results.sorted { $0.0 < $1.0 }.map { $0.1 }.filter { !$0.labels.isEmpty }
     }
 
-    private func publicPhoto(pds: URL, did: String, key: String) async throws -> NativeAccountRecord? {
-        let collection = WorkspaceCollection.photo.rawValue
-        do {
-            let result: PublicCommunityRecord = try await request(
-                pds, "xrpc/com.atproto.repo.getRecord",
-                ["repo": did, "collection": collection, "rkey": key]
-            )
-            guard result.uri == "at://\(did)/\(collection)/\(key)" else { return nil }
-            return .init(
-                uri: result.uri, cid: nil, data: try JSONEncoder().encode(result.value), pending: false)
-        } catch CommunityFailure.missingRecord { return nil }
+    private func gearSection(pds: URL, did: String, title: String, instance: String, catalog: String)
+        async throws
+        -> GearSection
+    {
+        let models = "app.graycard.catalog.\(catalog)"
+        if instance.isEmpty {
+            let stocks = try await publicRecords(pds: pds, did: did, collection: models)
+            return .init(title: title, labels: Self.labels(stocks))
+        }
+        async let types = try? publicRecords(pds: pds, did: did, collection: models)
+        let inventory = try await publicRecords(
+            pds: pds, did: did, collection: "app.graycard.instance.\(instance)")
+        let catalogRecords = await types ?? []
+        let titles = Dictionary(
+            catalogRecords.map { ($0.uri, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let labels = inventory.map { item in
+            let model = titles[item.field("type")]
+            if item.title == "Untitled" { return model ?? "Untitled" }
+            if let model, model != item.title { return "\(item.title) (\(model))" }
+            return item.title
+        }
+        return .init(title: title, labels: Self.orderedLabels(labels))
+    }
+
+    private static func labels(_ records: [NativeAccountRecord]) -> [String] {
+        orderedLabels(records.map(\.title))
+    }
+
+    private static func orderedLabels(_ labels: [String]) -> [String] {
+        Set(labels.filter { $0 != "Untitled" }).sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        }
+    }
+
+    func gear(for setup: PublicCommunityRecord, person: NativePhotographer) async -> [NativeAccountRecord] {
+        guard case .array(let references) = setup.value["gear"],
+            let pds = try? await repository(person.did)
+        else { return [] }
+        var seen = Set<String>()
+        let uris = references.compactMap { ref -> ATURI? in
+            guard case .string(let raw) = ref, seen.insert(raw).inserted, let uri = try? ATURI(raw),
+                uri.authority == person.did, uri.collection?.rawValue.hasPrefix("app.graycard.") == true
+            else { return nil }
+            return uri
+        }
+        var result: [NativeAccountRecord] = []
+        for start in stride(from: 0, to: uris.count, by: 6) {
+            if Task.isCancelled { break }
+            let batch = Array(uris.dropFirst(start).prefix(6))
+            let entries = await withTaskGroup(of: (Int, NativeAccountRecord?).self) { group in
+                for (index, uri) in batch.enumerated() {
+                    group.addTask { (index, try? await self.setupGear(uri, pds: pds)) }
+                }
+                var values: [(Int, NativeAccountRecord?)] = []
+                for await item in group { values.append(item) }
+                return values.sorted { $0.0 < $1.0 }.compactMap { $0.1 }
+            }
+            result += entries
+        }
+        return result
+    }
+
+    private func setupGear(_ uri: ATURI, pds: URL) async throws -> NativeAccountRecord? {
+        guard let collection = uri.collection?.rawValue, let key = uri.recordKey else { return nil }
+        let record: PublicCommunityRecord = try await request(
+            pds, "xrpc/com.atproto.repo.getRecord",
+            ["repo": uri.authority, "collection": collection, "rkey": key])
+        guard record.uri == uri.rawValue else { return nil }
+        return .init(uri: record.uri, cid: nil, data: try JSONEncoder().encode(record.value), pending: false)
     }
 
     private func publicRecords(pds: URL, did: String, collection: String) async throws

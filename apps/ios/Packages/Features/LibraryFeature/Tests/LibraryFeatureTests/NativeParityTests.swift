@@ -135,6 +135,24 @@ import Testing
     }
 }
 
+@Test func galleryIndexKeepsPublishedOrderAndSkipsBrokenOrDuplicateLinks() throws {
+    let collection = "social.grain.photo"
+    let first = try parityRecord(collection, "first", ["alt": "First photo"])
+    let second = try parityRecord(collection, "second", [:])
+    let gallery = "at://did:plc:parity/social.grain.gallery/gallery"
+    let members = NativeGalleryIndex.links
+    let links = try [
+        parityRecord(members, "later", ["gallery": gallery, "item": second.uri, "position": 3]),
+        parityRecord(members, "first", ["gallery": gallery, "item": first.uri, "position": 1]),
+        parityRecord(members, "copy", ["gallery": gallery, "item": first.uri, "position": 2]),
+        parityRecord(members, "missing", ["gallery": gallery, "item": collection, "position": 0]),
+    ]
+    let index = NativeGalleryIndex(photos: [second, first], links: links)
+    #expect(index.photosByGallery[gallery]?.map(\.uri) == [first.uri, second.uri])
+    #expect(first.photoAccessibilityLabel == "First photo")
+    #expect(second.photoAccessibilityLabel == "Photo")
+}
+
 private func parityRecord(_ collection: String, _ key: String, _ fields: [String: Any]) throws
     -> NativeAccountRecord
 {

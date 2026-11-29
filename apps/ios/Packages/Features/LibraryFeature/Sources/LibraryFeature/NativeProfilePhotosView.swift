@@ -12,38 +12,74 @@ struct NativeProfilePhotosView: View {
     @State private var through = Date()
     @State private var hasFrom = false
     @State private var hasThrough = false
-    @State private var mapOpen = false
+    @State private var filtersOpen = false
     @State private var limit = 60
 
     var body: some View {
-        List {
-            if let index {
-                Section {
-                    DisclosureGroup("Filters") { filters(index) }
-                    if !index.areas.isEmpty {
-                        DisclosureGroup("Location map", isExpanded: $mapOpen) {
-                            if mapOpen { locationMap(index.areas) }
-                        }
-                    }
-                    if !facets.values.allSatisfy(\.isEmpty) || !areas.isEmpty || hasFrom || hasThrough {
-                        Button("Clear filters") {
-                            facets = [:]
-                            areas = []
-                            hasFrom = false
-                            hasThrough = false
-                        }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let index {
+                    filterBar(index)
+                    locationMap(index.areas)
+                    photoResults(index)
+                } else if failure {
+                    Button("Retry loading photos") { Task { await reload() } }
+                } else {
+                    ProgressView("Loading photos…")
                 }
-                photoResults(index)
-            } else if failure {
-                Button("Retry loading photos") { Task { await reload() } }
-            } else {
-                ProgressView("Loading photos…")
             }
+            .padding()
         }
         .navigationTitle("Map and filters")
         .task { if index == nil { await reload() } }
         .refreshable { await reload() }
+        .sheet(isPresented: $filtersOpen) {
+            if let index {
+                NavigationStack {
+                    Form { filters(index) }
+                        .navigationTitle("Filters")
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { filtersOpen = false }
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    private func filterBar(_ index: NativeProfilePhotoIndex) -> some View {
+        HStack {
+            Button {
+                filtersOpen = true
+            } label: {
+                Label(
+                    activeFilterCount == 0 ? "Filters" : "Filters (\(activeFilterCount))",
+                    systemImage: "line.3.horizontal.decrease")
+            }
+            .accessibilityIdentifier("profile.filters")
+            if !index.areas.isEmpty {
+                NavigationLink {
+                    areaList(index.areas)
+                } label: {
+                    Label("Areas", systemImage: "mappin")
+                }
+                .accessibilityIdentifier("profile.areas")
+            }
+            if activeFilterCount > 0 {
+                Button("Clear filters") {
+                    facets = [:]
+                    areas = []
+                    hasFrom = false
+                    hasThrough = false
+                }
+            }
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private var activeFilterCount: Int {
+        facets.values.reduce(0) { $0 + $1.count } + areas.count + (hasFrom ? 1 : 0) + (hasThrough ? 1 : 0)
     }
 
     @ViewBuilder private func filters(_ index: NativeProfilePhotoIndex) -> some View {
@@ -80,27 +116,32 @@ struct NativeProfilePhotosView: View {
     }
 
     private func locationMap(_ cells: [NativeProfilePhotoIndex.Area]) -> some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 8) {
             Map {
                 ForEach(cells.prefix(250)) { cell in
                     let point = CLLocationCoordinate2D(latitude: cell.latitude, longitude: cell.longitude)
                     Annotation(cell.name, coordinate: point) { areaButton(cell) }
                         .annotationTitles(.hidden)
                 }
-            }.frame(height: 290)
-            Text("Each marker covers an area about 5 km wide. Tap a marker to filter photos.")
-                .font(.footnote).foregroundStyle(.secondary)
-            NavigationLink("Choose areas") {
-                List(cells) { cell in
-                    Button {
-                        toggleArea(cell.id)
-                    } label: {
-                        LabeledContent(cell.name, value: "\(cell.count) photos")
-                    }
-                    .accessibilityAddTraits(areas.contains(cell.id) ? .isSelected : [])
-                }.navigationTitle("Locations")
             }
+            .frame(height: 248)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityIdentifier("profile.location-map")
+            Text(cells.isEmpty ? "No photos have recorded locations." : "Tap a marker to filter by area.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    private func areaList(_ cells: [NativeProfilePhotoIndex.Area]) -> some View {
+        List(cells) { cell in
+            Button {
+                toggleArea(cell.id)
+            } label: {
+                LabeledContent(cell.name, value: "\(cell.count) photos")
+            }
+            .accessibilityAddTraits(areas.contains(cell.id) ? .isSelected : [])
+        }
+        .navigationTitle("Locations")
     }
 
     private func areaButton(_ cell: NativeProfilePhotoIndex.Area) -> some View {
@@ -129,17 +170,13 @@ struct NativeProfilePhotosView: View {
         let matches = index.photos.filter {
             index.matches($0.uri, facets: facets, areas: areas, from: first, through: last)
         }
-        return Section("\(matches.count) photos") {
-            if matches.isEmpty { Text("No photos match these filters.").foregroundStyle(.secondary) }
-            ForEach(matches.prefix(limit)) { photo in
-                let name = photo.title == "Untitled" ? "Photo" : photo.title
-                if let url = photo.imageURL(repo: repo, pds: index.pds) {
-                    NavigationLink(name) {
-                        ScrollView { NativePhotoThumbnail(url: url, title: name).padding() }
-                            .navigationTitle("Photo")
-                    }
-                } else {
-                    Text(name)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("\(matches.count) photos").font(.headline).accessibilityAddTraits(.isHeader)
+            if matches.isEmpty {
+                Text("No photos match these filters.").foregroundStyle(.secondary)
+            } else {
+                NativePhotoGrid(photos: Array(matches.prefix(limit)), repo: repo, pds: index.pds) {
+                    NativePublicPhoto(photo: $0, repo: repo, pds: index.pds)
                 }
             }
             if limit < matches.count { Button("Show more photos") { limit += 60 } }

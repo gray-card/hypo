@@ -230,12 +230,19 @@ struct NativeAccountRecord: Identifiable, Hashable, Sendable {
 
     func imageURL(repo: String, pds: URL?) -> URL? {
         guard let pds, pds.scheme == "https", let photo = fields["photo"] as? [String: Any],
-            let reference = photo["ref"] as? [String: String], let cid = reference["$link"],
+            let cid = Self.blobLink(photo["ref"])
+                ?? Self.blobLink((photo["original"] as? [String: Any])?["ref"]),
             var endpoint = URLComponents(
                 url: pds.appending(path: "xrpc/com.atproto.sync.getBlob"), resolvingAgainstBaseURL: false)
         else { return nil }
         endpoint.queryItems = [.init(name: "did", value: repo), .init(name: "cid", value: cid)]
         return endpoint.url
+    }
+
+    private static func blobLink(_ value: Any?) -> String? {
+        let object = value as? [String: String]
+        let link = value as? String ?? object?["$link"] ?? object?["/"]
+        return link.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 

@@ -338,31 +338,53 @@ private struct NativeCollectionView: View {
     let pds: URL?
     let store: NativeAccountRecords
     @State private var records: [NativeAccountRecord] = []
+    @State private var galleryIndex: NativeGalleryIndex?
     @State private var isLoading = true
     @State private var error = false
     @State private var query = ""
     @State private var createsRecord = false
 
     var body: some View {
-        List {
-            if error {
-                Label("Showing available records. Pull to refresh.", systemImage: "arrow.clockwise")
-                    .font(.footnote)
-            }
-            ForEach(visibleRecords) { record in
-                NavigationLink {
-                    NativeAccountRecordView(
-                        collection: collection, repo: repo, pds: pds, store: store, record: record
-                    ) {
-                        Task { await loadCache() }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(record.title).font(.headline)
-                        if !record.summary.isEmpty {
-                            Text(record.summary).lineLimit(2).foregroundStyle(.secondary)
+        Group {
+            if collection == .gallery || collection == .photo {
+                ScrollView {
+                    if error { refreshNotice }
+                    if collection == .gallery {
+                        LazyVGrid(columns: [.init(.adaptive(minimum: 145), spacing: 12)], spacing: 16) {
+                            ForEach(visibleRecords) { record in
+                                NavigationLink {
+                                    destination(record)
+                                } label: {
+                                    NativeGalleryCover(
+                                        gallery: record,
+                                        photo: galleryIndex?.photosByGallery[record.uri]?.first,
+                                        repo: repo, pds: pds)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        if record.pending { Label("Waiting to sync", systemImage: "clock").font(.caption) }
+                    } else {
+                        NativePhotoGrid(photos: visibleRecords, repo: repo, pds: pds) { destination($0) }
+                    }
+                }
+                .contentMargins(16)
+            } else {
+                List {
+                    if error { refreshNotice }
+                    ForEach(visibleRecords) { record in
+                        NavigationLink {
+                            destination(record)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(record.title).font(.headline)
+                                if !record.summary.isEmpty {
+                                    Text(record.summary).lineLimit(2).foregroundStyle(.secondary)
+                                }
+                                if record.pending {
+                                    Label("Waiting to sync", systemImage: "clock").font(.caption)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -394,6 +416,24 @@ private struct NativeCollectionView: View {
         }
     }
 
+    private var refreshNotice: some View {
+        Label("Showing available records. Pull to refresh.", systemImage: "arrow.clockwise").font(.footnote)
+    }
+
+    private func destination(_ record: NativeAccountRecord) -> some View {
+        NativeAccountRecordView(collection: collection, repo: repo, pds: pds, store: store, record: record) {
+            Task { await loadCache() }
+        }
+    }
+
+    private func refreshGalleryIndex() async {
+        async let photos: Void? = try? store.updateCache(
+            repo: repo, collection: WorkspaceCollection.photo.rawValue)
+        async let links: Void? = try? store.updateCache(repo: repo, collection: NativeGalleryIndex.links)
+        _ = await (photos, links)
+        if !Task.isCancelled { await loadCache() }
+    }
+
     private var visibleRecords: [NativeAccountRecord] {
         guard !query.isEmpty else { return records }
         return records.filter {
@@ -404,6 +444,11 @@ private struct NativeCollectionView: View {
     private func loadCache() async {
         if let local = try? await store.cached(repo: repo, collection: collection.rawValue) {
             records = local
+        }
+        if collection == .gallery {
+            async let photos = store.cached(repo: repo, collection: WorkspaceCollection.photo.rawValue)
+            async let links = store.cached(repo: repo, collection: NativeGalleryIndex.links)
+            galleryIndex = try? await .init(photos: photos, links: links)
         }
     }
 
@@ -418,6 +463,7 @@ private struct NativeCollectionView: View {
         } catch is CancellationError {
             return
         } catch { self.error = true }
+        if collection == .gallery { await refreshGalleryIndex() }
     }
 }
 

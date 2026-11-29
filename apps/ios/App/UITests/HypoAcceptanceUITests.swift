@@ -376,7 +376,10 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(apply.waitForExistence(timeout: 10))
         apply.tap()
         app.buttons["Apply and save"].tap()
-        XCTAssertTrue(app.staticTexts["Batch gallery #1"].waitForExistence(timeout: 10))
+        let updatedTile = app.buttons.matching(identifier: "gallery.photo")
+            .matching(NSPredicate(format: "label == %@", "Batch gallery #1")).firstMatch
+        XCTAssertTrue(updatedTile.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Batch gallery #1"].exists)
     }
 
     func testNativePhotoInspectorEditsEXIF() {
@@ -387,7 +390,7 @@ final class HypoAcceptanceUITests: XCTestCase {
         let gallery = app.staticTexts["Batch gallery"]
         XCTAssertTrue(gallery.waitForExistence(timeout: 10))
         gallery.tap()
-        let photo = app.buttons["Photo"]
+        let photo = app.buttons.matching(identifier: "gallery.photo").firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 10))
         photo.tap()
         let tools = app.buttons["Photo tools"]
@@ -411,25 +414,22 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
     }
 
-    func testProfileFiltersAndMapOpenOnDemand() {
+    func testProfileStartsWithMapFiltersAndPhotoGrid() {
         let app = makeApp(fixture: "synchronization", reset: true, network: "online")
         app.launch()
         openLibraryWorkspace("library.native.map and filters", in: app)
-        let filters = app.buttons["Filters"]
-        XCTAssertTrue(filters.waitForExistence(timeout: 15))
+        let map = element("profile.location-map", in: app)
+        XCTAssertTrue(map.isHittable)
         XCTAssertFalse(app.switches["Start date"].exists)
-        filters.tap()
+        element("profile.filters", in: app).tap()
         XCTAssertTrue(app.switches["Start date"].waitForExistence(timeout: 10))
-        filters.tap()
-        let map = app.buttons["Location map"]
-        XCTAssertTrue(map.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Choose areas"].exists)
-        map.tap()
-        let locations = app.buttons["Choose areas"]
-        for _ in 0..<3 where !locations.isHittable { app.swipeUp() }
-        XCTAssertTrue(locations.isHittable)
-        locations.tap()
+        app.buttons["Done"].tap()
+        element("profile.areas", in: app).tap()
         XCTAssertTrue(app.navigationBars["Locations"].waitForExistence(timeout: 10))
+        app.navigationBars["Locations"].buttons["BackButton"].tap()
+        let tile = app.buttons.matching(identifier: "gallery.photo").firstMatch
+        for _ in 0..<3 where !tile.isHittable { app.swipeUp() }
+        XCTAssertTrue(tile.isHittable)
     }
 
     func testNativeGallerySearchOpensAMatchingPhoto() {

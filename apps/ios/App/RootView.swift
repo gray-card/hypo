@@ -314,10 +314,11 @@ private struct SessionsHomeView: View {
                     NavigationLink {
                         PrintTimerView()
                     } label: {
-                        InstrumentPanel {
-                            Label("Print in the darkroom", systemImage: "printer")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
+                        sessionCard(
+                            title: "Print in the darkroom",
+                            detail: "Exposure and tray timers",
+                            systemImage: "printer"
+                        )
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("sessions.print-timer")
@@ -391,32 +392,36 @@ private struct SessionsHomeView: View {
         systemImage: String
     ) -> some View {
         NavigationLink(value: destination) {
-            InstrumentPanel {
-                HStack(spacing: HypoTheme.Space.three) {
-                    Image(systemName: systemImage)
-                        .font(.title2)
-                        .foregroundStyle(HypoTheme.ColorToken.accent)
-                        .frame(width: 36)
-                    VStack(alignment: .leading, spacing: HypoTheme.Space.one) {
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(HypoTheme.ColorToken.text)
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(HypoTheme.ColorToken.muted)
-                            .lineLimit(2)
-                    }
-                    Spacer(minLength: HypoTheme.Space.two)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(HypoTheme.ColorToken.muted)
-                }
-            }
+            sessionCard(title: title, detail: detail, systemImage: systemImage)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(
             destination == .logger ? "sessions.log-frames" : "sessions.develop-film"
         )
+    }
+
+    private func sessionCard(title: String, detail: String, systemImage: String) -> some View {
+        InstrumentPanel {
+            HStack(spacing: HypoTheme.Space.three) {
+                Image(systemName: systemImage)
+                    .font(.title2)
+                    .foregroundStyle(HypoTheme.ColorToken.accent)
+                    .frame(width: 36)
+                VStack(alignment: .leading, spacing: HypoTheme.Space.one) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(HypoTheme.ColorToken.text)
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(HypoTheme.ColorToken.muted)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: HypoTheme.Space.two)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HypoTheme.ColorToken.muted)
+            }
+        }
     }
 
     private func duration(_ seconds: TimeInterval) -> String {

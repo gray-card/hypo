@@ -161,9 +161,11 @@
 
         override func startLoading() {
             guard let url = request.url, let client else { return }
-            let response = URLResponse(
-                url: url, mimeType: "image/png", expectedContentLength: Self.image.count,
-                textEncodingName: nil)
+            guard
+                let response = HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "image/png", "Content-Length": String(Self.image.count)])
+            else { return }
             client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client.urlProtocol(self, didLoad: Self.image)
             client.urlProtocolDidFinishLoading(self)

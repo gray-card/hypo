@@ -49,16 +49,15 @@ struct NativeGalleryContents: View {
     private var gallerySection: some View {
         Section("Photos") {
             if photos.isEmpty { Text("No photos in this gallery").foregroundStyle(.secondary) }
-            ForEach(photos) { photo in
-                NavigationLink {
+            if !photos.isEmpty {
+                NativePhotoGrid(photos: photos, repo: repo, pds: pds) { photo in
                     NativeAccountRecordView(
                         collection: .photo, repo: repo, pds: pds, store: store, record: photo
                     ) {
                         Task { await loadCache() }
                     }
-                } label: {
-                    Text(photo.title == "Untitled" ? "Photo" : photo.title)
                 }
+                .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
             }
             if !photos.isEmpty {
                 NavigationLink {

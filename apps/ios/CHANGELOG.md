@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- Opens Discover results directly to the photographer’s profile, with public gear first in the profile actions.
+- Shows gallery covers and photo grids, with the map and filter controls visible on arrival.
+
 - Runs ordinary and f-stop print exposures, test strips, and saved print plans in a black-screen timer with audible and haptic cues.
 - Adds native development sequence editing, timer selection, and home and lab development history. A saved log updates linked roll milestones and chemistry usage together.
 - Removes the Library’s legacy web editor prompts and web tools menu.

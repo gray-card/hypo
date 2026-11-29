@@ -2,84 +2,98 @@ import SwiftUI
 
 struct NativePublicGalleries: View {
     let person: NativePhotographer
-    let records: NativeCommunityRecords
-    @State private var galleries: [NativeAccountRecord]?
-    @State private var failed = false
+    let library: NativeCommunityRecords.GalleryLibrary
 
     var body: some View {
-        List {
-            if failed {
-                Button("Retry loading galleries") { Task { await load() } }
-            }
-            if let galleries {
-                if galleries.isEmpty { Text("No public galleries").foregroundStyle(.secondary) }
-                ForEach(galleries) { record in
-                    NavigationLink(record.title) {
-                        NativePublicGallery(person: person, gallery: record, records: records)
-                    }
-                }
-            } else if !failed {
-                ProgressView("Loading galleries…")
+        ScrollView {
+            if library.galleries.isEmpty {
+                ContentUnavailableView("No public galleries", systemImage: "photo.on.rectangle")
+            } else {
+                NativePublicGalleryGrid(person: person, library: library, galleries: library.galleries)
+                    .padding()
             }
         }
         .navigationTitle("Galleries")
-        .task { if galleries == nil { await load() } }
-        .refreshable { await load() }
     }
+}
 
-    private func load() async {
-        do {
-            galleries = try await records.galleries(person)
-            failed = false
-        } catch {
-            if !Task.isCancelled { failed = true }
+struct NativePublicGalleryGrid: View {
+    let person: NativePhotographer
+    let library: NativeCommunityRecords.GalleryLibrary
+    let galleries: [NativeAccountRecord]
+
+    var body: some View {
+        LazyVGrid(columns: [.init(.adaptive(minimum: 145), spacing: 12)], alignment: .leading, spacing: 16) {
+            ForEach(galleries) { gallery in
+                let photos = library.index.photosByGallery[gallery.uri, default: []]
+                NavigationLink {
+                    NativePublicGallery(person: person, gallery: gallery, pds: library.pds, photos: photos)
+                } label: {
+                    NativeGalleryCover(
+                        gallery: gallery, photo: photos.first, repo: person.did, pds: library.pds)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }
 
-private struct NativePublicGallery: View {
+struct NativePublicGallery: View {
     let person: NativePhotographer
     let gallery: NativeAccountRecord
+    let pds: URL
+    let photos: [NativeAccountRecord]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if photos.isEmpty {
+                    ContentUnavailableView("No photos in this gallery", systemImage: "photo")
+                } else {
+                    NativePhotoGrid(photos: photos, repo: person.did, pds: pds) {
+                        NativePublicPhoto(photo: $0, repo: person.did, pds: pds)
+                    }
+                }
+                if !gallery.summary.isEmpty { Text(gallery.summary).foregroundStyle(.secondary) }
+            }
+            .padding()
+        }
+        .navigationTitle(gallery.title)
+    }
+}
+
+struct PublicGalleryLoader: View {
+    let person: NativePhotographer
     let records: NativeCommunityRecords
-    @State private var photos: [NativeAccountRecord]?
-    @State private var pds: URL?
+    var featuredURI: String?
+    @State private var library: NativeCommunityRecords.GalleryLibrary?
     @State private var failed = false
 
     var body: some View {
-        List {
-            if !gallery.summary.isEmpty { Text(gallery.summary) }
-            if failed {
-                Button("Retry loading photos") { Task { await load() } }
-            }
-            if let photos {
-                if photos.isEmpty { Text("No photos in this gallery").foregroundStyle(.secondary) }
-                ForEach(photos) { photo in
-                    let title = photo.title == "Untitled" ? "Photo" : photo.title
-                    if let url = photo.imageURL(repo: person.did, pds: pds) {
-                        NativePhotoThumbnail(url: url, title: title)
-                            .frame(maxWidth: .infinity)
-                            .listRowSeparator(.hidden)
-                    } else {
-                        Label(title, systemImage: "photo")
-                    }
+        Group {
+            if let library, let featuredURI {
+                if let gallery = library.galleries.first(where: { $0.uri == featuredURI }) {
+                    NativePublicGallery(
+                        person: person, gallery: gallery, pds: library.pds,
+                        photos: library.index.photosByGallery[featuredURI, default: []])
+                } else {
+                    ContentUnavailableView("Featured gallery unavailable", systemImage: "photo.on.rectangle")
                 }
-            } else if !failed {
-                ProgressView("Loading photos…")
+            } else if let library {
+                NativePublicGalleries(person: person, library: library)
+            } else if failed {
+                Button("Retry loading galleries") { Task { await load() } }
+            } else {
+                ProgressView("Loading galleries…")
             }
         }
-        .navigationTitle(gallery.title)
-        .task { if photos == nil { await load() } }
-        .refreshable { await load() }
+        .task { if library == nil { await load() } }
     }
 
     private func load() async {
         do {
-            let result = try await records.photos(in: gallery, for: person)
-            pds = result.pds
-            photos = result.records
-            failed = false
-        } catch {
-            if !Task.isCancelled { failed = true }
-        }
+            let result = try await records.galleries(person)
+            if !Task.isCancelled { library = result; failed = false }
+        } catch { if !Task.isCancelled { failed = true } }
     }
 }
