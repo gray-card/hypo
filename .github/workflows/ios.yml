@@ -5,6 +5,7 @@ on:
     paths:
       - "apps/ios/**"
       - "packages/domain/src/frames.ts"
+      - "packages/domain/src/profileFilter.ts"
       - "src/sceneSearch.js"
       - "src/ontology.js"
       - "src/data/caption-idf.json"
@@ -25,6 +26,7 @@ on:
     paths:
       - "apps/ios/**"
       - "packages/domain/src/frames.ts"
+      - "packages/domain/src/profileFilter.ts"
       - "src/sceneSearch.js"
       - "src/ontology.js"
       - "src/data/caption-idf.json"

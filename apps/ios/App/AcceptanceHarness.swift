@@ -429,6 +429,12 @@
                 "photo":{"$type":"blob","mimeType":"image/png","size":190,"ref":{"$link":"fixture-print"}}}
                 """#),
             seed(
+                "app.graycard.photo.capture", "batch-photo-capture",
+                #"""
+                {"$type":"app.graycard.photo.capture","photo":"at://did:plc:hypoacceptance/social.grain.photo/batch-photo",
+                "location":{"latitude":431500000,"longitude":-776000000},"createdAt":"2026-08-03T00:00:00Z"}
+                """#),
+            seed(
                 "social.grain.gallery.item", "batch-item",
                 #"""
                 {"$type":"social.grain.gallery.item","gallery":"at://did:plc:hypoacceptance/social.grain.gallery/batch-gallery",

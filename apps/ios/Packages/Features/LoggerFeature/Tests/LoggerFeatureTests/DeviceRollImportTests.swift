@@ -207,3 +207,57 @@ private actor ImportCaptureStore: ShootImportWriting, FrameDetailStoring {
     #expect(shoot.filters == [filter])
     #expect(shoot.filmBacks == [back])
 }
+
+@Test func shotLogFilesKeepTheirDestinationsAndReadExternalDelimitedExports() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let first = ActiveRoll(
+        uri: try ATURI("at://did:example:test/app.graycard.instance.filmRoll/first"),
+        label: "First roll", stockName: "Tri-X")
+    let second = ActiveRoll(
+        uri: try ATURI("at://did:example:test/app.graycard.instance.filmRoll/second"),
+        label: "Second roll", stockName: "HP5")
+    let firstFile = directory.appending(path: "first.frames")
+    let secondFile = directory.appending(path: "second.frames")
+    let shots = directory.appending(path: "transfer.tsv")
+    let exported = directory.appending(path: "export.csv")
+    try Data(#"{"frames":[{"number":1,"aperture":8,"shutterSpeed":0.008}]}"#.utf8).write(to: firstFile)
+    try Data(#"{"frames":[{"number":1,"aperture":11,"shutterSpeed":0.004}]}"#.utf8).write(to: secondFile)
+    try Data(
+        "Shot Number\tF-number\tExposure time\tLatitude\tLongitude\n2\tƒ/5.6\t1/60\t43.15\t-77.60\n".utf8
+    )
+    .write(to: shots)
+    try Data("Exposure Number;f-stop;shutter;EV compensation\n9;5,6;0,5 seconds;+1\n".utf8).write(
+        to: exported)
+
+    #expect(try ShotLogFile.read(firstFile, roll: first).rows.first?.draft.roll == first.uri)
+    #expect(try ShotLogFile.read(secondFile, roll: second).rows.first?.draft.roll == second.uri)
+    let row = try #require(ShotLogFile.read(shots, roll: second).rows.first)
+    #expect(row.draft.frameNumber == 2)
+    #expect(row.draft.aperture == "5.6")
+    #expect(row.draft.location?.longitude == -776_000_000)
+    let time = ATProtoDate(Date())
+    let serialized = try row.record(createdAt: time, includesLocation: false)
+    #expect(try JSONDecoder().decode(AppGraycardInstanceExposureMain.self, from: serialized).location == nil)
+    let semicolonRow = try #require(ShotLogFile.read(exported, roll: first).rows.first)
+    #expect(semicolonRow.draft.frameExposureIndex == nil)
+    #expect(semicolonRow.draft.shutterSpeed == "0.5s")
+    #expect(semicolonRow.archiveFields["exposureCompensation"] == .string("+1"))
+}
+
+@Test func filmLogbookTemplateHeadersPreserveLocalShotTime() throws {
+    let roll = ActiveRoll(
+        uri: try ATURI("at://did:example:test/app.graycard.instance.filmRoll/transfer"),
+        label: "Transfer", stockName: "HP5")
+    let csv = """
+        Roll,Camera,Lens,Film Stock,ISO/EI,Format,Frame,Date,Time,Aperture,Shutter,Exposure Comp,Focal Length,Location,Tag,Notes
+        Evening,Nikon,Nikkor,HP5,400,35mm,4,2026-11-27,16:30,f8,1/60,+1,50mm,,Keep,Bridge
+        """
+    let zone = try #require(TimeZone(identifier: "America/New_York"))
+    let row = try #require(ExposureImport(data: Data(csv.utf8), roll: roll, sourceTimeZone: zone).rows.first)
+    #expect(row.draft.shotAtISO == 400)
+    #expect(row.draft.aperture == "8")
+    #expect(row.takenAt?.date == (try ATProtoDate("2026-11-27T21:30:00Z")).date)
+    #expect(row.archiveFields["focalLength"] == .number(50))
+}

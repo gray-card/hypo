@@ -10,10 +10,7 @@ enum GalleryAnalysisProvider: String, CaseIterable, Identifiable, Sendable {
     var defaultModel: String { self == .claude ? "claude-opus-4-8" : "gemini-flash-latest" }
 
     func request(image: Data, key: String, model: String) throws -> URLRequest {
-        let model = model.isEmpty ? defaultModel : model
-        guard model.wholeMatch(of: /[A-Za-z0-9._-]{1,128}/) != nil else {
-            throw NativeAccountRecordError.validation("Enter a valid provider model name.")
-        }
+        let model = try validatedModel(model)
         let image = image.base64EncodedString()
         let url: String
         let body: [String: Any]
@@ -54,10 +51,24 @@ enum GalleryAnalysisProvider: String, CaseIterable, Identifiable, Sendable {
                 ],
             ]
         }
+        return try post(to: url, body: body, key: key)
+    }
+
+    func validatedModel(_ value: String) throws -> String {
+        let model = value.isEmpty ? defaultModel : value
+        guard model.wholeMatch(of: /[A-Za-z0-9._-]{1,128}/) != nil else {
+            throw NativeAccountRecordError.validation("Enter a valid provider model name.")
+        }
+        return model
+    }
+
+    func post(to url: String, body: [String: Any], key: String, timeout: TimeInterval = 90) throws
+        -> URLRequest
+    {
         guard let endpoint = URL(string: url) else {
             throw NativeAccountRecordError.validation("The selected provider address is invalid.")
         }
-        var request = URLRequest(url: endpoint, timeoutInterval: 90)
+        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key, forHTTPHeaderField: self == .claude ? "x-api-key" : "x-goog-api-key")
@@ -67,6 +78,10 @@ enum GalleryAnalysisProvider: String, CaseIterable, Identifiable, Sendable {
     }
 
     func parse(_ response: Data) throws -> GalleryImageDescription {
+        try JSONDecoder().decode(GalleryImageDescription.self, from: Data(responseText(response).utf8))
+    }
+
+    func responseText(_ response: Data) throws -> String {
         guard let object = try JSONSerialization.jsonObject(with: response) as? [String: Any] else {
             throw NativeAccountRecordError.validation("The provider returned an unreadable response.")
         }
@@ -84,7 +99,7 @@ enum GalleryAnalysisProvider: String, CaseIterable, Identifiable, Sendable {
         guard !text.isEmpty else {
             throw NativeAccountRecordError.validation("The provider returned no analysis.")
         }
-        return try JSONDecoder().decode(GalleryImageDescription.self, from: Data(text.utf8))
+        return text
     }
 
     private static let prompt = """

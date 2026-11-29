@@ -69,6 +69,16 @@ actor NativeSceneSearch {
         var id: String { uri }
     }
 
+    struct Candidate: Codable, Sendable {
+        let uri: String
+        let text: String
+    }
+
+    private struct ResultSet: Decodable {
+        let hits: [Hit]
+        let candidates: [Candidate]
+    }
+
     private struct Preparation: Decodable {
         let terms: [String]
         let nodeQIDs: [String]
@@ -98,8 +108,10 @@ actor NativeSceneSearch {
         self.engine = engine
     }
 
-    func search(_ query: String, preset: NativeSceneSearchPreset, expandConcepts: Bool) async throws -> [Hit]
-    {
+    func search(
+        _ query: String, preset: NativeSceneSearchPreset, expandConcepts: Bool,
+        rerank: (@Sendable ([Candidate]) async throws -> [String: Double])? = nil
+    ) async throws -> [Hit] {
         context.exception = nil
         guard let output = engine.invokeMethod("prepare", withArguments: [query]),
             context.exception == nil, output.isString, let result = output.toString()
@@ -110,12 +122,25 @@ actor NativeSceneSearch {
         async let ancestors = expandConcepts ? wikidata.ancestors(for: preparation.nodeQIDs) : [:]
         let lookups = try await JSONEncoder().encode(Lookups(terms: terms, ancestors: ancestors))
         try Task.checkCancellation()
+        let lookupJSON = String(decoding: lookups, as: UTF8.self)
+        let initial = try await rank(
+            query, preset: preset, lookups: lookupJSON, mode: rerank == nil ? "local" : "prepare")
+        guard let rerank, !initial.candidates.isEmpty else { return initial.hits }
+        let scores = try await rerank(initial.candidates)
+        try Task.checkCancellation()
+        let json = String(decoding: try JSONEncoder().encode(scores), as: UTF8.self)
+        return try await rank(query, preset: preset, lookups: lookupJSON, mode: "rerank", scores: json).hits
+    }
+
+    private func rank(
+        _ query: String, preset: NativeSceneSearchPreset, lookups: String, mode: String, scores: String = "{}"
+    ) async throws -> ResultSet {
         let serialized: String = try await withCheckedThrowingContinuation { continuation in
             context.exception = nil
             guard
                 let promise = engine.invokeMethod(
                     "search",
-                    withArguments: [query, preset.rawValue, String(decoding: lookups, as: UTF8.self)]
+                    withArguments: [query, preset.rawValue, lookups, mode, scores]
                 ), context.exception == nil, promise.isObject
             else {
                 continuation.resume(throwing: SearchFailure.unavailable)
@@ -129,7 +154,7 @@ actor NativeSceneSearch {
             }
             promise.invokeMethod("then", withArguments: [success, failure])
         }
-        return try JSONDecoder().decode([Hit].self, from: Data(serialized.utf8))
+        return try JSONDecoder().decode(ResultSet.self, from: Data(serialized.utf8))
     }
 
     private enum SearchFailure: LocalizedError {

@@ -153,6 +153,26 @@ actor NativeCommunityRecords {
         )
     }
 
+    func profilePhotos(_ person: NativePhotographer) async throws -> NativeProfilePhotoIndex {
+        let pds = try await repository(person.did)
+        let batches = try await withThrowingTaskGroup(of: (String, [NativeAccountRecord]).self) { group in
+            for collection in NativeProfilePhotoIndex.collections {
+                group.addTask {
+                    (
+                        collection,
+                        try await self.publicRecords(pds: pds, did: person.did, collection: collection)
+                    )
+                }
+            }
+            var records: [String: [NativeAccountRecord]] = [:]
+            for try await (collection, batch) in group { records[collection] = batch }
+            return records
+        }
+        return try await Task.detached(priority: .userInitiated) {
+            try NativeProfilePhotoIndex(batches: batches, pds: pds)
+        }.value
+    }
+
     func galleries(_ person: NativePhotographer) async throws -> [NativeAccountRecord] {
         let pds = try await repository(person.did)
         return try await publicRecords(

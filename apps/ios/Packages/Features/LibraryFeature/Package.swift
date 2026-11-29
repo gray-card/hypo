@@ -32,7 +32,9 @@ let package = Package(
                 "SyncKit",
                 "LoggerFeature",
             ],
-            resources: [.copy("Resources/HypoSceneSearchEngine.js")]
+            resources: [
+                .copy("Resources/HypoSceneSearchEngine.js"), .copy("Resources/HypoProfileFilterEngine.js"),
+            ]
         ),
         .testTarget(
             name: "LibraryFeatureTests",

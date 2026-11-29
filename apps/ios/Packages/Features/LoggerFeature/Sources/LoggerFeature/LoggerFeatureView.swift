@@ -647,8 +647,7 @@ private struct FrameBrowserView: View {
     @State private var exportFailed = false
     @State private var csv: ExposureCSV?
     @State private var isImportPresented = false
-    @State private var importsFramesArchive = false
-    @State private var importPreview: ExposureImport?
+    @State private var importFiles: ShotLogImportFiles?
     @State private var importMessage: String?
 
     var body: some View {
@@ -687,12 +686,7 @@ private struct FrameBrowserView: View {
                 } else if model.selectedFrameNumber == nil {
                     ToolbarItem(placement: .primaryAction) {
                         Menu("Import or export exposures", systemImage: "arrow.up.arrow.down.square") {
-                            Button("Import CSV", systemImage: "square.and.arrow.down") {
-                                importsFramesArchive = false
-                                isImportPresented = true
-                            }
-                            Button("Import Frames archive", systemImage: "film") {
-                                importsFramesArchive = true
+                            Button("Import shot logs", systemImage: "square.and.arrow.down") {
                                 isImportPresented = true
                             }
                             if !model.frameSummaries.isEmpty {
@@ -731,15 +725,18 @@ private struct FrameBrowserView: View {
         }
         .fileImporter(
             isPresented: $isImportPresented,
-            allowedContentTypes: importsFramesArchive ? [.data] : [.commaSeparatedText]
+            allowedContentTypes: [.data],
+            allowsMultipleSelection: true
         ) { result in
-            Task { await prepareImport(result) }
-        }
-        .sheet(item: $importPreview) { preview in
-            ExposureImportPreview(source: preview, model: model) { message in
-                importPreview = nil
-                importMessage = message
+            switch result {
+            case .success(let urls):
+                if !urls.isEmpty { importFiles = ShotLogImportFiles(urls: urls) }
+            case .failure:
+                importMessage = "The selected files couldn’t be opened."
             }
+        }
+        .sheet(item: $importFiles) { files in
+            ShotLogImportView(files: files, model: model)
         }
         .alert(
             "Import exposures",
@@ -750,30 +747,6 @@ private struct FrameBrowserView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(importMessage ?? "")
-        }
-    }
-
-    private func prepareImport(_ result: Result<URL, any Error>) async {
-        do {
-            let url = try result.get()
-            let roll = model.activeRoll
-            let readsFrames = importsFramesArchive
-            importPreview = try await Task.detached(priority: .userInitiated) {
-                if readsFrames, url.pathExtension.lowercased() != "frames" {
-                    throw ExposureImport.Failure.message("Choose a .frames archive from Files.")
-                }
-                let hasAccess = url.startAccessingSecurityScopedResource()
-                defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
-                let handle = try FileHandle(forReadingFrom: url)
-                defer { try? handle.close() }
-                let data = try handle.read(upToCount: 2_000_001) ?? Data()
-                return try readsFrames
-                    ? ExposureImport(framesData: data, roll: roll) : ExposureImport(data: data, roll: roll)
-            }.value
-        } catch let error as ExposureImport.Failure {
-            importMessage = error.localizedDescription
-        } catch {
-            importMessage = "This file couldn’t be opened. Choose a CSV or Frames archive from Files."
         }
     }
 

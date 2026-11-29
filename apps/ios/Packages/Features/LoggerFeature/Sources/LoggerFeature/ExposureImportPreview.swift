@@ -201,6 +201,7 @@ struct ExposureImportPreview: View {
         isSaving = true
         defer { isSaving = false }
         do {
+            model.selectActiveRoll(source.roll)
             let count = try await model.importExposures(
                 source, includesLocation: includesLocation, shoots: createShoots ? proposals : [],
                 equipment: equipment

@@ -77,6 +77,12 @@ public struct NativeLibraryTools: View {
                 }
                 .buttonStyle(.plain)
                 NavigationLink {
+                    NativeProfilePhotosView(repo: repo) { try await profilePhotos(repo: repo) }
+                } label: {
+                    row("Map and filters", icon: "map")
+                }
+                .buttonStyle(.plain)
+                NavigationLink {
                     NativeLibraryInsights(repo: repo, store: records)
                 } label: {
                     row("Insights", icon: "chart.bar")
@@ -97,6 +103,26 @@ public struct NativeLibraryTools: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func profilePhotos(repo: String) async throws -> NativeProfilePhotoIndex {
+        let batches = try await withThrowingTaskGroup(of: (String, [NativeAccountRecord]).self) { group in
+            let store = records
+            for collection in NativeProfilePhotoIndex.collections {
+                group.addTask {
+                    try? await store.updateCache(repo: repo, collection: collection)
+                    try Task.checkCancellation()
+                    return (collection, try await store.cached(repo: repo, collection: collection))
+                }
+            }
+            var batches: [String: [NativeAccountRecord]] = [:]
+            for try await (collection, batch) in group { batches[collection] = batch }
+            return batches
+        }
+        let pds = pds
+        return try await Task.detached(priority: .userInitiated) {
+            try NativeProfilePhotoIndex(batches: batches, pds: pds)
+        }.value
     }
 
     private func photoSearch(repo: String) async throws -> NativeSceneSearchView.Photos {

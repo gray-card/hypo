@@ -229,6 +229,11 @@ private struct PhotographerView: View {
             } label: {
                 Label("Search photos", systemImage: "magnifyingglass")
             }
+            NavigationLink {
+                NativeProfilePhotosView(repo: person.did) { try await records.profilePhotos(person) }
+            } label: {
+                Label("Map and filters", systemImage: "map")
+            }
             Section("Public setups") {
                 if loading { ProgressView("Loading setups…") }
                 if failed { Button("Retry") { Task { await load() } } }

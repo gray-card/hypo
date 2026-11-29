@@ -19,6 +19,12 @@ struct NativeSceneSearchView: View {
     @State private var hits: [NativeSceneSearch.Hit] = []
     @State private var searching = false
     @State private var error: String?
+    @State private var rankProvider: GalleryAnalysisProvider = .claude
+    @State private var rankKey = ""
+    @State private var rankModel = ""
+    @State private var rankStatus: String?
+    @State private var rankRequest: UUID?
+    @State private var ranking = false
 
     var body: some View {
         List {
@@ -34,6 +40,22 @@ struct NativeSceneSearchView: View {
                     Text("Expansion looks up search terms and public scene labels on Wikidata.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    DisclosureGroup("AI ranking") {
+                        Picker("Provider", selection: $rankProvider) {
+                            ForEach(GalleryAnalysisProvider.allCases) { Text($0.name).tag($0) }
+                        }
+                        SecureField("API key", text: $rankKey)
+                        TextField("Model (optional)", text: $rankModel)
+                        Text(
+                            "Ranking sends this query and up to 30 text descriptions to the selected provider."
+                        )
+                        .font(.footnote).foregroundStyle(.secondary)
+                        Button(ranking ? "Ranking…" : "Rank results") { rankRequest = UUID() }
+                            .disabled(
+                                hits.isEmpty || searching || ranking
+                                    || rankKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if let rankStatus { Text(rankStatus).font(.footnote).foregroundStyle(.secondary) }
+                    }
                 }
             }
             if searching {
@@ -46,7 +68,45 @@ struct NativeSceneSearchView: View {
         }
         .navigationTitle("Search photos")
         .task(id: Request(query: query, preset: preset, expandConcepts: expandConcepts)) {
+            rankRequest = nil
+            rankStatus = nil
+            ranking = false
             await search()
+        }
+        .task(id: rankRequest) {
+            if rankRequest != nil { await rerank() }
+        }
+        .onChange(of: rankProvider) { _, _ in
+            rankRequest = nil
+            ranking = false
+            rankStatus = nil
+            rankKey = ""
+            rankModel = ""
+        }
+    }
+
+    private func rerank() async {
+        guard let engine else { return }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let provider = NativeSearchRanking(
+            provider: rankProvider,
+            key: rankKey.trimmingCharacters(in: .whitespacesAndNewlines),
+            model: rankModel.trimmingCharacters(in: .whitespacesAndNewlines))
+        ranking = true
+        rankStatus = nil
+        defer { if !Task.isCancelled { ranking = false } }
+        do {
+            let ranked = try await engine.search(term, preset: preset, expandConcepts: expandConcepts) {
+                candidates in
+                try await provider.scores(term, candidates: candidates)
+            }
+            try Task.checkCancellation()
+            hits = ranked.filter { photos[$0.uri] != nil }
+            rankStatus = "Results ranked with \(provider.provider.name)."
+        } catch {
+            if !Task.isCancelled {
+                rankStatus = "AI ranking couldn’t finish. Your original results are still available."
+            }
         }
     }
 

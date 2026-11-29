@@ -3,9 +3,12 @@
 ## 0.1.0
 
 - Creates and logs rolls on this iPhone without an account, with frame history and roll dates kept locally.
-- Imports CSV exposures into a selected roll with a preview, duplicate detection, and a single local save.
+- Imports shot logs from CSV and TSV exports with a preview and duplicate detection.
+- Selects several shot logs or Frames archives at once, with a destination roll and review for each file.
 - Imports Frames archives with matching owned equipment, previews suggested shoots, and lets photographers rename, split, or merge them before saving. Location-based grouping and saving coordinates have separate controls.
 - Browses public galleries and searches gallery and photographer photos by caption, scene objects, and relationships, with optional Wikidata expansion.
+- Filters profile photos by gear, film, shoot, exposure, date, and coarse location on a native map.
+- Optionally reranks photo search results with Claude or Gemini using text descriptions.
 - Starts the camera preview before taking a meter reading, aligns spot readings with the reticle, and accelerates luminance decoding.
 - Adds native Library insights for gear use, film roll status, and remaining chemistry.
 - Adds native Library workspaces for galleries, scan sessions and setups, workflow records, following, and discovery.

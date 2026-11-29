@@ -27,3 +27,4 @@ compile() {
 mode="${1:-}"
 compile frames-engine.ts HypoFramesEngine LoggerFeature
 compile scene-search-engine.js HypoSceneSearchEngine LibraryFeature
+compile profile-filter-engine.ts HypoProfileFilterEngine LibraryFeature

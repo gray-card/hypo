@@ -262,15 +262,20 @@ final class HypoAcceptanceUITests: XCTestCase {
         add.tap()
         let name = app.textFields["Plan name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Exposure sequence"].exists)
         XCTAssertFalse(app.buttons["Add test strip"].exists)
         app.buttons.containing(.staticText, identifier: "Reference photo").firstMatch.tap()
         let reference = app.buttons.containing(.staticText, identifier: "Print fixture reference").firstMatch
         XCTAssertTrue(reference.waitForExistence(timeout: 10))
         reference.tap()
         app.navigationBars["Reference photo"].buttons["BackButton"].tap()
-        app.buttons["Add exposure"].tap()
-        app.buttons["Add burn"].tap()
+        let addExposure = app.buttons["Add exposure"]
+        for _ in 0..<3 where !addExposure.isHittable { app.swipeUp() }
+        XCTAssertTrue(addExposure.isHittable, "The exposure sequence should be reachable.")
+        addExposure.tap()
+        let addBurn = app.buttons["Add burn"]
+        for _ in 0..<3 where !addBurn.isHittable { app.swipeUp() }
+        XCTAssertTrue(addBurn.isHittable)
+        addBurn.tap()
         app.buttons.containing(.staticText, identifier: "Burn").firstMatch.tap()
         let draw = app.buttons["Draw a region"]
         XCTAssertTrue(draw.waitForExistence(timeout: 10))
@@ -342,6 +347,27 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
     }
 
+    func testProfileFiltersAndMapOpenOnDemand() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.map and filters", in: app)
+        let filters = app.buttons["Filters"]
+        XCTAssertTrue(filters.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.switches["Start date"].exists)
+        filters.tap()
+        XCTAssertTrue(app.switches["Start date"].waitForExistence(timeout: 10))
+        filters.tap()
+        let map = app.buttons["Location map"]
+        XCTAssertTrue(map.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Choose areas"].exists)
+        map.tap()
+        let locations = app.buttons["Choose areas"]
+        for _ in 0..<3 where !locations.isHittable { app.swipeUp() }
+        XCTAssertTrue(locations.isHittable)
+        locations.tap()
+        XCTAssertTrue(app.navigationBars["Locations"].waitForExistence(timeout: 10))
+    }
+
     func testNativeGallerySearchOpensAMatchingPhoto() {
         let app = makeApp(fixture: "synchronization", reset: true, network: "online")
         app.launch()
@@ -355,6 +381,7 @@ final class HypoAcceptanceUITests: XCTestCase {
         search.tap()
         let query = app.textFields["photo-search.query"]
         XCTAssertTrue(query.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.secureTextFields["API key"].exists)
         query.tap()
         query.typeText("batch gallery")
         let match = app.buttons["Photo"]

@@ -31,18 +31,20 @@ struct ExposureImport: Identifiable, Sendable {
     let archiveName: String?
     let archiveCamera: FramesGearDescription?
 
-    init(data: Data, roll: ActiveRoll) throws {
+    init(data: Data, roll: ActiveRoll, sourceTimeZone: TimeZone = .current) throws {
         guard data.count <= 2_000_000, let text = String(data: data, encoding: .utf8) else {
             throw Failure.message("Choose a UTF-8 CSV file under 2 MB.")
         }
-        let records = try Self.records(text)
+        let headerLine = text.split(whereSeparator: \.isNewline).first ?? ""
+        let delimiter = headerLine.contains("\t") ? "\t" : (headerLine.contains(";") ? ";" : ",")
+        let records = try Self.records(text, delimiter: Character(delimiter))
         guard let header = records.first, records.count > 1 else {
             throw Failure.message("The CSV needs a header and at least one exposure.")
         }
         let columns = header.fields.map { $0.lowercased().filter { $0.isLetter || $0.isNumber } }
         let fields = try Columns(columns)
         let parsed = try records.dropFirst().map { record in
-            try fields.read(record, roll: roll)
+            try fields.read(record, roll: roll, timeZone: sourceTimeZone)
         }
         try self.init(parsedRows: parsed, roll: roll, isFramesArchive: false)
     }
@@ -109,16 +111,19 @@ struct ExposureImport: Identifiable, Sendable {
 
         init(_ columns: [String]) throws {
             self.columns = columns
-            guard let frame = Self.index(columns, ["frame", "framenumber", "frameno"]),
-                let aperture = Self.index(columns, ["aperture", "fstop", "fnumber"]),
-                let shutter = Self.index(columns, ["shutterspeed", "shutter", "exposuretime"])
+            guard
+                let frame = Self.index(
+                    columns, ["frame", "framenumber", "frameno", "shot", "shotnumber", "exposurenumber"]),
+                let aperture = Self.index(columns, ["aperture", "fstop", "fnumber", "f", "av"]),
+                let shutter = Self.index(
+                    columns, ["shutterspeed", "shutter", "exposuretime", "shutterseconds", "tv", "speed"])
             else { throw Failure.message("The CSV needs Frame, Aperture, and Shutter Speed columns.") }
             self.frame = frame
             self.aperture = aperture
             self.shutter = shutter
         }
 
-        func read(_ record: Record, roll: ActiveRoll) throws -> Row {
+        func read(_ record: Record, roll: ActiveRoll, timeZone: TimeZone) throws -> Row {
             guard record.fields.count == columns.count else {
                 throw Failure.line(record.line, "The number of columns differs from the header.")
             }
@@ -127,35 +132,116 @@ struct ExposureImport: Identifiable, Sendable {
                 throw Failure.line(record.line, "Enter a frame number from 0 to 999.")
             }
             draft.frameNumber = number
-            let fStop = record.fields[aperture].trimmed
-            draft.aperture = fStop.lowercased().hasPrefix("f/") ? String(fStop.dropFirst(2)) : fStop
-            draft.shutterSpeed = record.fields[shutter].trimmed
-            draft.note = value(record, ["note", "notes", "comments"], trim: false) ?? ""
-            if let iso = value(record, ["ei", "iso", "filmspeed", "exposureindex"]) {
+            let fStop = record.fields[aperture].trimmed.replacingOccurrences(of: "ƒ", with: "f")
+            var apertureValue = fStop
+            if apertureValue.lowercased().hasPrefix("f") { apertureValue.removeFirst() }
+            if apertureValue.hasPrefix("/") { apertureValue.removeFirst() }
+            let importedAperture = apertureValue.replacingOccurrences(of: ",", with: ".").trimmed
+            let importedShutter = record.fields[shutter].trimmed.lowercased()
+                .replacingOccurrences(of: " seconds", with: "s")
+                .replacingOccurrences(of: " sec", with: "s")
+                .replacingOccurrences(of: "″", with: "s")
+                .replacingOccurrences(of: ",", with: ".")
+            if !importedAperture.isEmpty { draft.aperture = importedAperture }
+            if !importedShutter.isEmpty { draft.shutterSpeed = importedShutter }
+            draft.note =
+                value(record, ["note", "notes", "comments", "subject", "description"], trim: false) ?? ""
+            if let iso = value(record, ["ei", "iso", "isoei", "filmspeed", "exposureindex"]) {
                 guard let number = Int(iso), (1...204_800).contains(number) else {
                     throw Failure.line(
                         record.line, "The exposure index must be a whole number from 1 to 204800.")
                 }
                 draft.shotAtISO = number
             }
-            if let index = value(record, ["exposure", "exposurenumber", "frameexposureindex"]) {
+            if let column = Self.index(columns, ["exposure", "exposurenumber", "frameexposureindex"]),
+                column != frame, let index = value(record, [columns[column]])
+            {
                 guard let number = Int(index), (1...999).contains(number) else {
                     throw Failure.line(record.line, "Enter an exposure number from 1 to 999.")
                 }
                 draft.frameExposureIndex = number
             }
-            let takenAt: ATProtoDate?
-            do {
-                takenAt = try value(record, ["date", "takenat", "datetime", "timestamp"]).map {
-                    try ATProtoDate($0)
-                }
-            } catch { throw Failure.line(record.line, "Use an ISO 8601 date and time with a time zone.") }
+            let takenAt = try date(record, timeZone: timeZone)
+            draft.location = try location(record, takenAt: takenAt)
             do { _ = try draft.record(createdAt: ATProtoDate(.distantPast), takenAt: takenAt) } catch let
                 error as LoggerError
             {
                 throw Failure.line(record.line, error.message)
             }
-            return Row(line: record.line, draft: draft, takenAt: takenAt)
+            var row = Row(line: record.line, draft: draft, takenAt: takenAt)
+            if importedAperture.isEmpty { row.omittedFields.insert("aperture") }
+            if importedShutter.isEmpty { row.omittedFields.insert("shutterSpeed") }
+            if let identifier = value(record, ["sourceidentifier", "shotid", "frameid"]) {
+                row.archiveFields["sourceIdentifier"] = .string(identifier)
+            }
+            if let mode = value(record, ["meteringmode", "metering"]) {
+                row.archiveFields["meteringMode"] = .string(mode)
+            }
+            for (key, headers) in [
+                ("exposureCompensation", ["exposurecompensation", "exposurecomp", "evcompensation"]),
+                ("focusDistance", ["focusdistance"]),
+            ] {
+                if let text = value(record, Set(headers)) { row.archiveFields[key] = .string(text) }
+            }
+            if let text = value(record, ["focallength", "focal", "focallengthmm"]),
+                let length = Double(text.lowercased().replacingOccurrences(of: "mm", with: "").trimmed),
+                let mm = Int(exactly: length.rounded()), mm > 0
+            {
+                row.archiveFields["focalLength"] = .number(Double(mm))
+            }
+            return row
+        }
+
+        private func date(_ record: Record, timeZone: TimeZone) throws -> ATProtoDate? {
+            let stamp = value(
+                record,
+                ["date", "takenat", "datetime", "timestamp", "dateandtime", "capturedate", "exposuredate"])
+            guard let stamp else { return nil }
+            let time = value(record, ["time", "capturetime", "exposuretimeofday"])
+            let combined = stamp.count == 10 ? stamp + "T" + (time ?? "00:00") : stamp
+            if let iso = try? ATProtoDate(combined) { return iso }
+            if let separator = combined.firstIndex(of: " "),
+                combined.distance(from: combined.startIndex, to: separator) == 10,
+                let iso = try? ATProtoDate(combined.replacingCharacters(in: separator...separator, with: "T"))
+            {
+                return iso
+            }
+            guard
+                let match = combined.wholeMatch(
+                    of: /(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/),
+                let year = Int(match.1), let month = Int(match.2), let day = Int(match.3),
+                let hour = Int(match.4), let minute = Int(match.5)
+            else { throw Failure.line(record.line, "Use YYYY-MM-DD or an ISO 8601 date and time.") }
+            let second = match.6.flatMap { Int($0) } ?? 0
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            let components = DateComponents(
+                year: year, month: month, day: day, hour: hour, minute: minute, second: second)
+            let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
+            guard components.isValidDate(in: calendar), let date = calendar.date(from: components) else {
+                throw Failure.line(
+                    record.line, "This local date and time is invalid in the selected time zone.")
+            }
+            let resolved = calendar.dateComponents(fields, from: date)
+            guard fields.allSatisfy({ resolved.value(for: $0) == components.value(for: $0) }) else {
+                throw Failure.line(record.line, "This local time does not exist in the selected time zone.")
+            }
+            return ATProtoDate(date)
+        }
+
+        private func location(_ record: Record, takenAt: ATProtoDate?) throws -> AppGraycardDefsGeoLocation? {
+            let latitude = value(record, ["latitude", "lat", "gpslatitude"])
+            let longitude = value(record, ["longitude", "lon", "lng", "gpslongitude"])
+            guard latitude != nil || longitude != nil else { return nil }
+            guard let latitude, let longitude,
+                let lat = Double(latitude.replacingOccurrences(of: ",", with: ".")),
+                let lon = Double(longitude.replacingOccurrences(of: ",", with: ".")),
+                (-90...90).contains(lat), (-180...180).contains(lon)
+            else { throw Failure.line(record.line, "Enter both latitude and longitude in decimal degrees.") }
+            return .init(
+                latitude: Int((lat * 10_000_000).rounded()),
+                longitude: Int((lon * 10_000_000).rounded()), capturedAt: takenAt
+            )
         }
 
         private func value(_ record: Record, _ names: Set<String>, trim: Bool = true) -> String? {
@@ -169,7 +255,7 @@ struct ExposureImport: Identifiable, Sendable {
         }
     }
 
-    private static func records(_ text: String) throws -> [Record] {
+    private static func records(_ text: String, delimiter: Character) throws -> [Record] {
         enum State { case start, text, quoted, afterQuote }
         var state = State.start
         var result: [Record] = []
@@ -205,7 +291,7 @@ struct ExposureImport: Identifiable, Sendable {
                 field.append(character)
                 state = .quoted
             case (.quoted, _): field.append(character)
-            case (_, ","): finishField()
+            case (_, let separator) where separator == delimiter: finishField()
             case (_, _) where isNewline: try finishRecord()
             case (.afterQuote, _), (.text, "\""):
                 throw Failure.line(line, "A quoted field is invalid.")
