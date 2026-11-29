@@ -173,8 +173,8 @@ final class HypoAcceptanceUITests: XCTestCase {
         app.buttons["Review logged frames"].tap()
         XCTAssertTrue(app.navigationBars["Frames"].waitForExistence(timeout: 4))
         app.buttons["Import or export exposures"].tap()
-        XCTAssertTrue(app.buttons["Import CSV"].exists)
-        XCTAssertTrue(app.buttons["Import Frames archive"].exists)
+        XCTAssertTrue(app.buttons["Import shot logs"].exists)
+        XCTAssertTrue(app.buttons["Export CSV"].exists)
     }
 
     func testDeviceRollLoggingSurvivesRelaunchWithoutAnAccount() {
@@ -289,6 +289,8 @@ final class HypoAcceptanceUITests: XCTestCase {
         done.tap()
         XCTAssertTrue(app.buttons["1 region"].waitForExistence(timeout: 10))
         app.navigationBars["Burn"].buttons["BackButton"].tap()
+        for _ in 0..<3 where !name.isHittable { app.swipeDown() }
+        XCTAssertTrue(name.isHittable)
         name.tap()
         name.typeText("Portfolio print")
         app.buttons["Save plan"].tap()
