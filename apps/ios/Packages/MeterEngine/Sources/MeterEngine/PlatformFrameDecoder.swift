@@ -5,7 +5,13 @@
 
     enum PlatformFrameDecoder {
         private static let maximumLongEdge = 2_048.0
-        private static let context = CIContext(options: [.cacheIntermediates: false])
+        // Core Image documents concurrent rendering through an immutable CIContext. The
+        // Xcode 16 SDK lacks the Sendable annotation carried by newer SDKs.
+        private struct Renderer: @unchecked Sendable {
+            let context = CIContext(options: [.cacheIntermediates: false])
+        }
+
+        private static let renderer = Renderer()
         private static let decodedSRGB = (0...255).map { byte in
             ProcessedFrameEstimator.linearizeValidSRGB(Double(byte) / 255)
         }
@@ -48,7 +54,7 @@
             }
             rgba.withUnsafeMutableBytes { bytes in
                 guard let baseAddress = bytes.baseAddress else { return }
-                context.render(
+                renderer.context.render(
                     image,
                     toBitmap: baseAddress,
                     rowBytes: rowBytes,
