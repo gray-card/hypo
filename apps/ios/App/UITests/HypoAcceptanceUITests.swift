@@ -250,8 +250,8 @@ final class HypoAcceptanceUITests: XCTestCase {
         reference.tap()
         app.navigationBars["Reference photo"].buttons["BackButton"].tap()
         app.buttons["Add exposure"].tap()
-        app.buttons["Burn"].tap()
-        app.staticTexts["Burn"].tap()
+        app.buttons["Add burn"].tap()
+        app.buttons.containing(.staticText, identifier: "Burn").firstMatch.tap()
         let draw = app.buttons["Draw a region"]
         XCTAssertTrue(draw.waitForExistence(timeout: 10))
         let canvas = element("print.reference-canvas", in: app)

@@ -183,6 +183,7 @@ private struct NativePrintPlanEditor: View {
     @State private var error: String?
     @State private var saving = false
     @State private var advanced = false
+    @State private var addsExposure = false
 
     init(
         repo: String, pds: URL?, store: NativeAccountRecords, original: NativeAccountRecord?,
@@ -247,10 +248,12 @@ private struct NativePrintPlanEditor: View {
                     }
                     .onDelete { plan.exposures.remove(atOffsets: $0) }
                     .onMove { plan.exposures.move(fromOffsets: $0, toOffset: $1) }
-                    Menu("Add exposure", systemImage: "plus") {
-                        Button("Base exposure") { add(.base) }
-                        Button("Dodge") { add(.dodge) }.disabled(activeBase == nil)
-                        Button("Burn") { add(.burn) }
+                    DisclosureGroup(isExpanded: $addsExposure) {
+                        Button("Add base exposure") { add(.base) }
+                        Button("Add dodge") { add(.dodge) }.disabled(activeBase == nil)
+                        Button("Add burn") { add(.burn) }
+                    } label: {
+                        Label("Add exposure", systemImage: "plus")
                     }
                     .disabled(plan.exposures.count >= 48)
                 }
@@ -294,6 +297,7 @@ private struct NativePrintPlanEditor: View {
             .init(
                 id: UUID().uuidString, action: kind, durationMs: min(base?.durationMs ?? 5_000, 5_000),
                 baseId: base?.id))
+        addsExposure = false
     }
 
     private func loadPhoto() async {
