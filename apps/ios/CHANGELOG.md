@@ -4,7 +4,7 @@
 
 - Creates and logs rolls on this iPhone without an account, with frame history and roll dates kept locally.
 - Imports CSV exposures into a selected roll with a preview, duplicate detection, and a single local save.
-- Imports Frames archives, previews suggested shoots, and lets photographers rename, split, or merge them before saving. Location-based grouping and saving coordinates have separate controls.
+- Imports Frames archives with matching owned equipment, previews suggested shoots, and lets photographers rename, split, or merge them before saving. Location-based grouping and saving coordinates have separate controls.
 - Browses public galleries and searches gallery and photographer photos by caption, scene objects, and relationships, with optional Wikidata expansion.
 - Starts the camera preview before taking a meter reading, aligns spot readings with the reticle, and accelerates luminance decoding.
 - Adds native Library insights for gear use, film roll status, and remaining chemistry.
@@ -12,6 +12,7 @@
 - Completes workflow stages in the native Library, links process sessions, and opens dependent stages when their prerequisites are done.
 - Edits equipment, catalog models, film reserves, and maintenance records in the native Library.
 - Previews and applies gallery batch rules, links capture gear and workflows, and edits gallery order and membership.
+- Opens an individual photo from its gallery to edit the caption, EXIF, capture gear, or workflow.
 - Analyzes selected gallery photos with Claude or Gemini, with a review before saving alt text and scene graphs.
 - Advances linked workflows when a finished shoot, roll, or process session syncs.
 - Plans print exposures against a reference photo, with drawn dodge and burn regions, split grades, and test-strip notes.

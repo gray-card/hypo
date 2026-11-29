@@ -449,9 +449,12 @@ public protocol FrameDetailStoring: Sendable {
     func exposures(roll: ATURI, frameNumber: Int) async throws -> [ExposureDetail]
     func exposures(roll: ATURI) async throws -> [ExposureDetail]
     func updateExposure(uri: ATURI, record: Data) async throws
+    func framesImportGear() async -> [FramesImportGear]
 }
 
 public extension FrameDetailStoring {
+    func framesImportGear() async -> [FramesImportGear] { [] }
+
     /// Keeps existing detail-only stores source-compatible. Production composition
     /// should implement this method to expose the roll's complete frame index.
     func frames(roll _: ATURI) async throws -> [FrameSummary] { [] }

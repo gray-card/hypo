@@ -50,13 +50,14 @@ struct NativeGalleryContents: View {
         Section("Photos") {
             if photos.isEmpty { Text("No photos in this gallery").foregroundStyle(.secondary) }
             ForEach(photos) { photo in
-                if let url = photo.imageURL(repo: repo, pds: pds) {
-                    NavigationLink {
-                        ScrollView { NativePhotoThumbnail(url: url, title: photo.title).padding() }
-                            .navigationTitle(photo.title)
-                    } label: {
-                        Text(photo.title == "Untitled" ? "Photo" : photo.title)
+                NavigationLink {
+                    NativeAccountRecordView(
+                        collection: .photo, repo: repo, pds: pds, store: store, record: photo
+                    ) {
+                        Task { await loadCache() }
                     }
+                } label: {
+                    Text(photo.title == "Untitled" ? "Photo" : photo.title)
                 }
             }
             if !photos.isEmpty {
@@ -246,7 +247,7 @@ private enum GalleryPresentation: Identifiable {
     }
 }
 
-private struct NativeGalleryWorkflows: View {
+struct NativeGalleryWorkflows: View {
     @Environment(\.dismiss) private var dismiss
     let photos: [NativeAccountRecord]
     let repo: String

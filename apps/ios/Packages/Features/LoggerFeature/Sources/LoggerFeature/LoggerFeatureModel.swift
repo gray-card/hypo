@@ -395,8 +395,11 @@ public final class LoggerFeatureModel {
 
     var canImportShoots: Bool { writer is any ShootImportWriting }
 
+    func framesImportGear() async -> [FramesImportGear] { await frameDetailStore?.framesImportGear() ?? [] }
+
     func importExposures(
-        _ source: ExposureImport, includesLocation: Bool = false, shoots: [FramesShootProposal] = []
+        _ source: ExposureImport, includesLocation: Bool = false, shoots: [FramesShootProposal] = [],
+        equipment: FramesImportEquipment = .init()
     ) async throws -> Int {
         guard !isSaving, source.roll == activeRoll.uri, let frameDetailStore else {
             throw ExposureImport.Failure.message("Keep the original roll selected while importing.")
@@ -434,15 +437,15 @@ public final class LoggerFeatureModel {
                 throw ExposureImport.Failure.line(
                     row.line, "Frame \(frame) already has exposure \(exposureIndex).")
             }
-            newRows.append(row)
+            newRows.append(source.isFramesArchive ? equipment.applied(to: row) : row)
             highest = max(highest, frame)
         }
         guard !newRows.isEmpty else { return 0 }
-        let newLines = Set(newRows.map(\.line))
+        let importedByLine = Dictionary(uniqueKeysWithValues: newRows.map { ($0.line, $0) })
         var linkedShoots: [Int: ATURI] = [:]
         var shootRecords: [(key: String, data: Data)] = []
         for proposal in shoots {
-            let rows = proposal.rows.filter { newLines.contains($0.line) }
+            let rows = proposal.rows.compactMap { importedByLine[$0.line] }
             guard !rows.isEmpty else { continue }
             let key = UUID().uuidString.lowercased()
             let uri = try ATURI(

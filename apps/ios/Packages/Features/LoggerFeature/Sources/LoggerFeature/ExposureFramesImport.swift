@@ -16,7 +16,9 @@ extension ExposureImport {
                 try Self.readFrame(frame, index: index + 1, roll: roll, iso: defaultISO)
             },
             roll: roll,
-            isFramesArchive: true
+            isFramesArchive: true,
+            archiveName: (archive["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            archiveCamera: FramesGearDescription(value: archive["camera"])
         )
     }
 
@@ -52,6 +54,10 @@ extension ExposureImport {
         var row = Row(line: index, draft: draft, takenAt: takenAt)
         row.omittedFields = omissions
         row.archiveFields = metadata(frame)
+        row.archiveLens = FramesGearDescription(value: frame["lens"])
+        let filters = (frame["filters"] as? [Any] ?? []).compactMap { FramesGearDescription(value: $0) }
+        row.archiveFilters =
+            filters.isEmpty ? FramesGearDescription(value: frame["filter"]).map { [$0] } ?? [] : filters
         do { _ = try row.record(createdAt: ATProtoDate(Date()), includesLocation: false) } catch let error
             as LoggerError
         { throw Failure.line(index, error.message) }

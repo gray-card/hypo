@@ -185,6 +185,22 @@ struct NativeGalleryBatchContext: Sendable {
         return result
     }
 
+    static func exifValue(_ value: String, key: String) throws -> Any {
+        if value.isEmpty { return NSNull() }
+        if key == "dateTimeOriginal" { return try ATProtoDate(value).rawValue }
+        guard numericExif.contains(key) else { return value }
+        let fraction = value.split(separator: "/")
+        let amount =
+            if fraction.count == 2, let numerator = Double(fraction[0]), let denominator = Double(fraction[1])
+            {
+                numerator / denominator
+            } else { Double(value) }
+        guard let amount, amount.isFinite, amount >= 0,
+            let scaled = Int(exactly: (amount * 1_000_000).rounded())
+        else { throw NativeAccountRecordError.validation("Enter a valid number for EXIF \(key).") }
+        return scaled
+    }
+
     private func byPhoto(_ collection: String) -> [String: NativeAccountRecord] {
         Dictionary(
             records.filter { $0.uri.contains("/\(collection)/") }.map { ($0.field("photo"), $0) },
@@ -289,7 +305,7 @@ private struct BatchPhotoContext {
                 if canSet(String(describing: output.exif[key] ?? lookup("exif.\(key)")), action),
                     value != lookup("exif.\(key)")
                 {
-                    output.exif[key] = try exifValue(value, key: key)
+                    output.exif[key] = try NativeGalleryBatchContext.exifValue(value, key: key)
                 }
             case "projectCaptureToExif":
                 let projected = project(records: records, changed: output.capture)
@@ -314,22 +330,6 @@ private struct BatchPhotoContext {
 
     private func render(_ template: String) -> String {
         template.replacing(/\{\{\s*([\w.]+)\s*\}\}/) { match in lookup(String(match.1)) }
-    }
-
-    private func exifValue(_ value: String, key: String) throws -> Any {
-        if value.isEmpty { return NSNull() }
-        if key == "dateTimeOriginal" { return try ATProtoDate(value).rawValue }
-        guard NativeGalleryBatchContext.numericExif.contains(key) else { return value }
-        let fraction = value.split(separator: "/")
-        let amount =
-            if fraction.count == 2, let numerator = Double(fraction[0]), let denominator = Double(fraction[1])
-            {
-                numerator / denominator
-            } else { Double(value) }
-        guard let amount, amount.isFinite, amount >= 0,
-            let scaled = Int(exactly: (amount * 1_000_000).rounded())
-        else { throw NativeAccountRecordError.validation("Enter a valid number for EXIF \(key).") }
-        return scaled
     }
 
     private func project(records: [String: NativeAccountRecord], changed: [String: Any]) -> [String: Any] {

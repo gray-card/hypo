@@ -8,6 +8,8 @@ struct ExposureImport: Identifiable, Sendable {
         let takenAt: ATProtoDate?
         var archiveFields: [String: JSONValue] = [:]
         var omittedFields: Set<String> = []
+        var archiveLens: FramesGearDescription?
+        var archiveFilters: [FramesGearDescription] = []
 
         func record(createdAt: ATProtoDate, includesLocation: Bool) throws -> Data {
             var projected = draft
@@ -26,6 +28,8 @@ struct ExposureImport: Identifiable, Sendable {
     let rollName: String
     let rows: [Row]
     let isFramesArchive: Bool
+    let archiveName: String?
+    let archiveCamera: FramesGearDescription?
 
     init(data: Data, roll: ActiveRoll) throws {
         guard data.count <= 2_000_000, let text = String(data: data, encoding: .utf8) else {
@@ -43,7 +47,10 @@ struct ExposureImport: Identifiable, Sendable {
         try self.init(parsedRows: parsed, roll: roll, isFramesArchive: false)
     }
 
-    init(parsedRows: [Row], roll: ActiveRoll, isFramesArchive: Bool) throws {
+    init(
+        parsedRows: [Row], roll: ActiveRoll, isFramesArchive: Bool,
+        archiveName: String? = nil, archiveCamera: FramesGearDescription? = nil
+    ) throws {
         var parsed = parsedRows
         var indices: [Int: Set<Int>] = [:]
         for index in parsed.indices {
@@ -73,6 +80,8 @@ struct ExposureImport: Identifiable, Sendable {
         rollName = roll.label
         rows = parsed
         self.isFramesArchive = isFramesArchive
+        self.archiveName = archiveName
+        self.archiveCamera = archiveCamera
     }
 
     enum Failure: LocalizedError {

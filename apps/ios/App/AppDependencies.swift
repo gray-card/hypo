@@ -637,6 +637,58 @@ private actor HydratingFrameDetailStore: FrameDetailStoring {
         try await exposureDetails(roll: roll, frameNumber: nil)
     }
 
+    func framesImportGear() async -> [FramesImportGear] {
+        await withTaskGroup(of: [FramesImportGear].self) { group in
+            for kind in FramesImportGear.Kind.allCases {
+                group.addTask { await self.framesImportGear(kind: kind) }
+            }
+            var items: [FramesImportGear] = []
+            for await batch in group { items += batch }
+            return items.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+        }
+    }
+
+    private func framesImportGear(kind: FramesImportGear.Kind) async -> [FramesImportGear] {
+        async let instances = framesGearRecords(collection: kind.collection)
+        async let definitions = framesGearRecords(collection: kind.modelCollection)
+        let models = Dictionary(uniqueKeysWithValues: await definitions.map { ($0.uri, $0.value) })
+        let owned = await instances
+        return owned.compactMap { indexed -> FramesImportGear? in
+            guard let uri = try? ATURI(indexed.uri),
+                let instance = try? JSONDecoder().decode(
+                    [String: HypoLexicon.JSONValue].self, from: indexed.value)
+            else { return nil }
+            let type: [String: HypoLexicon.JSONValue]
+            if case .string(let modelURI) = instance["type"], let model = models[modelURI] {
+                type = (try? JSONDecoder().decode([String: HypoLexicon.JSONValue].self, from: model)) ?? [:]
+            } else {
+                type = [:]
+            }
+            func name(_ fields: [String: HypoLexicon.JSONValue], keys: [String]) -> String {
+                for key in keys {
+                    if case .string(let value) = fields[key], !value.isEmpty { return value }
+                }
+                return ""
+            }
+            let make = name(type, keys: ["make", "brand"])
+            let model = name(type, keys: ["model", "name"])
+            let serial = name(instance, keys: ["serialNumber"])
+            let label = name(instance, keys: ["nickname", "label", "name"])
+            let modelLabel = [make, model].filter { !$0.isEmpty }.joined(separator: " ")
+            return .init(
+                uri: uri, kind: kind,
+                label: label.isEmpty ? (modelLabel.isEmpty ? indexed.uri : modelLabel) : label,
+                make: make, model: model, serial: serial
+            )
+        }
+    }
+
+    private func framesGearRecords(collection: String) async -> [IndexedRecord] {
+        _ = try? await refresh(collection: collection)
+        guard !Task.isCancelled else { return [] }
+        return (try? await indexedRecords(collection: collection)) ?? []
+    }
+
     func shoots() async throws -> [ShootAssociation] {
         _ = try? await refresh(collection: Self.shootCollection)
         let records = try await indexedRecords(collection: Self.shootCollection)
@@ -748,7 +800,9 @@ private actor HydratingFrameDetailStore: FrameDetailStoring {
 
     private func refresh(collection: String) async throws {
         var cursor: String?
+        var seen = Set<String>()
         repeat {
+            try Task.checkCancellation()
             let page = try await hydrator.list(
                 RecordListHydrationRequest(
                     repo: repo,
@@ -762,11 +816,11 @@ private actor HydratingFrameDetailStore: FrameDetailStoring {
                 snapshot.records.filter { $0.pendingOperationID != nil }.map(\.uri)
             )
             let mutations = page.records
-                .filter { !pendingURIs.contains($0.uri) }
+                .filter { $0.uri.hasPrefix("at://\(repo)/\(collection)/") && !pendingURIs.contains($0.uri) }
                 .map { PersistenceMutation.upsertRecord($0.cached()) }
             if !mutations.isEmpty { try await store.apply(mutations) }
             cursor = page.cursor
-        } while cursor != nil
+        } while cursor.map({ seen.insert($0).inserted }) == true
     }
 
     private struct IndexedRecord {

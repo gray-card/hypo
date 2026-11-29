@@ -155,3 +155,55 @@ private actor ImportCaptureStore: ShootImportWriting, FrameDetailStoring {
     func exposures(roll _: ATURI) -> [ExposureDetail] { [existing] }
     func exposures(roll _: ATURI, frameNumber _: Int) -> [ExposureDetail] { [existing] }
 }
+
+@Test func framesImportMatchesOwnedGearByModelAndSerialWithoutGuessing() throws {
+    let repo = "at://did:example:test"
+    let roll = ActiveRoll(
+        uri: try ATURI("\(repo)/app.graycard.instance.filmRoll/roll"),
+        label: "Walk", stockName: "HP5 Plus"
+    )
+    let source = try ExposureImport(
+        framesData: Data(
+            """
+            {"name":"Riverside","frames":[{
+             "number":1,
+             "lens":{"make":"Mamiya","model":"Sekor 80","serial":"B-10"},
+             "filters":[{"name":"Yellow 8"},{"name":"Yellow 8"}]
+            }]}
+            """.utf8
+        ),
+        roll: roll
+    )
+    let lens = try ATURI("\(repo)/app.graycard.instance.lens/b")
+    let filter = try ATURI("\(repo)/app.graycard.instance.filter/yellow")
+    let back = try ATURI("\(repo)/app.graycard.instance.filmBack/back")
+    let equipment = FramesImportEquipment(
+        owned: [
+            .init(
+                uri: try ATURI("\(repo)/app.graycard.instance.lens/a"),
+                kind: .lens, label: "Lens A", make: "Mamiya", model: "Sekor 80", serial: "A"),
+            .init(uri: lens, kind: .lens, label: "Lens B", make: "Mamiya", model: "Sekor 80", serial: "B 10"),
+            .init(uri: filter, kind: .filter, label: "Yellow", make: "Tiffen", model: "Yellow 8", serial: ""),
+        ],
+        filmBack: back
+    )
+    let ambiguous = FramesGearDescription(value: ["make": "Mamiya", "model": "Sekor 80"])
+    #expect(equipment.match(ambiguous, kind: .lens) == nil)
+    let row = try #require(source.rows.first)
+    let imported = equipment.applied(to: row)
+    let now = ATProtoDate(Date())
+    let exposure = try JSONDecoder().decode(
+        AppGraycardInstanceExposureMain.self, from: imported.record(createdAt: now, includesLocation: false))
+    #expect(exposure.lens == lens)
+    #expect(exposure.filters == [filter])
+    #expect(exposure.filmBack == back)
+    #expect(source.archiveName == "Riverside")
+
+    let proposal = FramesShootProposal(rows: [row], label: "Riverside")
+    let shoot = try JSONDecoder().decode(
+        AppGraycardSessionCaptureMain.self,
+        from: proposal.record(rows: [imported], roll: roll, createdAt: now))
+    #expect(shoot.lenses == [lens])
+    #expect(shoot.filters == [filter])
+    #expect(shoot.filmBacks == [back])
+}

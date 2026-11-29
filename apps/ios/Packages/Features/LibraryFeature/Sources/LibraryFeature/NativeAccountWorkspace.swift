@@ -380,7 +380,7 @@ private struct NativeCollectionView: View {
     }
 }
 
-private struct NativeAccountRecordView: View {
+struct NativeAccountRecordView: View {
     let collection: WorkspaceCollection
     let repo: String
     let pds: URL?
@@ -388,6 +388,7 @@ private struct NativeAccountRecordView: View {
     @State var record: NativeAccountRecord
     let onChange: () -> Void
     @State private var editing = false
+    @State private var photoTool: NativePhotoTool?
     @State private var starting = false
     @State private var confirmsRun = false
     @State private var choosesSubjects = false
@@ -406,7 +407,7 @@ private struct NativeAccountRecordView: View {
                 recordDetails
             }
         }
-        .navigationTitle(record.title)
+        .navigationTitle(collection == .photo && record.title == "Untitled" ? "Photo" : record.title)
         .toolbar {
             if collection.canEdit {
                 ToolbarItem(placement: .primaryAction) {
@@ -421,6 +422,16 @@ private struct NativeAccountRecordView: View {
                 onChange()
             }
         }
+        .sheet(item: $photoTool) { tool in
+            NativePhotoToolSheet(tool: tool, photo: record, repo: repo, pds: pds, store: store) {
+                if let photo = try? await store.cached(repo: repo, collection: collection.rawValue)
+                    .first(where: { $0.uri == record.uri })
+                {
+                    record = photo
+                }
+                onChange()
+            }
+        }
         .confirmationDialog("Start a workflow run?", isPresented: $confirmsRun) {
             Button("Start run") { Task { await startRun() } }
             Button("Choose subjects") { choosesSubjects = true }
@@ -432,6 +443,18 @@ private struct NativeAccountRecordView: View {
         List {
             if collection == .photo, let url = record.imageURL(repo: repo, pds: pds) {
                 NativePhotoThumbnail(url: url, title: record.title)
+            }
+            if collection == .photo {
+                DisclosureGroup("Photo tools") {
+                    Button("Edit EXIF", systemImage: "slider.horizontal.3") { photoTool = .exif }
+                    Button("Set gear", systemImage: "camera.aperture") { photoTool = .gear }
+                    Button("Apply workflow", systemImage: "point.3.connected.trianglepath.dotted") {
+                        photoTool = .workflow
+                    }
+                    if record.imageURL(repo: repo, pds: pds) != nil {
+                        Button("Analyze photo", systemImage: "viewfinder") { photoTool = .analysis }
+                    }
+                }
             }
             if collection == .workflowRun { NativeWorkflowStages(run: record, repo: repo, store: store) }
             if collection == .workflowTemplate {

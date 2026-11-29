@@ -310,6 +310,38 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Batch gallery #1"].waitForExistence(timeout: 10))
     }
 
+    func testNativePhotoInspectorEditsEXIF() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.galleries", in: app)
+        app.buttons["Galleries"].tap()
+        let gallery = app.staticTexts["Batch gallery"]
+        XCTAssertTrue(gallery.waitForExistence(timeout: 10))
+        gallery.tap()
+        let photo = app.buttons["Photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        photo.tap()
+        let tools = app.buttons["Photo tools"]
+        XCTAssertTrue(tools.waitForExistence(timeout: 10))
+        tools.tap()
+        let edit = app.buttons["Edit EXIF"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        edit.tap()
+        let make = app.textFields["photo.exif.make"]
+        XCTAssertTrue(make.waitForExistence(timeout: 10))
+        let editable = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "enabled == true"), object: make)
+        XCTAssertEqual(XCTWaiter.wait(for: [editable], timeout: 8), .completed)
+        make.tap()
+        make.typeText("Fixture camera")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        edit.tap()
+        let restored = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "Fixture camera"), object: make)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+    }
+
     func testNativeGallerySearchOpensAMatchingPhoto() {
         let app = makeApp(fixture: "synchronization", reset: true, network: "online")
         app.launch()

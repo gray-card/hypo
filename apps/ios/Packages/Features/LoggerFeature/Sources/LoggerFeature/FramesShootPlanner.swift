@@ -26,8 +26,25 @@ struct FramesShootProposal: Identifiable, Sendable {
         let data = try JSONEncoder().encode(
             AppGraycardSessionCaptureMain(
                 label: name.isEmpty ? roll.label : name, createdAt: createdAt,
-                startedAt: start, endedAt: end, cameras: roll.camera.map { [$0] },
+                startedAt: start, endedAt: end,
+                cameras: unique(rows.compactMap(\.draft.camera)),
+                filmBacks: unique(
+                    rows.compactMap { row in
+                        if case .string(let value) = row.archiveFields["filmBack"] {
+                            return try? ATURI(value)
+                        }
+                        return nil
+                    }),
+                lenses: unique(rows.compactMap(\.draft.lens)),
                 rolls: [roll.uri],
+                filters: unique(
+                    rows.flatMap { row -> [ATURI] in
+                        guard case .array(let values) = row.archiveFields["filters"] else { return [] }
+                        return values.compactMap {
+                            if case .string(let value) = $0 { return try? ATURI(value) }
+                            return nil
+                        }
+                    }),
                 provenance: .init(
                     source: "inferred", confidence: .likely, assertedAt: createdAt,
                     note:
@@ -42,6 +59,12 @@ struct FramesShootProposal: Identifiable, Sendable {
         }
         return data
     }
+    private func unique(_ values: [ATURI]) -> [ATURI]? {
+        var seen = Set<ATURI>()
+        let ordered = values.filter { seen.insert($0).inserted }
+        return ordered.isEmpty ? nil : ordered
+    }
+
 }
 
 enum FramesShootPlanner {
@@ -90,12 +113,13 @@ enum FramesShootPlanner {
         else { throw ExposureImport.Failure.message("Shoot suggestions could not be prepared.") }
         let groups = try JSONDecoder().decode([Group].self, from: Data(result.utf8))
         let byLine = Dictionary(uniqueKeysWithValues: source.rows.map { ($0.line, $0) })
+        let name = source.archiveName.flatMap { $0.isEmpty ? nil : $0 } ?? source.rollName
         return groups.enumerated().compactMap { index, group in
             let rows = group.lines.compactMap { byLine[$0] }
             guard !rows.isEmpty else { return nil }
             return FramesShootProposal(
                 rows: rows,
-                label: groups.count == 1 ? source.rollName : "\(source.rollName) · Shoot \(index + 1)",
+                label: groups.count == 1 ? name : "\(name) · Shoot \(index + 1)",
                 boundaryBefore: group.boundaryBefore
             )
         }

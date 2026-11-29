@@ -1,3 +1,4 @@
+import HypoLexicon
 import SwiftUI
 
 struct ExposureImportPreview: View {
@@ -13,6 +14,8 @@ struct ExposureImportPreview: View {
     @State private var sensitivity: FramesClusteringSensitivity = .balanced
     @State private var proposals: [FramesShootProposal] = []
     @State private var grouping = false
+    @State private var equipment = FramesImportEquipment()
+    @State private var gearLoading = true
 
     private var groupingOptions: GroupingOptions {
         .init(isEnabled: createShoots, sensitivity: sensitivity, useLocation: useLocationsForGrouping)
@@ -29,6 +32,18 @@ struct ExposureImportPreview: View {
                     Text("Matching exposures are skipped. A conflicting exposure stops the import.")
                 }
                 if source.isFramesArchive && model.canImportShoots {
+                    if gearLoading {
+                        ProgressView("Looking up equipment…")
+                    }
+                    if !equipment.owned.isEmpty {
+                        Section {
+                            DisclosureGroup("Equipment") {
+                                gearPicker("Camera", kind: .camera, selection: $equipment.camera)
+                                gearPicker("Film back", kind: .filmBack, selection: $equipment.filmBack)
+                            }
+                        }
+                        .disabled(isSaving)
+                    }
                     Section("Shoots") {
                         Toggle("Create and link shoots", isOn: $createShoots)
                         if createShoots { shootOptions }
@@ -57,6 +72,7 @@ struct ExposureImportPreview: View {
                 }
             }
             .task(id: groupingOptions) { await suggestShoots() }
+            .task { await loadGear() }
             .navigationTitle(source.isFramesArchive ? "Import Frames archive" : "Import exposures")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -69,6 +85,26 @@ struct ExposureImportPreview: View {
             }
             .interactiveDismissDisabled(isSaving)
         }
+    }
+
+    private func gearPicker(
+        _ title: String, kind: FramesImportGear.Kind, selection: Binding<ATURI?>
+    ) -> some View {
+        Picker(title, selection: selection) {
+            Text(kind == .camera ? "Use roll camera" : "No film back").tag(nil as ATURI?)
+            ForEach(equipment.owned.filter { $0.kind == kind }) { item in
+                Text(item.label).tag(Optional(item.uri))
+            }
+        }
+    }
+
+    private func loadGear() async {
+        guard source.isFramesArchive, model.canImportShoots else { return }
+        let items = await model.framesImportGear()
+        guard !Task.isCancelled else { return }
+        equipment.owned = items
+        equipment.camera = equipment.match(source.archiveCamera, kind: .camera)
+        gearLoading = false
     }
 
     @ViewBuilder private var shootOptions: some View {
@@ -166,7 +202,8 @@ struct ExposureImportPreview: View {
         defer { isSaving = false }
         do {
             let count = try await model.importExposures(
-                source, includesLocation: includesLocation, shoots: createShoots ? proposals : []
+                source, includesLocation: includesLocation, shoots: createShoots ? proposals : [],
+                equipment: equipment
             )
             dismiss()
             onComplete(
