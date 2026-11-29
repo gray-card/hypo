@@ -223,26 +223,59 @@ public actor SyncEngine {
         records: [(collection: String, rkey: String, uri: String, record: Data, cid: String)],
         now: Date = Date()
     ) async throws {
-        guard !records.isEmpty else { return }
+        try await enqueueRecordEdits(
+            repo: repo,
+            edits: records.map {
+                .put(collection: $0.collection, key: $0.rkey, uri: $0.uri, data: $0.record, cid: $0.cid)
+            },
+            now: now)
+    }
+
+    /// One edit in a locally atomic repository operation. The outbox syncs each operation independently.
+    public enum RecordEdit: Sendable {
+        case create(collection: String, key: String, data: Data)
+        case put(collection: String, key: String, uri: String, data: Data, cid: String)
+        case delete(collection: String, key: String, uri: String, cid: String)
+    }
+
+    /// Applies related edits to the local cache and queues them in one transaction.
+    public func enqueueRecordEdits(repo: String, edits: [RecordEdit], now: Date = Date()) async throws {
+        guard !edits.isEmpty else { return }
         var mutations: [PersistenceMutation] = []
-        var identifiers: [UUID] = []
-        for (position, record) in records.enumerated() {
+        var operations: [OutboxOperation] = []
+        for (position, edit) in edits.enumerated() {
             let id = UUID()
-            let operation = OutboxOperation(
-                id: id, kind: .put, repo: repo, collection: record.collection, rkey: record.rkey,
-                uri: record.uri, record: record.record, swapRecord: record.cid,
-                createdAt: now.addingTimeInterval(Double(position) / 1_000))
-            let cached = CachedRecord(
-                uri: record.uri, cid: record.cid, collection: record.collection, rkey: record.rkey,
-                value: record.record, cachedAt: now, pendingOperationID: id)
-            mutations += [
-                .requireCurrentRecord(uri: record.uri, cid: record.cid), .upsertRecord(cached),
-                .enqueue(operation),
-            ]
-            identifiers.append(id)
+            let orderedDate = now.addingTimeInterval(Double(position) / 1_000)
+            let operation: OutboxOperation
+            switch edit {
+            case let .create(collection, key, data):
+                let uri = "outbox://\(id.uuidString.lowercased())"
+                let cached = CachedRecord(
+                    uri: uri, cid: nil, collection: collection, rkey: key, value: data,
+                    cachedAt: now, pendingOperationID: id)
+                mutations.append(.upsertRecord(cached))
+                operation = .init(
+                    id: id, kind: .create, repo: repo, collection: collection, rkey: key,
+                    tempURI: uri, record: data, createdAt: orderedDate)
+            case let .put(collection, key, uri, data, cid):
+                let cached = CachedRecord(
+                    uri: uri, cid: cid, collection: collection, rkey: key, value: data,
+                    cachedAt: now, pendingOperationID: id)
+                mutations += [.requireCurrentRecord(uri: uri, cid: cid), .upsertRecord(cached)]
+                operation = .init(
+                    id: id, kind: .put, repo: repo, collection: collection, rkey: key,
+                    uri: uri, record: data, swapRecord: cid, createdAt: orderedDate)
+            case let .delete(collection, key, uri, cid):
+                mutations += [.requireCurrentRecord(uri: uri, cid: cid), .removeRecord(uri: uri)]
+                operation = .init(
+                    id: id, kind: .delete, repo: repo, collection: collection, rkey: key,
+                    uri: uri, swapRecord: cid, createdAt: orderedDate)
+            }
+            mutations.append(.enqueue(operation))
+            operations.append(operation)
         }
         try await store.apply(mutations)
-        for id in identifiers { emit(.enqueued(operationID: id, tempURI: nil)) }
+        for operation in operations { emit(.enqueued(operationID: operation.id, tempURI: operation.tempURI)) }
         schedulePostEnqueueFlush(now: now)
     }
 

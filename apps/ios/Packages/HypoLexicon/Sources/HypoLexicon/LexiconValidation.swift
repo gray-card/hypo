@@ -56,6 +56,31 @@ public struct LexiconValidationIssue: Error, Hashable, Sendable {
 
 /// Runtime validation generated from the same root lexicons as the Codable models.
 public enum GeneratedLexiconValidator {
+    /// Returns the canonical fields for a record, with aliases resolved for editor controls.
+    public static func editorFields(for nsid: NSID) -> (
+        required: Set<String>, properties: [String: JSONValue]
+    ) {
+        guard let main = resolve(reference: "#main", from: nsid.rawValue)?.schema,
+            case .object(let record) = main,
+            case .object(let fields)? = record["properties"]
+        else { return ([], [:]) }
+        let required: Set<String>
+        if case .array(let keys)? = record["required"] {
+            required = Set(keys.compactMap(\.stringValue))
+        } else {
+            required = []
+        }
+        return (
+            required,
+            fields.mapValues { field in
+                guard case .object(let schema) = field, schema["type"]?.stringValue == "ref",
+                    let reference = schema["ref"]?.stringValue
+                else { return field }
+                return resolve(reference: reference, from: nsid.rawValue)?.schema ?? field
+            }
+        )
+    }
+
     /// Validates JSON bytes as the record collection identified by `nsid`.
     public static func validate(_ data: Data, as nsid: NSID) throws -> [LexiconValidationIssue] {
         let record = try JSONDecoder().decode(JSONValue.self, from: data)

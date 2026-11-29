@@ -7,6 +7,11 @@
 - Imports Frames archives through the same preview and lets the photographer opt in to carrying over coordinates.
 - Adds native Library workspaces for galleries, scan sessions and setups, workflow records, following, and discovery.
 - Completes workflow stages in the native Library, links process sessions, and opens dependent stages when their prerequisites are done.
+- Edits equipment, catalog models, film reserves, and maintenance records in the native Library.
+- Previews and applies gallery batch rules, links capture gear and workflows, and edits gallery order and membership.
+- Analyzes selected gallery photos with Claude or Gemini, with a review before saving alt text and scene graphs.
+- Advances linked workflows when a finished shoot, roll, or process session syncs.
+- Plans print exposures against a reference photo, with drawn dodge and burn regions, split grades, and test-strip notes.
 - Keeps exposure controls and logging within reach, with frame details and roll dates available on demand.
 - Preserves frame drafts through account refreshes, supports recording past exposures, and exports roll exposures as CSV.
 - Adds searchable offline development recipes, favorites, editable device recipes, and a dilution calculator.

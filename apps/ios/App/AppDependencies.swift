@@ -1727,6 +1727,7 @@ final class AppModel {
     let dependencies: AppDependencies
     let deviceRolls: DeviceRollsModel
     let nativeAccountRecords: NativeAccountRecords
+    private let workflowHandoffs: NativeWorkflowHandoffDriver
     let community = NativeCommunityModel()
     private(set) var loggerModel: LoggerFeatureModel?
     private var loggerAccountSubject: String?
@@ -1763,6 +1764,7 @@ final class AppModel {
             engine: dependencies.syncEngine,
             uploadGalleryBlob: dependencies.uploadGalleryBlob
         )
+        workflowHandoffs = NativeWorkflowHandoffDriver(records: nativeAccountRecords)
         let accountLibraryProvider = AccountCompanionLibraryProvider(
             hydrator: dependencies.recordHydrator,
             store: dependencies.persistenceStore
@@ -1900,6 +1902,7 @@ final class AppModel {
     }
 
     private func refreshAccountData(session: OAuthSession?) async {
+        await workflowHandoffs.start(repo: session?.subject)
         let refreshID = UUID()
         accountRefreshID = refreshID
         isLoadingAccountData = true

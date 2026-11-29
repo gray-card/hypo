@@ -4,29 +4,34 @@ import HypoLexicon
 import SwiftUI
 
 public enum NativeAccountWorkspaceKind: String, CaseIterable, Identifiable, Sendable {
-    case galleries, scans, workflows, setups
+    case inventory, galleries, scans, workflows, printing, setups
 
     public var id: Self { self }
     public var title: String {
         switch self {
+        case .inventory: "Equipment and film"
         case .galleries: "Galleries"
         case .scans: "Scanning"
         case .workflows: "Workflows"
+        case .printing: "Print plans"
         case .setups: "Published setups"
         }
     }
 
     var icon: String {
         switch self {
+        case .inventory: "camera.on.rectangle"
         case .galleries: "photo.on.rectangle.angled"
         case .scans: "scanner"
         case .workflows: "point.3.connected.trianglepath.dotted"
+        case .printing: "printer"
         case .setups: "camera.on.rectangle"
         }
     }
 
     fileprivate var collections: [WorkspaceCollection] {
         switch self {
+        case .inventory, .printing: []
         case .galleries: [.gallery, .photo]
         case .scans: [.scanning, .scanSetup]
         case .workflows: [.workflowRun, .workflowTemplate, .developmentPlan]
@@ -89,6 +94,49 @@ public struct NativeLibraryTools: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityIdentifier("library.native.\(title.lowercased())")
+    }
+
+    @ViewBuilder
+    func inventoryLink(_ category: LibraryCategory) -> some View {
+        let kinds: [InventoryKind] =
+            switch category {
+            case .cameras: InventoryKind.equipment.filter { ["camera", "filmBack"].contains($0.id) }
+            case .lenses: InventoryKind.equipment.filter { ["lens", "filter"].contains($0.id) }
+            case .chemistry: InventoryKind.equipment.filter { $0.id == "chemistry" }
+            case .film: [.reserve]
+            case .rolls: [.roll]
+            case .recipes: []
+            }
+        if let repo {
+            ForEach(kinds) { kind in
+                NavigationLink {
+                    NativeInventoryList(kind: kind, repo: repo, store: records)
+                } label: {
+                    Label("Manage \(kind.title.lowercased())", systemImage: "square.and.pencil")
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    func inventoryKind(_ item: LibraryItem) -> InventoryKind? {
+        guard let repo, let uri = try? ATURI(item.id), uri.authority == repo,
+            let collection = uri.collection?.rawValue
+        else { return nil }
+        return (InventoryKind.equipment + [.roll, .reserve]).first { $0.collection == collection }
+    }
+
+    @ViewBuilder
+    func inventoryRecordLink(_ item: LibraryItem, onChange: @escaping () async -> Void) -> some View {
+        if let repo, let kind = inventoryKind(item) {
+            NavigationLink {
+                NativeInventoryRecordRoute(
+                    item: item, kind: kind, repo: repo, store: records, onChange: onChange)
+            } label: {
+                Label("Record details", systemImage: "square.and.pencil").frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+        }
     }
 }
 
@@ -187,7 +235,11 @@ public struct NativeAccountWorkspace: View {
 
     public var body: some View {
         Group {
-            if let repo, kind == .setups {
+            if let repo, kind == .inventory {
+                NativeInventoryWorkspace(repo: repo, store: records)
+            } else if let repo, kind == .printing {
+                NativePrintPlans(repo: repo, pds: pds, store: records)
+            } else if let repo, kind == .setups {
                 NativeCollectionView(collection: .setup, repo: repo, pds: pds, store: records)
             } else if let repo {
                 List(kind.collections) { collection in
@@ -308,34 +360,20 @@ private struct NativeAccountRecordView: View {
     @State private var editing = false
     @State private var starting = false
     @State private var confirmsRun = false
+    @State private var choosesSubjects = false
+    @State private var runSubjects: [String: [String]] = [:]
     @State private var runMessage: String?
+    @State private var finishingScan = false
 
     var body: some View {
-        List {
+        Group {
             if collection == .gallery {
-                NativeGalleryContents(record: record, repo: repo, pds: pds, store: store)
-            }
-            if collection == .photo, let url = record.imageURL(repo: repo, pds: pds) {
-                NativePhotoThumbnail(url: url, title: record.title)
-            }
-            if collection == .workflowRun { NativeWorkflowStages(run: record, repo: repo, store: store) }
-            if collection == .workflowTemplate {
-                Button("Start a run", systemImage: "play.circle") { confirmsRun = true }.disabled(starting)
-                if let runMessage { Text(runMessage).foregroundStyle(.secondary) }
-            }
-            if !record.summary.isEmpty { Section("Notes") { Text(record.summary) } }
-            if !record.field("method").isEmpty { LabeledContent("Method", value: record.field("method")) }
-            if collection != .workflowRun, !record.field("status").isEmpty {
-                LabeledContent("Status", value: record.field("status"))
-            }
-            ForEach(collection.referenceFields) { field in
-                let count =
-                    field.multiple
-                    ? record.references(field.key).count : (record.field(field.key).isEmpty ? 0 : 1)
-                if count > 0 { LabeledContent(field.label, value: "\(count) linked") }
-            }
-            if let date = try? ATProtoDate(record.createdAt) {
-                LabeledContent("Created", value: date.date.formatted(date: .abbreviated, time: .shortened))
+                NativeGalleryContents(record: record, repo: repo, pds: pds, store: store) { updated in
+                    record = updated
+                    onChange()
+                }
+            } else {
+                recordDetails
             }
         }
         .navigationTitle(record.title)
@@ -355,20 +393,118 @@ private struct NativeAccountRecordView: View {
         }
         .confirmationDialog("Start a workflow run?", isPresented: $confirmsRun) {
             Button("Start run") { Task { await startRun() } }
+            Button("Choose subjects") { choosesSubjects = true }
+        }
+        .sheet(isPresented: $choosesSubjects) { subjectPicker }
+    }
+
+    private var recordDetails: some View {
+        List {
+            if collection == .photo, let url = record.imageURL(repo: repo, pds: pds) {
+                NativePhotoThumbnail(url: url, title: record.title)
+            }
+            if collection == .workflowRun { NativeWorkflowStages(run: record, repo: repo, store: store) }
+            if collection == .workflowTemplate {
+                Button("Start a run", systemImage: "play.circle") { confirmsRun = true }.disabled(starting)
+                if let runMessage { Text(runMessage).foregroundStyle(.secondary) }
+            }
+            if collection == .scanning {
+                if let date = try? ATProtoDate(record.field("finishedAt")) {
+                    LabeledContent(
+                        "Finished", value: date.date.formatted(date: .abbreviated, time: .shortened))
+                } else {
+                    Button("Finish scan session", systemImage: "checkmark.circle") {
+                        Task { await finishScan() }
+                    }
+                    .disabled(finishingScan || record.pending)
+                    if let runMessage { Text(runMessage).foregroundStyle(.secondary) }
+                }
+            }
+            if !record.summary.isEmpty { Section("Notes") { Text(record.summary) } }
+            if !record.field("method").isEmpty { LabeledContent("Method", value: record.field("method")) }
+            if collection != .workflowRun, !record.field("status").isEmpty {
+                LabeledContent("Status", value: record.field("status"))
+            }
+            ForEach(collection.referenceFields) { field in
+                let count =
+                    field.multiple
+                    ? record.references(field.key).count : (record.field(field.key).isEmpty ? 0 : 1)
+                if count > 0 { LabeledContent(field.label, value: "\(count) linked") }
+            }
+            if let date = try? ATProtoDate(record.createdAt) {
+                LabeledContent("Created", value: date.date.formatted(date: .abbreviated, time: .shortened))
+            }
         }
     }
 
-    private func startRun() async {
+    private var subjectPicker: some View {
+        NavigationStack {
+            List {
+                ForEach(subjectFields) { field in
+                    let values = Binding(
+                        get: { runSubjects[field.key, default: []] },
+                        set: { runSubjects[field.key] = $0 })
+                    NavigationLink {
+                        NativeReferencePicker(field: field, repo: repo, store: store, values: values)
+                    } label: {
+                        LabeledContent(field.label, value: "\(values.wrappedValue.count) linked")
+                    }
+                }
+            }
+            .navigationTitle("Workflow subjects")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { choosesSubjects = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Start run") {
+                        choosesSubjects = false
+                        Task { await startRun(subjects: runSubjects.values.flatMap { $0 }) }
+                    }
+                    .disabled(runSubjects.values.allSatisfy(\.isEmpty))
+                }
+            }
+        }
+    }
+
+    private var subjectFields: [WorkspaceReferenceField] {
+        [
+            .init(
+                key: "rolls", label: "Film rolls", collection: InventoryKind.roll.collection, multiple: true),
+            .init(key: "shoots", label: "Shoots", collection: "app.graycard.session.capture", multiple: true),
+            .init(
+                key: "photos", label: "Photos", collection: WorkspaceCollection.photo.rawValue, multiple: true
+            ),
+        ]
+    }
+
+    private func startRun(subjects: [String] = []) async {
         guard !starting else { return }
         starting = true
         defer { starting = false }
         do {
-            try await store.startWorkflow(repo: repo, template: record)
+            try await store.startWorkflow(repo: repo, template: record, subjects: subjects)
             runMessage = "Run added to Workflow runs."
         } catch let error as NativeAccountRecordError {
             runMessage = error.localizedDescription
         } catch {
             runMessage = "This run couldn’t be created. Try again."
         }
+    }
+
+    private func finishScan() async {
+        guard !finishingScan else { return }
+        finishingScan = true
+        defer { finishingScan = false }
+        do {
+            var values = record.fields
+            let now = ATProtoDate(Date()).rawValue
+            values["finishedAt"] = now
+            values["updatedAt"] = now
+            record = try await store.save(
+                repo: repo, collection: collection.rawValue, existing: record,
+                data: JSONSerialization.data(withJSONObject: values))
+            onChange()
+        } catch { runMessage = error.localizedDescription }
     }
 }

@@ -213,6 +213,123 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Contact sheets"].waitForExistence(timeout: 10))
     }
 
+    func testNativeFilmReserveUsesCatalogAndKeepsAdvancedFieldsCollapsed() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.equipment and film", in: app)
+        app.buttons["Film reserve"].tap()
+        app.buttons["Add record"].tap()
+        let quantity = app.textFields["Quantity"]
+        XCTAssertTrue(quantity.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Set expires at"].exists)
+        app.buttons.containing(.staticText, identifier: "Film stock").firstMatch.tap()
+        let stock = app.buttons.containing(.staticText, identifier: "Tri-X 400").firstMatch
+        XCTAssertTrue(stock.waitForExistence(timeout: 10))
+        stock.tap()
+        app.navigationBars["Film stock"].buttons["BackButton"].tap()
+        quantity.tap()
+        quantity.typeText("6")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["6 in reserve"].waitForExistence(timeout: 10))
+    }
+
+    func testNativePrintPlanShowsExposureSequenceAndCanSave() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.print plans", in: app)
+        let add = app.buttons["New print plan"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        let name = app.textFields["Plan name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Exposure sequence"].exists)
+        XCTAssertFalse(app.buttons["Add test strip"].exists)
+        app.buttons.containing(.staticText, identifier: "Reference photo").firstMatch.tap()
+        let reference = app.buttons.containing(.staticText, identifier: "Print fixture reference").firstMatch
+        XCTAssertTrue(reference.waitForExistence(timeout: 10))
+        reference.tap()
+        app.navigationBars["Reference photo"].buttons["BackButton"].tap()
+        app.buttons["Add exposure"].tap()
+        app.buttons["Burn"].tap()
+        app.staticTexts["Burn"].tap()
+        let draw = app.buttons["Draw a region"]
+        XCTAssertTrue(draw.waitForExistence(timeout: 10))
+        let canvas = element("print.reference-canvas", in: app)
+        draw.tap()
+        let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35))
+        let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.55))
+        start.press(forDuration: 0.2, thenDragTo: end)
+        let done = app.buttons["Done drawing"]
+        if !done.isHittable { app.swipeUp() }
+        done.tap()
+        XCTAssertTrue(app.buttons["1 region"].waitForExistence(timeout: 10))
+        app.navigationBars["Burn"].buttons["BackButton"].tap()
+        name.tap()
+        name.typeText("Portfolio print")
+        app.buttons["Save plan"].tap()
+        XCTAssertTrue(app.staticTexts["Portfolio print"].waitForExistence(timeout: 10))
+    }
+
+    func testNativeGalleryBatchPreviewsAndAppliesAltText() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.galleries", in: app)
+        app.buttons["Galleries"].tap()
+        let gallery = app.staticTexts["Batch gallery"]
+        XCTAssertTrue(gallery.waitForExistence(timeout: 10))
+        gallery.tap()
+        let manage = app.buttons["Manage gallery"].firstMatch
+        XCTAssertTrue(manage.waitForExistence(timeout: 10))
+        manage.tap()
+        app.buttons["Batch edit"].tap()
+        app.buttons["Preview changes"].tap()
+        let apply = app.buttons["Apply changes"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 10))
+        apply.tap()
+        app.buttons["Apply and save"].tap()
+        XCTAssertTrue(app.staticTexts["Batch gallery #1"].waitForExistence(timeout: 10))
+    }
+
+    func testFinishingScanAutomaticallyAdvancesItsLinkedWorkflow() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.scanning", in: app)
+        app.buttons["Scan sessions"].tap()
+        let scan = app.staticTexts["flatbed-negative"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10))
+        scan.tap()
+        let finish = app.buttons["Finish scan session"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 10))
+        finish.tap()
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Finished'")).firstMatch
+                .waitForExistence(timeout: 10))
+        app.navigationBars["flatbed-negative"].buttons["BackButton"].tap()
+        app.navigationBars["Scan sessions"].buttons["BackButton"].tap()
+        app.navigationBars["Scanning"].buttons["BackButton"].tap()
+        let workflows = app.descendants(matching: .any)["library.native.workflows"].firstMatch
+        for _ in 0..<3 where !workflows.isHittable { app.swipeUp() }
+        XCTAssertTrue(workflows.isHittable)
+        workflows.tap()
+        app.buttons["Workflow runs"].tap()
+        let run = app.staticTexts["Acceptance scanning workflow"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10))
+        run.tap()
+        let stage = element("workflow.stage.0", in: app)
+        stage.tap()
+        assertLabel("Status, Completed", for: "workflow.stage-status", in: app)
+    }
+
+    private func openLibraryWorkspace(_ identifier: String, in app: XCUIApplication) {
+        let library = app.tabBars.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10))
+        library.tap()
+        let workspace = app.descendants(matching: .any)[identifier].firstMatch
+        for _ in 0..<5 where !workspace.isHittable { app.swipeUp() }
+        XCTAssertTrue(workspace.isHittable)
+        workspace.tap()
+    }
+
     func testNativeWorkflowTemplateStartsARun() {
         let app = makeApp(fixture: "synchronization", reset: true, network: "online")
         app.launch()

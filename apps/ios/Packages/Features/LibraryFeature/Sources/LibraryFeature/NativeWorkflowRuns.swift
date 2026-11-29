@@ -3,7 +3,7 @@ import HypoLexicon
 import PersistenceKit
 import SwiftUI
 
-private let stageCollection = "app.graycard.workflow.stage"
+let stageCollection = "app.graycard.workflow.stage"
 
 extension NativeAccountRecords {
     func workflowProgress(repo: String, run: NativeAccountRecord) async throws -> NativeWorkflowProgress {
@@ -15,7 +15,7 @@ extension NativeAccountRecords {
 
     func advanceWorkflow(
         repo: String, run: NativeAccountRecord, stageURI: String, action: WorkflowStageAction,
-        session: String?
+        session: String?, completedAt: Date = Date()
     ) async throws {
         let progress = try await workflowProgress(repo: repo, run: run)
         guard let stage = progress.stages.first(where: { $0.uri == stageURI }) else {
@@ -31,7 +31,7 @@ extension NativeAccountRecords {
                     "Choose a session from your account for this stage.")
             }
         }
-        let changes = try progress.advance(stage: stage, action: action, session: session, now: Date())
+        let changes = try progress.advance(stage: stage, action: action, session: session, now: completedAt)
         let writes = try changes.map { change in
             let uri = try ATURI(change.record.uri)
             guard uri.authority == repo, let collection = uri.collection, let key = uri.recordKey,
@@ -52,7 +52,37 @@ extension NativeAccountRecords {
 }
 
 extension NativeAccountRecords {
-    func startWorkflow(repo: String, template: NativeAccountRecord) async throws {
+    func startWorkflow(repo: String, template: NativeAccountRecord, subjects: [String] = []) async throws {
+        let plan = try await planWorkflow(repo: repo, template: template, subjects: subjects)
+        try await saveBatch(repo: repo, changes: plan.changes)
+    }
+
+    func startGalleryWorkflows(repo: String, template: NativeAccountRecord, photos: [String]) async throws
+        -> Int
+    {
+        let linksCollection = "app.graycard.photo.workflow"
+        try await updateCache(repo: repo, collection: linksCollection)
+        let existing = try await cached(repo: repo, collection: linksCollection)
+        let linked = Set(existing.map { $0.field("photo") })
+        var changes: [NativeRecordChange] = []
+        var count = 0
+        for photo in photos where !linked.contains(photo) {
+            let plan = try await planWorkflow(repo: repo, template: template, subjects: [photo])
+            changes += plan.changes
+            let data = try JSONSerialization.data(withJSONObject: [
+                "$type": linksCollection, "photo": photo, "run": plan.uri,
+                "createdAt": ATProtoDate(Date()).rawValue,
+            ])
+            changes.append(.init(collection: linksCollection, data: data))
+            count += 1
+        }
+        try await saveBatch(repo: repo, changes: changes)
+        return count
+    }
+
+    private func planWorkflow(repo: String, template: NativeAccountRecord, subjects: [String]) async throws
+        -> (uri: String, changes: [NativeRecordChange])
+    {
         let uri = try ATURI(template.uri)
         guard uri.authority == repo, uri.collection?.rawValue == WorkspaceCollection.workflowTemplate.rawValue
         else {
@@ -111,18 +141,26 @@ extension NativeAccountRecords {
                 ] as [String: Any]
             },
         ]
+        if !subjects.isEmpty {
+            run["subjects"] = try subjects.map { subject in
+                let uri = try ATURI(subject)
+                guard uri.authority == repo, uri.recordKey != nil,
+                    let kind = WorkflowHandoff.subjectKind(uri.collection?.rawValue)
+                else {
+                    throw NativeAccountRecordError.validation(
+                        "Choose a photo, shoot, or roll from your account.")
+                }
+                return ["kind": kind, "ref": subject]
+            }
+        }
         run["templateRevision"] = template.cid
         let runData = try JSONSerialization.data(withJSONObject: run)
-        var writes: [(collection: String, rkey: String?, record: Data)] = stages.map {
-            (stageCollection, $0.key, $0.data)
-        }
-        writes.append(
-            (WorkspaceCollection.workflowRun.rawValue, await NativeRecordKey.shared.next(), runData))
-        for write in writes {
-            let issues = try GeneratedLexiconValidator.validate(write.record, as: NSID(write.collection))
-            if let issue = issues.first { throw NativeAccountRecordError.validation(issue.message) }
-        }
-        try await engine.enqueueCreates(repo: repo, records: writes)
+        let collection = WorkspaceCollection.workflowRun.rawValue
+        let key = await NativeRecordKey.shared.next()
+        let changes =
+            stages.map { NativeRecordChange(collection: stageCollection, data: $0.data, key: $0.key) }
+            + [.init(collection: collection, data: runData, key: key)]
+        return ("at://\(repo)/\(collection)/\(key)", changes)
     }
 
     private static func requiredOccurrences(_ step: [String: Any]) -> Int {

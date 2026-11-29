@@ -17,6 +17,16 @@ struct RootView: View {
     @State private var webDestination: WebDestination?
     @State private var deviceRollsPresented = false
 
+    private var nativeLibraryTools: NativeLibraryTools {
+        NativeLibraryTools(
+            repo: model.settingsModel.session?.subject,
+            pds: model.settingsModel.session?.pdsURL,
+            records: model.nativeAccountRecords,
+            community: model.community,
+            signIn: { model.isSettingsPresented = true }
+        )
+    }
+
     var body: some View {
         TabView(selection: $model.selectedTab) {
             NavigationStack {
@@ -66,7 +76,8 @@ struct RootView: View {
                     if model.settingsModel.session != nil {
                         RollsFeatureView(
                             model: model.libraryModel,
-                            onOpenAccountSettings: { model.isSettingsPresented = true }
+                            onOpenAccountSettings: { model.isSettingsPresented = true },
+                            nativeTools: nativeLibraryTools
                         )
                         .toolbar {
                             ToolbarItem(placement: .topBarLeading) {
@@ -90,13 +101,7 @@ struct RootView: View {
                     model: model.libraryModel,
                     onOpenAccountSettings: { model.isSettingsPresented = true },
                     onOpenWeb: { webDestination = WebDestination(url: $0) },
-                    nativeTools: NativeLibraryTools(
-                        repo: model.settingsModel.session?.subject,
-                        pds: model.settingsModel.session?.pdsURL,
-                        records: model.nativeAccountRecords,
-                        community: model.community,
-                        signIn: { model.isSettingsPresented = true }
-                    )
+                    nativeTools: nativeLibraryTools
                 )
                 .toolbar { appToolbar }
             }

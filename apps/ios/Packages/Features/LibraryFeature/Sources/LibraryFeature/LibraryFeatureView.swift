@@ -24,12 +24,13 @@ public struct LibraryFeatureView: View {
     fileprivate init(
         model: LibraryFeatureModel,
         rootCategory: LibraryCategory,
-        onOpenAccountSettings: @escaping () -> Void = {}
+        onOpenAccountSettings: @escaping () -> Void = {},
+        nativeTools: NativeLibraryTools? = nil
     ) {
         self.model = model
         self.onOpenAccountSettings = onOpenAccountSettings
         onOpenWeb = nil
-        nativeTools = nil
+        self.nativeTools = nativeTools
         self.rootCategory = rootCategory
     }
 
@@ -177,7 +178,11 @@ public struct LibraryFeatureView: View {
                         .font(.callout)
                         .foregroundStyle(HypoTheme.ColorToken.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    webLibraryLink(category)
+                    if let nativeTools, nativeTools.repo != nil, category != .recipes {
+                        nativeTools.inventoryLink(category)
+                    } else {
+                        webLibraryLink(category)
+                    }
                     warningNotice
                     if model.isLoading {
                         ProgressView("Loading library")
@@ -298,7 +303,9 @@ public struct LibraryFeatureView: View {
                 }
                 .accessibilityElement(children: .combine)
 
-                if item.fieldAction != nil || model.webURL(for: item) != nil {
+                if item.fieldAction != nil || model.webURL(for: item) != nil
+                    || nativeTools?.inventoryKind(item) != nil
+                {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: HypoTheme.Space.two) { itemActions(item) }
                         VStack(alignment: .leading, spacing: HypoTheme.Space.two) {
@@ -325,7 +332,9 @@ public struct LibraryFeatureView: View {
             .disabled(isUnavailable(action))
             .accessibilityHint(localActionHint(action))
         }
-        if let url = model.webURL(for: item) {
+        if let nativeTools, nativeTools.inventoryKind(item) != nil {
+            nativeTools.inventoryRecordLink(item) { await model.load() }
+        } else if let url = model.webURL(for: item) {
             Link(destination: url) {
                 Label("Open in web Hypo", systemImage: "arrow.up.right.square")
                     .frame(minHeight: 44)
@@ -469,20 +478,24 @@ public struct LibraryFeatureView: View {
 public struct RollsFeatureView: View {
     @Bindable private var model: LibraryFeatureModel
     private let onOpenAccountSettings: () -> Void
+    private let nativeTools: NativeLibraryTools?
 
     public init(
         model: LibraryFeatureModel,
-        onOpenAccountSettings: @escaping () -> Void = {}
+        onOpenAccountSettings: @escaping () -> Void = {},
+        nativeTools: NativeLibraryTools? = nil
     ) {
         self.model = model
         self.onOpenAccountSettings = onOpenAccountSettings
+        self.nativeTools = nativeTools
     }
 
     public var body: some View {
         LibraryFeatureView(
             model: model,
             rootCategory: .rolls,
-            onOpenAccountSettings: onOpenAccountSettings
+            onOpenAccountSettings: onOpenAccountSettings,
+            nativeTools: nativeTools
         )
     }
 }

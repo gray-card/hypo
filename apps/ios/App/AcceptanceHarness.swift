@@ -82,6 +82,7 @@
         let fixturePDS: AcceptanceFixturePDS
 
         static func make(configuration: AcceptanceLaunchConfiguration) -> Self {
+            _ = URLProtocol.registerClass(AcceptanceImageProtocol.self)
             do {
                 let baseURL =
                     FileManager.default.urls(
@@ -143,6 +144,32 @@
                 preconditionFailure("Could not compose the synchronization fixture: \(error)")
             }
         }
+    }
+
+    private final class AcceptanceImageProtocol: URLProtocol, @unchecked Sendable {
+        private static let image = Data(
+            base64Encoded:
+                "iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAhUlEQVR4nO3QoRGAMBRAsS6LwXTSagzDMATiP5G7TJD1PiflunfKGh8RJEiQoJDxEUGCBAkKESRIkCBBggQJEhQxPiJIkCBBIYIECRIkSJAgQYIixkcECRIkKESQIEGCBAkSJEhQxPiIIEGCBIUIEiRIkCBBggQJihgfESRIkKAQQYL++QCXFeqVsz11VQAAAABJRU5ErkJggg=="
+        )!
+
+        override class func canInit(with request: URLRequest) -> Bool {
+            request.url?.host == "pds.acceptance.invalid"
+                && request.url?.path == "/xrpc/com.atproto.sync.getBlob"
+        }
+
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            guard let url = request.url, let client else { return }
+            let response = URLResponse(
+                url: url, mimeType: "image/png", expectedContentLength: Self.image.count,
+                textEncodingName: nil)
+            client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client.urlProtocol(self, didLoad: Self.image)
+            client.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
     }
 
     struct AcceptanceSynchronizationRootView: View {
@@ -234,7 +261,7 @@
                     from: Data(contentsOf: fileURL)
                 )
             } else {
-                envelope = Envelope(revision: 0, records: [])
+                envelope = Envelope(revision: 0, records: Self.seedRecords)
             }
         }
 
@@ -352,7 +379,13 @@
         }
 
         private func allRecords() -> [StoredRecord] {
-            Self.seedRecords + envelope.records
+            envelope.records
+        }
+
+        private static func seed(_ collection: String, _ key: String, _ json: String) -> StoredRecord {
+            StoredRecord(
+                uri: "at://\(repositoryDID)/\(collection)/\(key)", cid: "fixture-seed-\(key)",
+                collection: collection, rkey: key, value: Data(json.utf8))
         }
 
         private static let seedRecords: [StoredRecord] = [
@@ -377,6 +410,51 @@
                         .utf8
                 )
             ),
+            seed(
+                "social.grain.gallery", "batch-gallery",
+                #"""
+                {"$type":"social.grain.gallery","title":"Batch gallery","createdAt":"2026-08-03T00:00:00Z"}
+                """#),
+            seed(
+                "social.grain.photo", "batch-photo",
+                #"""
+                {"$type":"social.grain.photo","createdAt":"2026-08-03T00:00:00Z","aspectRatio":{"width":36,"height":24},
+                "photo":{"$type":"blob","mimeType":"image/jpeg","size":10,"ref":{"$link":"fixture-image"}}}
+                """#),
+            seed(
+                "social.grain.photo", "print-reference",
+                #"""
+                {"$type":"social.grain.photo","alt":"Print fixture reference","createdAt":"2026-08-03T00:00:00Z",
+                "aspectRatio":{"width":96,"height":64},
+                "photo":{"$type":"blob","mimeType":"image/png","size":190,"ref":{"$link":"fixture-print"}}}
+                """#),
+            seed(
+                "social.grain.gallery.item", "batch-item",
+                #"""
+                {"$type":"social.grain.gallery.item","gallery":"at://did:plc:hypoacceptance/social.grain.gallery/batch-gallery",
+                "item":"at://did:plc:hypoacceptance/social.grain.photo/batch-photo","position":0,"createdAt":"2026-08-03T00:00:00Z"}
+                """#),
+            seed(
+                "app.graycard.workflow.run", "acceptance-scan-run",
+                #"""
+                {"$type":"app.graycard.workflow.run","medium":"film","label":"Acceptance scanning workflow",
+                "topology":"graph","status":"ready","plannedAt":"2026-08-03T00:00:00Z","createdAt":"2026-08-03T00:00:00Z",
+                "subjects":[{"kind":"film-roll-latent","ref":"at://did:plc:hypoacceptance/app.graycard.instance.filmRoll/acceptance-roll"}],
+                "stages":[{"stage":"at://did:plc:hypoacceptance/app.graycard.workflow.stage/acceptance-scan-stage","position":0}]}
+                """#),
+            seed(
+                "app.graycard.workflow.stage", "acceptance-scan-stage",
+                #"""
+                {"$type":"app.graycard.workflow.stage","stage":{"$type":"app.graycard.workflow.stage#digitizeStage",
+                "input":{"kind":"film-negative"},"output":{"kind":"digital-raster"},"status":"ready",
+                "createdAt":"2026-08-03T00:00:00Z"}}
+                """#),
+            seed(
+                "app.graycard.process.digitizeSession", "acceptance-scan",
+                #"""
+                {"$type":"app.graycard.process.digitizeSession","method":"flatbed-negative","createdAt":"2026-08-03T00:00:00Z",
+                "filmRolls":["at://did:plc:hypoacceptance/app.graycard.instance.filmRoll/acceptance-roll"]}
+                """#),
         ]
     }
 

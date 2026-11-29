@@ -56,7 +56,10 @@ public struct NativeAccountRecords: Sendable {
     }
 
     func cached(repo: String, collection: String) async throws -> [NativeAccountRecord] {
-        let state = try await persistence.snapshot()
+        try await cached(repo: repo, collection: collection, in: persistence.snapshot())
+    }
+
+    func cached(repo: String, collection: String, in state: PersistenceSnapshot) -> [NativeAccountRecord] {
         let pending = state.outbox.filter { $0.repo == repo && $0.collection == collection }
         let prefix = "at://\(repo)/\(collection)/"
         var records: [String: NativeAccountRecord] = [:]
@@ -87,15 +90,22 @@ public struct NativeAccountRecords: Sendable {
         var seen = Set<String>()
         repeat {
             try Task.checkCancellation()
+            let state = try await persistence.snapshot()
+            let baseline = Dictionary(
+                uniqueKeysWithValues: state.records.lazy.filter {
+                    $0.collection == collection
+                }.map { ($0.uri, $0.cid) })
             let page = try await hydrator.list(
                 .init(repo: repo, collection: collection, limit: 100, cursor: cursor))
-            let snapshot = try await persistence.snapshot()
-            let pendingKeys = Set(
-                snapshot.outbox.filter { $0.repo == repo && $0.collection == collection }.compactMap(\.rkey))
             let remote = page.records.filter {
-                !pendingKeys.contains($0.rkey) && $0.uri.hasPrefix("at://\(repo)/\(collection)/")
+                $0.uri.hasPrefix("at://\(repo)/\(collection)/")
             }
-            if !remote.isEmpty { try await persistence.apply(remote.map { .upsertRecord($0.cached()) }) }
+            if !remote.isEmpty {
+                try await persistence.apply(
+                    remote.map {
+                        .mergeRemoteRecord($0.cached(), repo: repo, expectedCID: baseline[$0.uri] ?? nil)
+                    })
+            }
             cursor = page.cursor
             if let cursor, !seen.insert(cursor).inserted { throw NativeAccountRecordError.invalidPage }
         } while cursor != nil && seen.count < 50
@@ -105,32 +115,59 @@ public struct NativeAccountRecords: Sendable {
     func save(repo: String, collection: String, existing: NativeAccountRecord?, data: Data) async throws
         -> NativeAccountRecord
     {
+        if let existing {
+            try await saveBatch(
+                repo: repo, changes: [.init(collection: collection, original: existing, data: data)])
+            return NativeAccountRecord(uri: existing.uri, cid: existing.cid, data: data, pending: true)
+        }
         if collection.hasPrefix("app.graycard.") {
             let issues = try GeneratedLexiconValidator.validate(data, as: NSID(collection))
             if let issue = issues.first { throw NativeAccountRecordError.validation(issue.message) }
         }
-        if let existing {
-            let uri = try ATURI(existing.uri)
-            guard uri.authority == repo, uri.collection?.rawValue == collection,
-                let key = uri.recordKey, !existing.pending, let cid = existing.cid
-            else { throw NativeAccountRecordError.pendingEdit }
-            let snapshot = try await persistence.snapshot()
-            guard
-                !snapshot.outbox.contains(where: {
-                    $0.repo == repo && $0.collection == collection && $0.rkey == key
-                })
-            else { throw NativeAccountRecordError.pendingEdit }
-            try await engine.enqueuePut(
-                repo: repo, collection: collection, rkey: key, uri: uri.rawValue, record: data,
-                swapRecord: cid)
-            return NativeAccountRecord(uri: uri.rawValue, cid: cid, data: data, pending: true)
-        } else {
-            let key = await NativeRecordKey.shared.next()
-            try await engine.enqueueCreate(repo: repo, collection: collection, rkey: key, record: data)
-            return NativeAccountRecord(
-                uri: "at://\(repo)/\(collection)/\(key)", cid: nil, data: data, pending: true)
-        }
+        let key = await NativeRecordKey.shared.next()
+        try await engine.enqueueCreate(repo: repo, collection: collection, rkey: key, record: data)
+        return NativeAccountRecord(
+            uri: "at://\(repo)/\(collection)/\(key)", cid: nil, data: data, pending: true)
     }
+
+    func saveBatch(repo: String, changes: [NativeRecordChange]) async throws {
+        var edits: [SyncEngine.RecordEdit] = []
+        for change in changes {
+            if let data = change.data, change.collection.hasPrefix("app.graycard.") {
+                if let issue = try GeneratedLexiconValidator.validate(data, as: NSID(change.collection)).first
+                {
+                    throw NativeAccountRecordError.validation(issue.message)
+                }
+            }
+            if let original = change.original {
+                let uri = try ATURI(original.uri)
+                guard uri.authority == repo, uri.collection?.rawValue == change.collection,
+                    let key = uri.recordKey, let cid = original.cid, !original.pending
+                else { throw NativeAccountRecordError.pendingEdit }
+                if let data = change.data {
+                    edits.append(
+                        .put(collection: change.collection, key: key, uri: original.uri, data: data, cid: cid)
+                    )
+                } else {
+                    edits.append(
+                        .delete(collection: change.collection, key: key, uri: original.uri, cid: cid))
+                }
+            } else if let data = change.data {
+                let key = if let key = change.key { key } else { await NativeRecordKey.shared.next() }
+                edits.append(.create(collection: change.collection, key: key, data: data))
+            }
+        }
+        do { try await engine.enqueueRecordEdits(repo: repo, edits: edits) } catch PersistenceError
+            .staleCachedRecord
+        { throw NativeAccountRecordError.pendingEdit }
+    }
+}
+
+struct NativeRecordChange: Sendable {
+    let collection: String
+    var original: NativeAccountRecord?
+    var data: Data?
+    var key: String?
 }
 
 struct NativeAccountRecord: Identifiable, Hashable, Sendable {
@@ -141,14 +178,17 @@ struct NativeAccountRecord: Identifiable, Hashable, Sendable {
 
     var id: String { uri }
 
-    private var fields: [String: Any] {
+    var fields: [String: Any] {
         (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }
 
     var title: String {
-        for key in ["title", "name", "label", "alt", "method", "templateName"] {
+        let fields = fields
+        for key in ["title", "name", "label", "nickname", "alt", "method", "templateName"] {
             if let value = fields[key] as? String, !value.isEmpty { return value }
         }
+        let model = ["make", "brand", "model"].compactMap { fields[$0] as? String }.joined(separator: " ")
+        if !model.isEmpty { return model }
         if let stage = fields["stage"] as? [String: Any] {
             if let name = (stage["label"] ?? stage["name"] ?? stage["kind"]) as? String { return name }
             if let type = stage["$type"] as? String, let kind = type.split(separator: "#").last {

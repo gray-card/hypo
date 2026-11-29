@@ -29,6 +29,14 @@ struct StoreState: Codable, Sendable {
                 guard records[uri]?.cid == cid, records[uri]?.pendingOperationID == nil else {
                     throw PersistenceError.staleCachedRecord(uri: uri)
                 }
+            case let .mergeRemoteRecord(record, repo, expectedCID):
+                guard records[record.uri]?.cid == expectedCID, records[record.uri]?.pendingOperationID == nil,
+                    !outbox.values.contains(where: {
+                        $0.repo == repo && $0.collection == record.collection && $0.rkey == record.rkey
+                    })
+                else { continue }
+                records[record.uri] = record
+                kinds.append(.upsertRecord)
             case let .upsertRecord(record):
                 records[record.uri] = record
                 kinds.append(.upsertRecord)

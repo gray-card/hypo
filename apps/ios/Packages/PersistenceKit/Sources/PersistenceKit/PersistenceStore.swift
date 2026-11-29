@@ -11,6 +11,7 @@ public enum PersistenceError: Error, Equatable, Sendable {
 /// Atomic mutations accepted by a persistence store.
 public enum PersistenceMutation: Sendable {
     case requireCurrentRecord(uri: String, cid: String)
+    case mergeRemoteRecord(CachedRecord, repo: String, expectedCID: String?)
     case upsertRecord(CachedRecord)
     case removeRecord(uri: String)
     case enqueue(OutboxOperation)
