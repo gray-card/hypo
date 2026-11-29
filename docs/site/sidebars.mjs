@@ -24,6 +24,7 @@ const sidebars = {
         "iphone/meter",
         "iphone/log-a-frame",
         "iphone/development-timer",
+        "iphone/print-in-the-darkroom",
         "iphone/offline-sync",
         "iphone/privacy-and-limits",
       ],

@@ -4,19 +4,16 @@ import SwiftUI
 public struct LibraryFeatureView: View {
     @Bindable private var model: LibraryFeatureModel
     private let onOpenAccountSettings: () -> Void
-    private let onOpenWeb: ((URL) -> Void)?
     private let nativeTools: NativeLibraryTools?
     private let rootCategory: LibraryCategory?
 
     public init(
         model: LibraryFeatureModel,
         onOpenAccountSettings: @escaping () -> Void = {},
-        onOpenWeb: ((URL) -> Void)? = nil,
         nativeTools: NativeLibraryTools? = nil
     ) {
         self.model = model
         self.onOpenAccountSettings = onOpenAccountSettings
-        self.onOpenWeb = onOpenWeb
         self.nativeTools = nativeTools
         rootCategory = nil
     }
@@ -29,7 +26,6 @@ public struct LibraryFeatureView: View {
     ) {
         self.model = model
         self.onOpenAccountSettings = onOpenAccountSettings
-        onOpenWeb = nil
         self.nativeTools = nativeTools
         self.rootCategory = rootCategory
     }
@@ -77,7 +73,6 @@ public struct LibraryFeatureView: View {
                     categoryGroup("Materials", categories: [.film, .chemistry])
                     categoryGroup("Presets", categories: [.recipes])
                     if let nativeTools { nativeTools }
-                    if let onOpenWeb { webTools(open: onOpenWeb) }
                     loadFeedback
                 }
                 .padding(HypoTheme.Space.four)
@@ -88,36 +83,6 @@ public struct LibraryFeatureView: View {
         .toolbar {
             ToolbarItem(placement: .automatic) { HypoToolbarWordmark() }
         }
-    }
-
-    private func webTools(open: @escaping (URL) -> Void) -> some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: HypoTheme.Space.one) {
-                webTool("Galleries", path: "galleries", open: open)
-                webTool("Rolls and scans", path: "rolls", open: open)
-                webTool("Sessions and workflows", path: "sessions", open: open)
-                webTool("Following activity", path: "following", open: open)
-                webTool("Discover setups", path: "discover", open: open)
-                webTool("All web tools", path: "", open: open)
-            }
-            .padding(.top, HypoTheme.Space.two)
-        } label: {
-            Label("Hypo Web", systemImage: "globe").font(.headline)
-        }
-        .accessibilityIdentifier("library.web-tools")
-        .padding(.vertical, HypoTheme.Space.two)
-    }
-
-    private func webTool(_ title: String, path: String, open: @escaping (URL) -> Void) -> some View {
-        Button {
-            if let url = URL(string: "https://hypo.graycard.app/\(path)") { open(url) }
-        } label: {
-            LabeledContent(title) { Image(systemName: "arrow.up.forward.app") }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens in the Hypo Web browser.")
     }
 
     private func categoryGroup(
@@ -180,8 +145,6 @@ public struct LibraryFeatureView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let nativeTools, nativeTools.repo != nil, category != .recipes {
                         nativeTools.inventoryLink(category)
-                    } else {
-                        webLibraryLink(category)
                     }
                     warningNotice
                     if model.isLoading {
@@ -244,31 +207,6 @@ public struct LibraryFeatureView: View {
         model.items.lazy.filter { $0.category == category }.count
     }
 
-    @ViewBuilder
-    private func webLibraryLink(_ category: LibraryCategory) -> some View {
-        Group {
-            if let url = model.categoryWebURL(for: category) {
-                HStack {
-                    Text(
-                        [.film, .cameras, .lenses].contains(category)
-                            ? "Use quick actions here. Open web Hypo for full editing."
-                            : "Open web Hypo to edit these records."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(HypoTheme.ColorToken.muted)
-                    Spacer(minLength: HypoTheme.Space.two)
-                    Link(destination: url) {
-                        Label("Full editor", systemImage: "arrow.up.right.square")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44)
-                    }
-                    .accessibilityHint("Opens the current library section in web Hypo")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
     private func itemView(_ item: LibraryItem) -> some View {
         InstrumentPanel {
             VStack(alignment: .leading, spacing: HypoTheme.Space.three) {
@@ -303,9 +241,7 @@ public struct LibraryFeatureView: View {
                 }
                 .accessibilityElement(children: .combine)
 
-                if item.fieldAction != nil || model.webURL(for: item) != nil
-                    || nativeTools?.inventoryKind(item) != nil
-                {
+                if item.fieldAction != nil || nativeTools?.inventoryKind(item) != nil {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: HypoTheme.Space.two) { itemActions(item) }
                         VStack(alignment: .leading, spacing: HypoTheme.Space.two) {
@@ -334,13 +270,6 @@ public struct LibraryFeatureView: View {
         }
         if let nativeTools, nativeTools.inventoryKind(item) != nil {
             nativeTools.inventoryRecordLink(item) { await model.load() }
-        } else if let url = model.webURL(for: item) {
-            Link(destination: url) {
-                Label("Open in web Hypo", systemImage: "arrow.up.right.square")
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .tint(HypoTheme.ColorToken.muted)
         }
     }
 

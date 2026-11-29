@@ -4,7 +4,7 @@ import HypoLexicon
 import SwiftUI
 import TimerEngine
 
-/// A darkroom-safe development timer surface driven by absolute wall-clock time.
+/// A low-light development timer surface driven by absolute wall-clock time.
 public struct TimerFeatureView: View {
     private let model: TimerFeatureModel
     private let onOpenAccountSettings: () -> Void

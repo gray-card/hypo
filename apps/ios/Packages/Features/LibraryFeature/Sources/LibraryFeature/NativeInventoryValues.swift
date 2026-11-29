@@ -22,6 +22,9 @@ enum InventoryValueStyle {
             }
         }
         let units = ["maxAperture": "f-number", "defaultTemperature": "celsius", "factorStops": "stop"]
+        if key == "pushPull", definition["ref"] == .string("app.graycard.defs#measure") {
+            self = .measure("stop"); return
+        }
         if type == "object", let unit = units[key] { self = .measure(unit); return }
         self = .wire
     }

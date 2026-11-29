@@ -493,6 +493,16 @@ private actor PersonalPDSDevelopmentRecipeProvider: DevelopmentRecipeProviding {
     }
 }
 
+private struct SavedDevelopmentSequenceProvider: DevelopmentRecipeProviding {
+    let records: NativeAccountRecords
+    let sessionProvider: any SyncOAuthSessionProviding
+
+    func recipes() async throws -> [DevelopmentRecipeSelection] {
+        let session = try await sessionProvider.session()
+        return try await records.developmentSequences(repo: session.subject)
+    }
+}
+
 private struct SessionAwareSyncTransport: SyncTransport {
     let sessionProvider: any SyncOAuthSessionProviding
     let keyCustody: any DPoPKeyCustody
@@ -1870,6 +1880,9 @@ final class AppModel {
             recipe: TimerFeatureDefaults.blackAndWhiteRecipe(),
             recipeProvider: CompositeDevelopmentRecipeProvider([
                 BundledCatalogDevelopmentRecipeProvider(),
+                SavedDevelopmentSequenceProvider(
+                    records: nativeAccountRecords, sessionProvider: dependencies.syncSessionProvider
+                ),
                 PersonalPDSDevelopmentRecipeProvider(
                     store: dependencies.persistenceStore,
                     sessionProvider: dependencies.syncSessionProvider,

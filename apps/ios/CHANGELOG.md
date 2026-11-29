@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- Runs ordinary and f-stop print exposures, test strips, and saved print plans in a black-screen timer with audible and haptic cues.
+- Adds native development sequence editing, timer selection, and home and lab development history. A saved log updates linked roll milestones and chemistry usage together.
+- Removes the Library’s legacy web editor prompts and web tools menu.
+
 - Creates and logs rolls on this iPhone without an account, with frame history and roll dates kept locally.
 - Imports shot logs from CSV and TSV exports with a preview and duplicate detection.
 - Selects several shot logs or Frames archives at once, with a destination roll and review for each file.

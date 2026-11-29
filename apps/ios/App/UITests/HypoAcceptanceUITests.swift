@@ -253,6 +253,68 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["6 in reserve"].waitForExistence(timeout: 10))
     }
 
+    func testPrintTimerFStopAndBlackScreenStayDarkThroughCompletion() {
+        let app = makeApp(fixture: "synchronization", reset: true)
+        app.launch()
+        app.tabBars.buttons["Sessions"].tap()
+        element("sessions.print-timer", in: app).tap()
+        let fStop = app.buttons["F-stop"]
+        XCTAssertTrue(fStop.waitForExistence(timeout: 10))
+        fStop.tap()
+        _ = element("print.timer.stop-adjustment", in: app)
+        let enter = app.buttons["Enter darkroom"]
+        for _ in 0..<3 where !enter.isHittable { app.swipeUp() }
+        XCTAssertTrue(enter.isHittable)
+        enter.tap()
+        let run = element("print.timer.start", in: app)
+        XCTAssertEqual(run.label, "Start Exposure")
+        XCTAssertFalse(enter.isHittable)
+        let screen = XCTAttachment(screenshot: app.screenshot())
+        screen.name = "Print timer in black mode"
+        screen.lifetime = .keepAlways
+        add(screen)
+        run.tap()
+        let complete = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "Sequence complete"), object: run)
+        XCTAssertEqual(XCTWaiter.wait(for: [complete], timeout: 18), .completed)
+        XCTAssertFalse(enter.isHittable, "Completion must keep the black screen in place.")
+        let exit = element("print.timer.exit", in: app)
+        exit.press(forDuration: 1.8)
+        XCTAssertEqual(exit.label, "Exit darkroom")
+        XCTAssertFalse(
+            enter.isHittable, "Holding to exit must keep the black screen until the confirming tap.")
+        exit.tap()
+        XCTAssertTrue(enter.waitForExistence(timeout: 10))
+    }
+
+    func testNativeDevelopmentSequenceSavesWithAStage() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.development", in: app)
+        app.buttons["Development sequences"].tap()
+        app.buttons["New sequence"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Evening bath")
+        let add = app.buttons["Add stage"]
+        for _ in 0..<3 where !add.isHittable { app.swipeUp() }
+        XCTAssertTrue(add.isHittable)
+        add.tap()
+        app.buttons["Chemical Bath"].tap()
+        let stageName = app.textFields["Stage name"]
+        stageName.tap()
+        stageName.typeText("Wash")
+        let time = app.textFields["Planned time (seconds)"]
+        for _ in 0..<3 where !time.isHittable { app.swipeUp() }
+        XCTAssertTrue(time.isHittable)
+        time.tap()
+        time.typeText("120")
+        app.navigationBars["Wash"].buttons["BackButton"].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Evening bath"].waitForExistence(timeout: 10))
+    }
+
     func testNativePrintPlanShowsExposureSequenceAndCanSave() {
         let app = makeApp(fixture: "synchronization", reset: true, network: "online")
         app.launch()

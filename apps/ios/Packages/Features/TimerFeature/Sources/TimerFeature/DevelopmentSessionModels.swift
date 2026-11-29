@@ -140,6 +140,7 @@ public struct DevelopmentRecipeSelection: Codable, Identifiable, Hashable, Senda
     public var process: String
     public var stages: [DevelopmentRecipeStage]
     public var recipeURI: ATURI?
+    public var sequenceSnapshot: AppGraycardProcessDevelopmentPlanSnapshot?
     public var provenance: DevelopmentRecipeProvenance
     public var temperaturePoints: [TemperatureTimePoint]
     public var interpolationAllowed: Bool
@@ -218,7 +219,7 @@ public struct DevelopmentRecipeSelection: Codable, Identifiable, Hashable, Senda
     public var selectedTimeBasis: String {
         if usesGeneralTemperatureEstimate { return "general-estimate" }
         if usesInterpolatedTemperature { return "recipe-interpolation" }
-        return "published"
+        return sequenceSnapshot == nil ? "published" : "manual"
     }
 
     public func adjusted(to temperatureCelsius: Double) throws -> DevelopmentRecipeSelection {
@@ -733,27 +734,38 @@ public enum DevelopmentSessionRecordBuilder {
             let observation = session.observations[stage.id.rawValue]
             let isPrimary = stage.id == primary?.id
             let timeBasis = timeBasis(for: stage, isPrimary: isPrimary, session: session)
+            let original = session.recipe.stages.firstIndex(where: { $0.id == stage.id })
+                .flatMap { index -> AppGraycardProcessDevelopmentPlanStep? in
+                    guard let steps = session.recipe.sequenceSnapshot?.steps, steps.indices.contains(index)
+                    else {
+                        return nil
+                    }
+                    return steps[index]
+                }
             return AppGraycardProcessDevelopSessionStep(
                 roles: stage.chemistryRoles.map { AppGraycardDefsChemistryRole($0) },
                 name: stage.name,
-                recipe: stage.id == primary?.id ? session.recipe.recipeURI : nil,
-                kind: stageKind(for: stage),
-                chemistries: stage.chemistry.map { [$0] },
+                recipe: original?.recipe ?? (isPrimary ? session.recipe.recipeURI : nil),
+                kind: original?.kind ?? stageKind(for: stage),
+                chemistries: original?.chemistries ?? stage.chemistry.map { [$0] },
                 dilution: stage.dilution,
-                temperatureSetpoint: measure(stage.targetTemperatureCelsius, unit: "degC"),
+                temperatureSetpoint: original?.temperatureSetpoint
+                    ?? measure(stage.targetTemperatureCelsius, unit: "degC"),
                 actualTemperature: measure(observation?.actualTemperatureCelsius, unit: "degC"),
                 publishedTimeSeconds: timeBasis == .published
                     ? seconds(stage.publishedDuration) : nil,
                 plannedTimeSeconds: seconds(stage.publishedDuration),
                 timeBasis: timeBasis,
                 actualTimeSeconds: seconds(observation?.actualDuration),
-                agitationScheme: stage.selectedAgitation.map(agitationScheme),
+                agitationMethod: original?.agitationMethod,
+                agitationScheme: original?.agitationScheme ?? stage.selectedAgitation.map(agitationScheme),
+                volumeMl: original?.volumeMl,
                 notes: stageNotes(
                     for: stage,
                     primaryStageID: primary?.id,
                     session: session,
                     observation: observation
-                )
+                ) ?? original?.notes
             )
         }
         let record = AppGraycardProcessDevelopSessionMain(
@@ -761,6 +773,11 @@ public enum DevelopmentSessionRecordBuilder {
             createdAt: ATProtoDate(finishedAt),
             filmRolls: session.linkedFilmRolls.isEmpty ? nil : session.linkedFilmRolls,
             steps: steps,
+            developmentPlan: session.recipe.sequenceSnapshot.flatMap { _ in
+                session.recipe.provenance.sourceURI
+            },
+            developmentPlanSnapshot: session.recipe.sequenceSnapshot,
+            tankType: session.recipe.sequenceSnapshot?.tankType,
             provenance: AppGraycardDefsProvenance(
                 source: "manual",
                 confidence: .certain,
@@ -782,9 +799,9 @@ public enum DevelopmentSessionRecordBuilder {
 
     private static func measure(_ value: Double?, unit: String) -> AppGraycardDefsMeasure? {
         guard let value, value.isFinite else { return nil }
-        let scale = 2
+        let scale = 100
         return AppGraycardDefsMeasure(
-            value: Int((value * pow(10, Double(scale))).rounded()),
+            value: Int((value * Double(scale)).rounded()),
             unit: unit,
             scale: scale
         )
@@ -822,7 +839,7 @@ public enum DevelopmentSessionRecordBuilder {
         session: TimerFeatureSessionState
     ) -> AppGraycardProcessDevelopSessionTimeBasis? {
         guard stage.publishedDuration != nil else { return nil }
-        guard isPrimary else { return .published }
+        guard isPrimary else { return session.recipe.sequenceSnapshot == nil ? .published : .manual }
         return AppGraycardProcessDevelopSessionTimeBasis(session.recipe.selectedTimeBasis)
     }
 

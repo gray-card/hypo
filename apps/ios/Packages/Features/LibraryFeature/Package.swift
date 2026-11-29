@@ -19,6 +19,7 @@ let package = Package(
         .package(path: "../../PersistenceKit"),
         .package(path: "../../SyncKit"),
         .package(path: "../LoggerFeature"),
+        .package(path: "../TimerFeature"),
     ],
     targets: [
         .target(
@@ -31,6 +32,7 @@ let package = Package(
                 "PersistenceKit",
                 "SyncKit",
                 "LoggerFeature",
+                "TimerFeature",
             ],
             resources: [
                 .copy("Resources/HypoSceneSearchEngine.js"), .copy("Resources/HypoProfileFilterEngine.js"),

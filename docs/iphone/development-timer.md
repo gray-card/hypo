@@ -5,7 +5,7 @@ description: Follow a staged recipe and retain planned and observed processing v
 
 # Run a development timer
 
-Open **Timer** and select a recipe. Recipes may come from the bundled catalog, your own `app.graycard.catalog.devRecipe` records, or the built-in black-and-white fallback. The source badge identifies which recipe supplied the plan.
+Open **Sessions → Develop film** and select a recipe. Recipes may come from the bundled catalog, your own `app.graycard.catalog.devRecipe` records, or the built-in black-and-white fallback. The source badge identifies where the plan came from.
 
 Review the chemistry stages, temperature, duration, and agitation instructions before starting. The recipe keeps combined baths, such as monobath and blix, as one stage with multiple chemical roles. Black-and-white, C-41, and E-6 recipes retain the other baths required by their process instead of reducing the session to the developer alone.
 
@@ -38,3 +38,9 @@ Hypo writes the session after the final required manual stage is complete and ev
 Completion is keyed to the timer run, so reopening or retrying the same completed run does not create a second development session. A linked roll can advance to developed-at-home through the same semantic update boundary used by the logger.
 
 Darkroom mode reduces non-red light in the timer interface. It cannot control light emitted by system sheets, notifications, or other apps, so it is not a substitute for normal safelight practice.
+
+## Save a sequence or log past work
+
+Open **Sessions → Development sequences and history**. Create a sequence with ordered baths, chemistry, dilution, temperature, time, and agitation. A saved sequence with a timed stage also appears in the development timer’s recipe picker.
+
+Open **Development history** to log a completed batch or a lab service. For a batch, select a saved sequence and copy its stages, then enter your actual observations. The session keeps a snapshot of the sequence. Linked roll milestones and chemistry usage update with the log.

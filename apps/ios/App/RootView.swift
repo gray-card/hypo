@@ -4,7 +4,6 @@ import HypoLexicon
 import LoggerFeature
 import LibraryFeature
 import MeterFeature
-import SafariServices
 import SettingsFeature
 import SwiftUI
 import SyncStatusFeature
@@ -14,7 +13,6 @@ struct RootView: View {
     @Bindable var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var syncStatusIsPresented = false
-    @State private var webDestination: WebDestination?
     @State private var deviceRollsPresented = false
 
     private var nativeLibraryTools: NativeLibraryTools {
@@ -45,6 +43,7 @@ struct RootView: View {
             NavigationStack(path: $model.sessionsPath) {
                 SessionsHomeView(
                     model: model,
+                    nativeLibraryTools: nativeLibraryTools,
                     onOpenAccountSettings: { model.isSettingsPresented = true }
                 )
                 .navigationDestination(for: AppModel.SessionDestination.self) { destination in
@@ -100,7 +99,6 @@ struct RootView: View {
                 LibraryFeatureView(
                     model: model.libraryModel,
                     onOpenAccountSettings: { model.isSettingsPresented = true },
-                    onOpenWeb: { webDestination = WebDestination(url: $0) },
                     nativeTools: nativeLibraryTools
                 )
                 .toolbar { appToolbar }
@@ -170,10 +168,6 @@ struct RootView: View {
             }
             .hypoAppearance(.standard)
             .preferredColorScheme(.dark)
-        }
-        .sheet(item: $webDestination) { destination in
-            HypoWebBrowser(url: destination.url)
-                .ignoresSafeArea()
         }
         .sheet(isPresented: $deviceRollsPresented) {
             NavigationStack {
@@ -292,25 +286,9 @@ struct RootView: View {
     }
 }
 
-private struct WebDestination: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
-
-private struct HypoWebBrowser: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context _: Context) -> SFSafariViewController {
-        let controller = SFSafariViewController(url: url)
-        controller.dismissButtonStyle = .close
-        return controller
-    }
-
-    func updateUIViewController(_: SFSafariViewController, context _: Context) {}
-}
-
 private struct SessionsHomeView: View {
     @Bindable var model: AppModel
+    let nativeLibraryTools: NativeLibraryTools
     let onOpenAccountSettings: () -> Void
 
     var body: some View {
@@ -333,6 +311,17 @@ private struct SessionsHomeView: View {
                             systemImage: "timer"
                         )
                     }
+                    NavigationLink {
+                        PrintTimerView()
+                    } label: {
+                        InstrumentPanel {
+                            Label("Print in the darkroom", systemImage: "printer")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sessions.print-timer")
+                    nativeLibraryTools.developmentRecordsLink()
                     if model.loggerModel == nil, !model.isLoadingAccountData {
                         Button("Manage account access", action: onOpenAccountSettings)
                             .font(.footnote.weight(.semibold))

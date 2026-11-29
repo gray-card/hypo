@@ -1,6 +1,7 @@
 import Foundation
 import HypoLexicon
 import SwiftUI
+import TimerFeature
 
 struct NativePrintStep: View {
     @Binding var step: PrintExposure
@@ -9,12 +10,14 @@ struct NativePrintStep: View {
     let repo: String
     let store: NativeAccountRecords
     let precedingBase: String?
-    @State private var scenes: [NativeAccountRecord] = []
+    @State private var regions: [NativeAccountRecord] = []
+    @State private var subjects: [NativeAccountRecord] = []
 
     var body: some View {
         Form {
             Section {
                 PrintDurationField(label: "Exposure (seconds)", value: $step.durationMs)
+                PrintStopAdjustment(milliseconds: $step.durationMs)
                 if step.action == .dodge {
                     if let precedingBase, step.baseId != precedingBase {
                         Button("Use previous base") { step.baseId = precedingBase }
@@ -26,14 +29,19 @@ struct NativePrintStep: View {
                 }
                 TextField("Contrast grade", text: binding(\.grade))
             }
+            DisclosureGroup("Color-head filtration") {
+                filtration("Cyan", channel: \.cyan)
+                filtration("Magenta", channel: \.magenta)
+                filtration("Yellow", channel: \.yellow)
+            }
             if let photo, let url = photo.imageURL(repo: repo, pds: pds) {
                 NativePrintCanvas(
                     url: url, photo: photo,
                     regions: Binding(
                         get: { step.selections ?? [] }, set: { step.selections = $0 }))
-                if !scenes.isEmpty {
+                if !regions.isEmpty {
                     Menu("Reuse a scene region", systemImage: "square.on.square") {
-                        ForEach(scenes) { scene in
+                        ForEach(regions) { scene in
                             Button(scene.title == "Untitled" ? scene.field("kind").capitalized : scene.title)
                             {
                                 if let region = NativePrintPlan.reusedRegion(scene) {
@@ -50,6 +58,7 @@ struct NativePrintStep: View {
             DisclosureGroup("Instructions") {
                 TextField("Step label", text: binding(\.label))
                 TextField("Target", text: binding(\.targetLabel))
+                if !subjects.isEmpty || step.targetNode != nil { subjectPicker }
                 TextField("Mask or tool", text: binding(\.toolNote))
                 TextField("Notes", text: binding(\.notes), axis: .vertical)
             }
@@ -58,18 +67,50 @@ struct NativePrintStep: View {
         .task(id: photo?.uri) { await loadRegions() }
     }
 
+    private var subjectPicker: some View {
+        Picker("Scene subject", selection: $step.targetNode) {
+            Text("None").tag(nil as ATURI?)
+            if let current = step.targetNode, !subjects.contains(where: { $0.uri == current.rawValue }) {
+                Text("Linked subject").tag(Optional(current))
+            }
+            ForEach(subjects) { subject in
+                Text(subject.title == "Untitled" ? subject.childField("type", key: "label") : subject.title)
+                    .tag(try? ATURI(subject.uri))
+            }
+        }
+    }
+
+    private func filtration(
+        _ name: String, channel: WritableKeyPath<AppGraycardProcessPrintSessionFiltration, Int?>
+    ) -> some View {
+        TextField(
+            name,
+            value: .init(
+                get: { step.filtration?[keyPath: channel] },
+                set: { value in
+                    var filters = step.filtration ?? .init()
+                    filters[keyPath: channel] = value
+                    step.filtration = filters == .init() ? nil : filters
+                }), format: .number)
+    }
+
     private func binding(_ path: WritableKeyPath<PrintExposure, String?>) -> Binding<String> {
         .init(get: { step[keyPath: path] ?? "" }, set: { step[keyPath: path] = $0.isEmpty ? nil : $0 })
     }
 
     private func loadRegions() async {
-        guard let photo else { return }
+        guard let photo else { regions = []; subjects = []; return }
         let collection = "app.graycard.scene.region"
+        async let records = store.sceneSearchRecords(repo: repo)
         try? await store.updateCache(repo: repo, collection: collection)
         let cached = try? await store.cached(repo: repo, collection: collection)
-        scenes = (cached ?? []).filter {
+        let scene = (try? await records) ?? []
+        guard !Task.isCancelled else { return }
+        regions = (cached ?? []).filter {
             $0.field("photo") == photo.uri && NativePrintPlan.reusedRegion($0) != nil
         }
+        let graphs = Set(scene.filter { $0.field("subject") == photo.uri }.map(\.uri))
+        subjects = scene.filter { graphs.contains($0.field("scene")) && !$0.field("label").isEmpty }
     }
 }
 
@@ -177,6 +218,9 @@ private struct NativePrintCanvas: View {
             }
             if !regions.isEmpty {
                 DisclosureGroup(regions.count == 1 ? "1 region" : "\(regions.count) regions") {
+                    Button("Undo last selection", systemImage: "arrow.uturn.backward") {
+                        _ = regions.popLast()
+                    }
                     ForEach(regions.indices, id: \.self) { index in
                         if regions.indices.contains(index) {
                             NavigationLink(regions[index].kind.rawValue.capitalized) {

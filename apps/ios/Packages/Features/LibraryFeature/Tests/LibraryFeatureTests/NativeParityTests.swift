@@ -70,6 +70,9 @@ import Testing
     let timeline = try NativePrintPlan.timeline(plan)
     #expect(timeline.map(\.start) == [0, 3_000, 10_000])
     #expect(timeline.map(\.end) == [10_000, 5_000, 14_000])
+    let stages = try NativePrintPlan.timerStages(plan)
+    #expect(stages.map(\.milliseconds) == [10_000, 4_000])
+    #expect(stages.first?.cues.map(\.milliseconds) == [3_000, 5_000])
     plan.exposures[1].startOffsetMs = 9_000
     #expect(throws: NativeAccountRecordError.self) { try NativePrintPlan.timeline(plan) }
 }

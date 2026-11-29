@@ -187,7 +187,7 @@ import TimerEngine
     #expect(steps[0]["kind"] as? String == "chemical-bath")
     let temperature = try #require(steps[0]["actualTemperature"] as? [String: Any])
     #expect(temperature["value"] as? Int == 2_040)
-    #expect(temperature["scale"] as? Int == 2)
+    #expect(temperature["scale"] as? Int == 100)
     #expect(steps[0]["publishedTimeSeconds"] as? Int == 60)
     #expect(steps[0]["plannedTimeSeconds"] as? Int == 60)
     #expect(steps[0]["timeBasis"] as? String == "published")

@@ -1,6 +1,7 @@
 import Foundation
 import HypoLexicon
 import SwiftUI
+import TimerFeature
 
 typealias PrintPlan = AppGraycardPrintExposurePlanMain
 typealias PrintExposure = AppGraycardPrintExposurePlanExposure
@@ -64,6 +65,31 @@ enum NativePrintPlan {
         }
     }
 
+    static func timerStages(_ plan: PrintPlan) throws -> [PrintTimerStage] {
+        _ = try timeline(plan)
+        return plan.exposures.filter { $0.action != .dodge }.map { step in
+            let dodges = plan.exposures.filter { $0.action == .dodge && $0.baseId == step.id }
+            let cues = dodges.flatMap { dodge -> [PrintTimerStage.Cue] in
+                let offset = dodge.startOffsetMs ?? 0
+                let target = dodge.targetLabel ?? dodge.label ?? "marked region"
+                return [
+                    .init(milliseconds: offset, instruction: "Dodge \(target)"),
+                    .init(milliseconds: offset + dodge.durationMs, instruction: "End dodge on \(target)"),
+                ].filter { $0.milliseconds < step.durationMs }
+            }
+            let label = step.label ?? step.action.rawValue.capitalized
+            let name = step.grade.map { "\(label), grade \($0)" } ?? label
+            let filters = [
+                ("Cyan", step.filtration?.cyan), ("Magenta", step.filtration?.magenta),
+                ("Yellow", step.filtration?.yellow),
+            ].compactMap { label, value in value.map { "\(label) \($0)" } }
+            let detail = ([step.targetLabel, step.toolNote, step.notes].compactMap { $0 } + filters).joined(
+                separator: "\n")
+            return .init(
+                name: name, milliseconds: step.durationMs, detail: detail.isEmpty ? nil : detail, cues: cues)
+        }
+    }
+
     static func validRegion(_ region: PrintSelection) -> Bool {
         let required = ["brush": 1, "polygon": 3, "ellipse": 2, "linear-gradient": 2]
         guard let minimum = required[region.kind.rawValue], (minimum...256).contains(region.points.count)
@@ -107,15 +133,20 @@ struct NativePrintPlans: View {
     let store: NativeAccountRecords
     @State private var plans: [NativeAccountRecord] = []
     @State private var editing: PrintEditRequest?
+    @State private var logging: NativeAccountRecord?
+    @State private var deleting: NativeAccountRecord?
+    @State private var actionError: String?
     @State private var error = false
     @State private var loading = true
 
     var body: some View {
         List {
+            NavigationLink("Print timer") { PrintTimerView() }
             NavigationLink("Print sessions") {
                 NativeInventoryList(kind: .printSessions, repo: repo, store: store)
             }
             if error { Text("Couldn’t refresh. Pull down to try again.").font(.footnote) }
+            if let actionError { Text(actionError).font(.footnote).foregroundStyle(.red) }
             ForEach(plans) { plan in
                 Button {
                     editing = .init(record: plan)
@@ -126,6 +157,16 @@ struct NativePrintPlans: View {
                     }
                 }
                 .disabled(plan.pending)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button("Delete", role: .destructive) { deleting = plan }.disabled(plan.pending)
+                    Button("Log print") { logging = plan }.tint(.indigo).disabled(plan.pending)
+                }
+                .contextMenu {
+                    Button("Log print", systemImage: "square.and.pencil") { logging = plan }
+                        .disabled(plan.pending)
+                    Button("Delete plan", systemImage: "trash", role: .destructive) { deleting = plan }
+                        .disabled(plan.pending)
+                }
             }
             if plans.isEmpty, !loading, !error {
                 ContentUnavailableView("No print plans", systemImage: "printer")
@@ -143,8 +184,32 @@ struct NativePrintPlans: View {
                 await cached()
             }
         }
+        .sheet(item: $logging) { plan in
+            NativeInventoryEditor(
+                kind: .printSessions, repo: repo, store: store, original: nil,
+                seed: [
+                    "exposurePlan": .string(plan.uri), "finishedAt": .string(ATProtoDate(Date()).rawValue),
+                ]
+            ) { _ in }
+        }
+        .confirmationDialog(
+            "Delete this print plan?",
+            isPresented: .init(
+                get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting
+        ) { plan in
+            Button("Delete plan", role: .destructive) { Task { await remove(plan) } }
+        }
         .task(id: repo) { await refresh() }
         .refreshable { await refresh() }
+    }
+
+    private func remove(_ plan: NativeAccountRecord) async {
+        do {
+            try await store.saveBatch(
+                repo: repo, changes: [.init(collection: NativePrintPlan.collection, original: plan)])
+            actionError = nil
+            await cached()
+        } catch { actionError = error.localizedDescription }
     }
 
     private func cached() async {
@@ -256,6 +321,13 @@ private struct NativePrintPlanEditor: View {
                         Label("Add exposure", systemImage: "plus")
                     }
                     .disabled(plan.exposures.count >= 48)
+                }
+                if let stages = try? NativePrintPlan.timerStages(plan) {
+                    NavigationLink {
+                        PrintTimerView(sequence: stages)
+                    } label: {
+                        Label("Run exposure sequence", systemImage: "timer")
+                    }
                 }
                 DisclosureGroup("Test strips and notes", isExpanded: $advanced) {
                     NativePrintTestStrips(strips: $plan.testStrips)

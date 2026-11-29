@@ -21,6 +21,10 @@ struct InventoryKind: Identifiable, Hashable {
     static let roll = Self(id: "filmRoll", title: "Film rolls", model: "filmStock", modelKey: "stock")
     static let maintenance = Self(id: "app.graycard.process.maintenanceSession", title: "Maintenance")
     static let shoots = Self(id: "app.graycard.session.capture", title: "Shoots")
+    static let developmentPlans = Self(
+        id: "app.graycard.process.developmentPlan", title: "Development sequences")
+    static let developmentSessions = Self(
+        id: "app.graycard.process.developSession", title: "Development history")
     static let printSessions = Self(id: "app.graycard.process.printSession", title: "Print sessions")
     static let galleryDefaults = Self(id: "app.graycard.gallery.defaults", title: "Gallery defaults")
     static let equipment: [Self] = [
@@ -42,20 +46,43 @@ struct InventoryKind: Identifiable, Hashable {
     var fields: [InventoryField] {
         guard let nsid = try? NSID(collection) else { return [] }
         let schema = GeneratedLexiconValidator.editorFields(for: nsid)
-        let managed: Set<String> = ["createdAt", "updatedAt", "provenance", "fieldProvenance"]
-        let primary = ["name", "make", "brand", "model", modelKey, "nickname", "label", "quantity", "format"]
+        var managed: Set<String> = [
+            "createdAt", "updatedAt", "provenance", "fieldProvenance", "exposurePlanSnapshot",
+        ]
+        let isDevelopment = self == .developmentPlans || self == .developmentSessions
+        if isDevelopment { managed.formUnion(["steps", "developmentPlanSnapshot"]) }
+        let primary: [String]
+        if isDevelopment {
+            primary = [
+                "name", "developmentLocation", "process", "filmRolls", "developmentPlan", "tankType",
+                "finishedAt",
+            ]
+        } else if self == .printSessions {
+            primary = [
+                "printProcess", "printMethod", "exposurePlan", "subject", "filmRoll", "paper",
+                "exposureTimeSeconds", "grade", "copies", "finishedAt",
+            ]
+        } else {
+            primary = ["name", "make", "brand", "model", modelKey, "nickname", "label", "quantity", "format"]
+        }
         let candidates = schema.properties.compactMap { key, value -> InventoryField? in
             guard !managed.contains(key), case .object(let definition) = value,
                 case .string(let type)? = definition["type"]
             else { return nil }
+            let choiceOptions = isDevelopment ? NativeDevelopmentFields.choices[key] : nil
             let options: [String]
-            if case .array(let values)? = definition["knownValues"] {
+            if let choiceOptions {
+                options = choiceOptions
+            } else if case .array(let values)? = definition["knownValues"] {
                 options = values.compactMap { if case .string(let value) = $0 { value } else { nil } }
             } else {
                 options = []
             }
             let format = if case .string(let value)? = definition["format"] { value } else { nil as String? }
-            let target = key == modelKey ? catalog?.collection : Self.referenceCollections[key]
+            let target =
+                key == "subject" && self == .printSessions
+                ? "social.grain.photo"
+                : (key == modelKey ? catalog?.collection : Self.referenceCollections[key])
             let isURIList: Bool
             if case .object(let item)? = definition["items"], case .string("at-uri")? = item["format"] {
                 isURIList = true
@@ -63,7 +90,7 @@ struct InventoryKind: Identifiable, Hashable {
                 isURIList = false
             }
             return InventoryField(
-                key: key, type: type, format: format,
+                key: key, type: choiceOptions == nil ? type : "string", format: format,
                 options: options, target: target, required: schema.required.contains(key),
                 basicOrder: primary.firstIndex(of: key), isURIList: isURIList,
                 valueStyle: InventoryValueStyle(key: key, definition: definition, type: type))
@@ -80,7 +107,7 @@ struct InventoryKind: Identifiable, Hashable {
         "lens": "app.graycard.instance.lens", "shoot": "app.graycard.session.capture",
         "filmRoll": "app.graycard.instance.filmRoll", "stockpile": "app.graycard.instance.filmStockpile",
         "storageLocation": "app.graycard.instance.storageLocation", "lab": "app.graycard.instance.labAccount",
-        "developedWith": "app.graycard.process.developSession",
+        "developedWith": "app.graycard.instance.chemistry",
         "cameras": "app.graycard.instance.camera", "lenses": "app.graycard.instance.lens",
         "filmBacks": "app.graycard.instance.filmBack", "filters": "app.graycard.instance.filter",
         "rolls": "app.graycard.instance.filmRoll", "sourcePhoto": "social.grain.photo",
@@ -88,6 +115,8 @@ struct InventoryKind: Identifiable, Hashable {
         "printer": "app.graycard.instance.printer", "lightSource": "app.graycard.instance.lightSource",
         "exposurePlan": "app.graycard.print.exposurePlan", "paper": "app.graycard.catalog.paperType",
         "workflowTemplate": "app.graycard.workflow.template",
+        "filmRolls": "app.graycard.instance.filmRoll",
+        "developmentPlan": "app.graycard.process.developmentPlan",
     ]
 }
 
@@ -107,6 +136,13 @@ struct InventoryField: Identifiable {
         switch key {
         case "type": "Model"
         case "stock": "Film stock"
+        case "developmentPlan": "Processing sequence"
+        case "subject": "Reference photo"
+        case "exposureTimeSeconds": "Exposure (seconds)"
+        case "developmentLocation": "Developed at"
+        case "labService": "Lab name"
+        case "tankType": "Tank or processor"
+        case "pushPull": "Push or pull (stops)"
         case "shotAtIso": "Exposure index"
         case "volumeMl": "Starting volume (mL)"
         case "volumeRemainingMl": "Remaining volume (mL)"
@@ -200,20 +236,61 @@ struct NativeInventoryList: View {
         .searchable(text: $search)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add record", systemImage: "plus") { editor = .init(original: nil) }
+                if kind == .developmentSessions {
+                    Menu("Log development", systemImage: "plus") {
+                        Button("Log development batch") { developmentSeed("home") }
+                        Button("Log lab development") { developmentSeed("lab") }
+                    }
+                } else {
+                    Button(kind == .developmentPlans ? "New sequence" : "Add record", systemImage: "plus") {
+                        editor = .init(
+                            original: nil, seed: defaultSeed)
+                    }
+                }
             }
         }
         .sheet(item: $editor) { request in
             NativeInventoryEditor(
                 kind: kind, repo: repo, store: store, original: request.original,
-                seed: subject.map { ["subject": .string($0)] } ?? [:]
+                seed: request.seed.merging(subject.map { ["subject": .string($0)] } ?? [:]) { value, _ in
+                    value
+                }
             ) { _ in await load() }
         }
         .task(id: repo) { await reload() }
         .refreshable { await reload() }
     }
 
+    private var defaultSeed: [String: JSONValue] {
+        switch kind {
+        case .developmentPlans: ["process": .string("bw")]
+        case .printSessions:
+            [
+                "printProcess": .string("silver-gelatin"), "printMethod": .string("enlargement"),
+                "copies": .number(1),
+            ]
+        default: [:]
+        }
+    }
+
+    private func developmentSeed(_ location: String) {
+        editor = .init(
+            original: nil,
+            seed: [
+                "developmentLocation": .string(location),
+                "process": .string(location == "lab" ? "c41" : "bw"),
+                "finishedAt": .string(ATProtoDate(Date()).rawValue),
+            ])
+    }
+
     private func title(_ entry: NativeAccountRecord) -> String {
+        if kind == .developmentSessions {
+            let process = entry.field("process").uppercased()
+            let lab = entry.field("labService")
+            let date = (try? ATProtoDate(entry.field("finishedAt")).date)?.formatted(
+                date: .abbreviated, time: .omitted)
+            return [process, lab, date ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         if entry.title != "Untitled" { return entry.title }
         return models[entry.field(kind.modelKey)]
             ?? (entry.field("kind").isEmpty ? kind.title : entry.field("kind"))
@@ -249,6 +326,7 @@ struct NativeInventoryList: View {
 private struct InventoryEditorRequest: Identifiable {
     let id = UUID()
     let original: NativeAccountRecord?
+    var seed: [String: JSONValue] = [:]
 }
 
 struct NativeInventoryRecordRoute: View {
@@ -346,8 +424,12 @@ private struct NativeInventoryDetail: View {
 
     private func remove() async {
         do {
-            try await store.saveBatch(
-                repo: repo, changes: [.init(collection: kind.collection, original: record)])
+            if kind == .developmentSessions {
+                _ = try await store.saveDevelopment(repo: repo, existing: record, data: nil)
+            } else {
+                try await store.saveBatch(
+                    repo: repo, changes: [.init(collection: kind.collection, original: record)])
+            }
             await onChange()
             dismiss()
         } catch { failure = error.localizedDescription }

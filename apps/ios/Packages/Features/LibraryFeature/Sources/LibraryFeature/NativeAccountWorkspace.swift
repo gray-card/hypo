@@ -34,7 +34,7 @@ public enum NativeAccountWorkspaceKind: String, CaseIterable, Identifiable, Send
         case .inventory, .printing: []
         case .galleries: [.gallery, .photo]
         case .scans: [.scanning, .scanSetup]
-        case .workflows: [.workflowRun, .workflowTemplate, .developmentPlan]
+        case .workflows: [.workflowRun, .workflowTemplate]
         case .setups: [.setup]
         }
     }
@@ -71,6 +71,12 @@ public struct NativeLibraryTools: View {
             }
             if let repo {
                 NavigationLink {
+                    NativeDevelopmentRecordsView(repo: repo, store: records)
+                } label: {
+                    row("Development", icon: "flask")
+                }
+                .buttonStyle(.plain)
+                NavigationLink {
                     NativeSceneSearchView(repo: repo) { try await photoSearch(repo: repo) }
                 } label: {
                     row("Search photos", icon: "magnifyingglass")
@@ -102,6 +108,17 @@ public struct NativeLibraryTools: View {
                 row("Discover", icon: "safari")
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
+    public func developmentRecordsLink() -> some View {
+        if let repo {
+            NavigationLink {
+                NativeDevelopmentRecordsView(repo: repo, store: records)
+            } label: {
+                row("Development sequences and history", icon: "flask")
+            }
         }
     }
 
@@ -203,7 +220,6 @@ enum WorkspaceCollection: String, Identifiable, Sendable {
     case scanSetup = "app.graycard.instance.scanSetup"
     case workflowRun = "app.graycard.workflow.run"
     case workflowTemplate = "app.graycard.workflow.template"
-    case developmentPlan = "app.graycard.process.developmentPlan"
     case setup = "app.graycard.setup"
 
     var id: String { rawValue }
@@ -215,7 +231,6 @@ enum WorkspaceCollection: String, Identifiable, Sendable {
         case .scanSetup: "Scan setups"
         case .workflowRun: "Workflow runs"
         case .workflowTemplate: "Templates"
-        case .developmentPlan: "Development plans"
         case .setup: "Published setups"
         }
     }
@@ -226,7 +241,7 @@ enum WorkspaceCollection: String, Identifiable, Sendable {
         case .photo: "alt"
         case .scanning: nil
         case .workflowRun: "label"
-        case .scanSetup, .workflowTemplate, .developmentPlan, .setup: "name"
+        case .scanSetup, .workflowTemplate, .setup: "name"
         }
     }
 
