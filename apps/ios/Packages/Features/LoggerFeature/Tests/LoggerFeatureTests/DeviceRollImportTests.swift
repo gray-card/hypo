@@ -72,3 +72,86 @@ import Testing
     await #expect(throws: ExposureImport.Failure.self) { try await logger.importExposures(collision) }
     #expect(try await store.exposures(roll: roll.uri).count == 2)
 }
+
+@Test func framesShootPlannerUsesSharedGapAndLocationRules() throws {
+    let roll = ActiveRoll(
+        uri: try ATURI("at://did:example:test/app.graycard.instance.filmRoll/roll"),
+        label: "Day trip", stockName: "HP5 Plus"
+    )
+    let data = Data(
+        """
+        {"frames":[
+         {"number":3,"createdAt":"2026-11-29T16:01:00Z","latitude":42,"longitude":-77},
+         {"number":2,"createdAt":"2026-11-29T16:00:00Z","latitude":43,"longitude":-77},
+         {"number":1,"createdAt":"2026-11-28T16:00:00Z","latitude":43,"longitude":-77},
+         {"number":4,"createdAt":"2026-11-29T16:02:00Z","latitude":42,"longitude":-77},
+         {"number":5,"createdAt":"2026-11-29T16:03:00Z","latitude":42,"longitude":-77},
+         {"number":6,"createdAt":"2026-11-29T16:04:00Z","latitude":42,"longitude":-77}
+        ]}
+        """.utf8
+    )
+    let source = try ExposureImport(framesData: data, roll: roll)
+    let timed = try FramesShootPlanner.propose(for: source, sensitivity: .balanced, useLocation: false)
+    #expect(timed.map { $0.rows.map(\.draft.frameNumber) } == [[1], [2, 3, 4, 5, 6]])
+    #expect(timed.last?.boundaryBefore?.distanceKm == nil)
+
+    let spatial = try FramesShootPlanner.propose(for: source, sensitivity: .balanced, useLocation: true)
+    #expect(spatial.map { $0.rows.map(\.draft.frameNumber) } == [[1], [2], [3, 4, 5, 6]])
+    #expect((spatial.last?.boundaryBefore?.distanceKm ?? 0) > 100)
+    let last = try #require(spatial.last)
+    let record = try last.record(rows: last.rows, roll: roll, createdAt: ATProtoDate(Date()))
+    let shoot = try JSONDecoder().decode(AppGraycardSessionCaptureMain.self, from: record)
+    #expect(shoot.rolls == [roll.uri])
+    #expect(shoot.startedAt?.rawValue == "2026-11-29T16:01:00Z")
+    #expect(shoot.endedAt?.rawValue == "2026-11-29T16:04:00Z")
+    #expect(shoot.places == nil)
+}
+
+@MainActor
+@Test func framesImportQueuesShootsWithStableExposureReferences() async throws {
+    let roll = ActiveRoll(
+        uri: try ATURI("at://did:example:test/app.graycard.instance.filmRoll/roll"),
+        label: "Walk", stockName: "HP5 Plus"
+    )
+    let source = try ExposureImport(
+        framesData: Data(#"{"frames":[{"number":3,"id":"existing"},{"number":4,"id":"new"}]}"#.utf8),
+        roll: roll
+    )
+    let store = ImportCaptureStore(
+        existing: ExposureDetail(
+            uri: try ATURI("at://did:example:test/app.graycard.instance.exposure/existing"),
+            draft: source.rows[0].draft, createdAt: ATProtoDate(Date()), sourceIdentifier: "frames:existing"
+        ))
+    let model = LoggerFeatureModel(activeRoll: roll, writer: store, frameDetailStore: store)
+    let proposal = FramesShootProposal(rows: source.rows, label: "Morning walk")
+    #expect(try await model.importExposures(source, shoots: [proposal]) == 1)
+    let batches = await store.batches
+    #expect(batches.count == 1)
+    let batch = try #require(batches.first)
+    let (key, payload) = try #require(batch.shoots.first)
+    let shoot = try JSONDecoder().decode(AppGraycardSessionCaptureMain.self, from: payload)
+    let exposure = try JSONDecoder().decode(
+        AppGraycardInstanceExposureMain.self, from: #require(batch.exposures.first))
+    #expect(shoot.label == "Morning walk")
+    #expect(exposure.shoot?.recordKey == key)
+    #expect(exposure.shoot?.authority == roll.uri.authority)
+    #expect(exposure.frameNumber == 4)
+    #expect(exposure.sourceIdentifier == "frames:new")
+}
+
+private actor ImportCaptureStore: ShootImportWriting, FrameDetailStoring {
+    typealias Batch = (shoots: [(key: String, data: Data)], exposures: [Data])
+    private let existing: ExposureDetail
+    private(set) var batches: [Batch] = []
+
+    init(existing: ExposureDetail) { self.existing = existing }
+
+    func createImportedShoots(shoots: [(key: String, data: Data)], exposures: [Data]) {
+        batches.append((shoots, exposures))
+    }
+
+    func createExposure(record _: Data) throws { throw LoggerError.frameDetailsUnavailable }
+    func updateExposure(uri _: ATURI, record _: Data) throws { throw LoggerError.frameDetailsUnavailable }
+    func exposures(roll _: ATURI) -> [ExposureDetail] { [existing] }
+    func exposures(roll _: ATURI, frameNumber _: Int) -> [ExposureDetail] { [existing] }
+}

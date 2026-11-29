@@ -121,6 +121,121 @@ actor NativeCommunityRecords {
         return setups.records.map { NativeCommunityEntry(photographer: person, record: $0) }
     }
 
+    func photoSearch(_ person: NativePhotographer) async throws -> NativeSceneSearchView.Photos {
+        let pds = try await repository(person.did)
+        let collections = [
+            WorkspaceCollection.photo.rawValue, WorkspaceCollection.gallery.rawValue,
+            "social.grain.gallery.item",
+            NativeSceneAnalysis.graph, NativeSceneAnalysis.node, NativeSceneAnalysis.edge,
+        ]
+        let batches = try await withThrowingTaskGroup(of: (String, [NativeAccountRecord]).self) { group in
+            for collection in collections {
+                group.addTask {
+                    let records = try await self.publicRecords(
+                        pds: pds, did: person.did, collection: collection)
+                    return (collection, records)
+                }
+            }
+            var results: [String: [NativeAccountRecord]] = [:]
+            for try await (collection, records) in group { results[collection] = records }
+            return results
+        }
+        let captions = NativeSceneSearchInput.galleryCaptions(
+            galleries: batches[WorkspaceCollection.gallery.rawValue, default: []],
+            items: batches["social.grain.gallery.item", default: []]
+        )
+        return .init(
+            records: batches[WorkspaceCollection.photo.rawValue, default: []], captions: captions,
+            scenes: [NativeSceneAnalysis.graph, NativeSceneAnalysis.node, NativeSceneAnalysis.edge].flatMap {
+                batches[$0, default: []]
+            },
+            pds: pds
+        )
+    }
+
+    func galleries(_ person: NativePhotographer) async throws -> [NativeAccountRecord] {
+        let pds = try await repository(person.did)
+        return try await publicRecords(
+            pds: pds, did: person.did, collection: WorkspaceCollection.gallery.rawValue)
+    }
+
+    func photos(in gallery: NativeAccountRecord, for person: NativePhotographer) async throws
+        -> (pds: URL, records: [NativeAccountRecord])
+    {
+        let pds = try await repository(person.did)
+        let links = try await publicRecords(
+            pds: pds, did: person.did, collection: "social.grain.gallery.item"
+        )
+        .filter { $0.field("gallery") == gallery.uri }
+        .sorted { left, right in
+            if left.position != right.position { return left.position < right.position }
+            return left.uri < right.uri
+        }
+        var seen = Set<String>()
+        let keys = links.compactMap { link -> String? in
+            guard let photo = try? ATURI(link.field("item")), photo.authority == person.did,
+                photo.collection?.rawValue == WorkspaceCollection.photo.rawValue,
+                let key = photo.recordKey, seen.insert(key).inserted
+            else { return nil }
+            return key
+        }
+        var photos: [String: NativeAccountRecord] = [:]
+        for start in stride(from: 0, to: keys.count, by: 8) {
+            try Task.checkCancellation()
+            let batch = keys[start..<min(start + 8, keys.count)]
+            try await withThrowingTaskGroup(of: (String, NativeAccountRecord).self) { group in
+                for key in batch {
+                    group.addTask {
+                        let result: PublicCommunityRecord = try await self.request(
+                            pds, "xrpc/com.atproto.repo.getRecord",
+                            [
+                                "repo": person.did, "collection": WorkspaceCollection.photo.rawValue,
+                                "rkey": key,
+                            ]
+                        )
+                        let record = NativeAccountRecord(
+                            uri: result.uri, cid: nil, data: try JSONEncoder().encode(result.value),
+                            pending: false
+                        )
+                        return (key, record)
+                    }
+                }
+                for try await (key, photo) in group { photos[key] = photo }
+            }
+        }
+        return (pds, keys.compactMap { photos[$0] })
+    }
+
+    private func publicPhoto(pds: URL, did: String, key: String) async throws -> NativeAccountRecord? {
+        let collection = WorkspaceCollection.photo.rawValue
+        do {
+            let result: PublicCommunityRecord = try await request(
+                pds, "xrpc/com.atproto.repo.getRecord",
+                ["repo": did, "collection": collection, "rkey": key]
+            )
+            guard result.uri == "at://\(did)/\(collection)/\(key)" else { return nil }
+            return .init(
+                uri: result.uri, cid: nil, data: try JSONEncoder().encode(result.value), pending: false)
+        } catch CommunityFailure.missingRecord { return nil }
+    }
+
+    private func publicRecords(pds: URL, did: String, collection: String) async throws
+        -> [NativeAccountRecord]
+    {
+        var records: [NativeAccountRecord] = []
+        var cursor: String?
+        var seen = Set<String>()
+        repeat {
+            try Task.checkCancellation()
+            let page = try await list(pds, did: did, collection: collection, limit: 100, cursor: cursor)
+            records += try page.records.map {
+                .init(uri: $0.uri, cid: nil, data: try JSONEncoder().encode($0.value), pending: false)
+            }
+            cursor = page.cursor
+        } while cursor.map({ seen.insert($0).inserted }) == true
+        return records
+    }
+
     private func hydrate(_ reference: SetupLink, person: NativePhotographer) async throws
         -> NativeCommunityEntry
     {
@@ -241,13 +356,22 @@ actor NativeCommunityRecords {
         guard let url = components.url else { throw CommunityFailure.unavailable }
         let (data, response) = try await URLSession.shared.data(
             for: URLRequest(url: url, timeoutInterval: 10))
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+        guard let http = response as? HTTPURLResponse,
             http.url?.scheme == "https", data.count <= 8_000_000
         else { throw CommunityFailure.unavailable }
+        guard (200..<300).contains(http.statusCode) else {
+            if path == "xrpc/com.atproto.repo.getRecord",
+                (try? JSONDecoder().decode(ProtocolFailure.self, from: data))?.error == "RecordNotFound"
+            {
+                throw CommunityFailure.missingRecord
+            }
+            throw CommunityFailure.unavailable
+        }
         return try JSONDecoder().decode(Value.self, from: data)
     }
 
-    enum CommunityFailure: Error { case unavailable }
+    enum CommunityFailure: Error { case unavailable, missingRecord }
+    private struct ProtocolFailure: Decodable { let error: String }
     private struct ActorSearch: Decodable { let actors: [NativePhotographer] }
     private struct Follows: Decodable { let follows: [NativePhotographer]; let cursor: String? }
     private struct Profiles: Decodable { let profiles: [NativePhotographer] }

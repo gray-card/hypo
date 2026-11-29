@@ -815,3 +815,20 @@ private func storedReading(
         acceptedAt: reading.takenAt
     )
 }
+
+@MainActor
+@Test func spotReticleUndoesZoomBeforeProjectingIntoTheSensor() throws {
+    let model = MeterFeatureModel(
+        service: FixtureMeterService(reading: try fixtureReading(ev: 10)), haptics: RecordingHaptics()
+    )
+    model.mode = .spot
+    model.setSpotReticle(x: 1, y: 0)
+    model.setPreviewZoom(2)
+    model.projectSpotIntoSensor = { preview in
+        // A rotated preview with only the central half of its sensor width visible.
+        CGPoint(x: 0.25 + preview.y * 0.5, y: 1 - preview.x)
+    }
+    let configuration = try model.configuration
+    #expect(configuration.spotPointX == 0.375)
+    #expect(configuration.spotPointY == 0.25)
+}

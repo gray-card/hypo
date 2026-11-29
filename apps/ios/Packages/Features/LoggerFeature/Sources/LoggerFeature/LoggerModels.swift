@@ -349,17 +349,20 @@ public struct ExposureDetail: Identifiable, Hashable, Sendable {
     public var draft: ExposureDraft
     public let createdAt: ATProtoDate
     public var takenAt: ATProtoDate?
+    public let sourceIdentifier: String?
 
     public init(
         uri: ATURI,
         draft: ExposureDraft,
         createdAt: ATProtoDate,
-        takenAt: ATProtoDate? = nil
+        takenAt: ATProtoDate? = nil,
+        sourceIdentifier: String? = nil
     ) {
         self.uri = uri
         self.draft = draft
         self.createdAt = createdAt
         self.takenAt = takenAt
+        self.sourceIdentifier = sourceIdentifier
     }
 
     public var id: ATURI { uri }
@@ -404,7 +407,8 @@ public struct ExposureDetail: Identifiable, Hashable, Sendable {
                 location: record.location
             ),
             createdAt: record.createdAt,
-            takenAt: record.takenAt
+            takenAt: record.takenAt,
+            sourceIdentifier: record.sourceIdentifier
         )
     }
 
@@ -535,6 +539,11 @@ public extension ExposureWriting {
         guard records.count <= 1 else { throw LoggerError.write("This store cannot import a batch.") }
         if let record = records.first { try await createExposure(record: record) }
     }
+}
+
+/// An account store that can queue shoots and all of their exposures in one local transaction.
+public protocol ShootImportWriting: ExposureWriting {
+    func createImportedShoots(shoots: [(key: String, data: Data)], exposures: [Data]) async throws
 }
 
 public struct DiscardingExposureWriter: ExposureWriting {

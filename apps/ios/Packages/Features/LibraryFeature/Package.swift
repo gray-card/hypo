@@ -31,7 +31,8 @@ let package = Package(
                 "PersistenceKit",
                 "SyncKit",
                 "LoggerFeature",
-            ]
+            ],
+            resources: [.copy("Resources/HypoSceneSearchEngine.js")]
         ),
         .testTarget(
             name: "LibraryFeatureTests",

@@ -59,6 +59,19 @@ struct NativeGalleryContents: View {
                     }
                 }
             }
+            if !photos.isEmpty {
+                NavigationLink {
+                    NativeSceneSearchView(repo: repo) {
+                        let captions = Dictionary(
+                            uniqueKeysWithValues: photos.map { ($0.uri, record.title + " " + record.summary) }
+                        )
+                        let scenes = try await store.sceneSearchRecords(repo: repo)
+                        return .init(records: photos, captions: captions, scenes: scenes, pds: pds)
+                    }
+                } label: {
+                    Label("Search this gallery", systemImage: "magnifyingglass")
+                }
+            }
             Button("Add existing photo", systemImage: "plus.circle") {
                 selected = []
                 presentation = .picker

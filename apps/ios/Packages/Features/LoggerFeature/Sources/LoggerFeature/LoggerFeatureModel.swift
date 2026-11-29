@@ -393,7 +393,11 @@ public final class LoggerFeatureModel {
         return try await frameDetailStore.exposures(roll: activeRoll.uri)
     }
 
-    func importExposures(_ source: ExposureImport, includesLocation: Bool = false) async throws -> Int {
+    var canImportShoots: Bool { writer is any ShootImportWriting }
+
+    func importExposures(
+        _ source: ExposureImport, includesLocation: Bool = false, shoots: [FramesShootProposal] = []
+    ) async throws -> Int {
         guard !isSaving, source.roll == activeRoll.uri, let frameDetailStore else {
             throw ExposureImport.Failure.message("Keep the original roll selected while importing.")
         }
@@ -402,9 +406,15 @@ public final class LoggerFeatureModel {
         let existing = try await frameDetailStore.exposures(roll: source.roll)
         let byFrame = Dictionary(grouping: existing) { $0.draft.frameNumber }
         let createdAt = ATProtoDate(now())
-        var records: [Data] = []
+        var newRows: [ExposureImport.Row] = []
+        var seenSources = Set(existing.compactMap(\.sourceIdentifier))
         var highest = activeRoll.exposuresUsed
         for row in source.rows {
+            if case .string(let sourceID) = row.archiveFields["sourceIdentifier"],
+                !seenSources.insert(sourceID).inserted
+            {
+                continue
+            }
             let frame = row.draft.frameNumber
             let exposureIndex = row.draft.frameExposureIndex ?? 1
             let sameSlot = byFrame[frame, default: []].filter {
@@ -424,14 +434,39 @@ public final class LoggerFeatureModel {
                 throw ExposureImport.Failure.line(
                     row.line, "Frame \(frame) already has exposure \(exposureIndex).")
             }
-            let record = try row.record(createdAt: createdAt, includesLocation: includesLocation)
-            let issues = try GeneratedLexiconValidator.validate(record, as: GraycardNSID.exposure)
-            if let issue = issues.first { throw ExposureImport.Failure.line(row.line, issue.message) }
-            records.append(record)
+            newRows.append(row)
             highest = max(highest, frame)
         }
-        guard !records.isEmpty else { return 0 }
-        try await writer.createExposures(records: records)
+        guard !newRows.isEmpty else { return 0 }
+        let newLines = Set(newRows.map(\.line))
+        var linkedShoots: [Int: ATURI] = [:]
+        var shootRecords: [(key: String, data: Data)] = []
+        for proposal in shoots {
+            let rows = proposal.rows.filter { newLines.contains($0.line) }
+            guard !rows.isEmpty else { continue }
+            let key = UUID().uuidString.lowercased()
+            let uri = try ATURI(
+                "at://\(source.roll.authority)/\(GeneratedRecordNSID.sessionCapture.rawValue)/\(key)")
+            let data = try proposal.record(rows: rows, roll: activeRoll, createdAt: createdAt)
+            shootRecords.append((key, data))
+            for row in rows { linkedShoots[row.line] = uri }
+        }
+        let records = try newRows.map { original in
+            var row = original
+            row.draft.shoot = linkedShoots[row.line]
+            let record = try row.record(createdAt: createdAt, includesLocation: includesLocation)
+            if let issue = try GeneratedLexiconValidator.validate(record, as: GraycardNSID.exposure).first {
+                throw ExposureImport.Failure.line(row.line, issue.message)
+            }
+            return record
+        }
+        if shootRecords.isEmpty {
+            try await writer.createExposures(records: records)
+        } else if let shootWriter = writer as? any ShootImportWriting {
+            try await shootWriter.createImportedShoots(shoots: shootRecords, exposures: records)
+        } else {
+            throw ExposureImport.Failure.message("Sign in to create shoots while importing.")
+        }
         let previousNext = activeRoll.nextFrameNumber
         activeRoll.exposuresUsed = highest
         updateSelectedRollInList()

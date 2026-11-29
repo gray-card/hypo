@@ -85,6 +85,23 @@ public struct NativeAccountRecords: Sendable {
         }
     }
 
+    func sceneSearchRecords(repo: String) async throws -> [NativeAccountRecord] {
+        try await withThrowingTaskGroup(of: [NativeAccountRecord].self) { group in
+            for collection in [NativeSceneAnalysis.graph, NativeSceneAnalysis.node, NativeSceneAnalysis.edge]
+            {
+                group.addTask {
+                    // Search cached captions and annotations when the repository is offline.
+                    try? await updateCache(repo: repo, collection: collection)
+                    try Task.checkCancellation()
+                    return try await cached(repo: repo, collection: collection)
+                }
+            }
+            var records: [NativeAccountRecord] = []
+            for try await batch in group { records += batch }
+            return records
+        }
+    }
+
     func updateCache(repo: String, collection: String) async throws {
         var cursor: String?
         var seen = Set<String>()

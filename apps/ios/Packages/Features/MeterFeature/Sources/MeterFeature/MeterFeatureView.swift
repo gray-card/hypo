@@ -63,7 +63,15 @@ public struct MeterFeatureView: View {
             guard phase == .active else { return }
             Task { await model.synchronizePrivateCaptureIfEnabled() }
         }
-        .onDisappear { model.stopContinuous() }
+        .task(id: scenePhase == .active && model.mode != .incident) {
+            let visible = scenePhase == .active && model.mode != .incident
+            if !visible { model.stopContinuous() }
+            await model.updateCameraPreview(isVisible: visible)
+        }
+        .onDisappear {
+            model.stopContinuous()
+            Task { await model.updateCameraPreview(isVisible: false) }
+        }
         .sheet(isPresented: $isShowingCalibration) {
             CalibrationProfilesView(model: model)
                 .hypoAppearance(activeAppearance)
@@ -110,7 +118,16 @@ public struct MeterFeatureView: View {
                                 .foregroundStyle(activeAppearance.muted)
                         }
                     }
+                    if model.canEnableCameraPreview {
+                        Button("Enable camera", systemImage: "camera") {
+                            Task {
+                                await model.updateCameraPreview(isVisible: true, requestAuthorization: true)
+                            }
+                        }
+                    }
                     cameraPreview
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("meter.camera-preview")
                         .frame(minHeight: 220, idealHeight: 280, maxHeight: 340)
                         .clipShape(RoundedRectangle(cornerRadius: HypoTheme.Radius.regular))
                         .overlay {
@@ -132,9 +149,17 @@ public struct MeterFeatureView: View {
             ZStack {
                 #if canImport(AVFoundation)
                     if let session = model.previewSession {
-                        MeterCameraPreview(session: session)
+                        #if canImport(UIKit)
+                            MeterCameraPreview(session: session) { view in
+                                model.projectSpotIntoSensor = { [weak view] in view?.sensorPoint(for: $0) }
+                            }
                             .scaleEffect(model.previewZoom)
                             .accessibilityHidden(true)
+                        #else
+                            MeterCameraPreview(session: session)
+                                .scaleEffect(model.previewZoom)
+                                .accessibilityHidden(true)
+                        #endif
                     } else {
                         previewUnavailable
                     }
@@ -148,21 +173,22 @@ public struct MeterFeatureView: View {
                             x: proxy.size.width * model.spotReticleX,
                             y: proxy.size.height * model.spotReticleY
                         )
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    guard proxy.size.width > 0, proxy.size.height > 0 else { return }
-                                    model.setSpotReticle(
-                                        x: value.location.x / proxy.size.width,
-                                        y: value.location.y / proxy.size.height
-                                    )
-                                }
-                        )
+                        .allowsHitTesting(false)
                 }
             }
             .contentShape(Rectangle())
             .clipped()
             .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard model.mode == .spot, proxy.size.width > 0, proxy.size.height > 0 else { return }
+                        model.setSpotReticle(
+                            x: value.location.x / proxy.size.width,
+                            y: value.location.y / proxy.size.height
+                        )
+                    }
+            )
+            .simultaneousGesture(
                 MagnifyGesture()
                     .onChanged { value in
                         model.setPreviewZoom(zoomAtGestureStart * value.magnification)
@@ -377,11 +403,13 @@ public struct MeterFeatureView: View {
 
     private var controlButtons: some View {
         HStack(spacing: HypoTheme.Space.two) {
-            Button(model.isMeasuring ? "Stop tracking" : "Track continuously") {
-                model.isMeasuring ? model.stopContinuous() : model.startContinuous()
+            if model.mode != .spot {
+                Button(model.isMeasuring ? "Stop tracking" : "Track continuously") {
+                    model.isMeasuring ? model.stopContinuous() : model.startContinuous()
+                }
+                .frame(minHeight: 44)
+                .buttonStyle(.bordered)
             }
-            .frame(minHeight: 44)
-            .buttonStyle(.bordered)
 
             Button("Hold") { model.holdCurrentReading() }
                 .frame(minHeight: 44)

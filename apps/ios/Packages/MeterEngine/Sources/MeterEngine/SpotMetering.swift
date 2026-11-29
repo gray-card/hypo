@@ -183,6 +183,10 @@ public enum ProcessedFrameEstimator {
         guard (0...1).contains(encoded), encoded.isFinite else {
             throw MeterError.invalidSensorSample("sRGB component")
         }
+        return linearizeValidSRGB(encoded)
+    }
+
+    static func linearizeValidSRGB(_ encoded: Double) -> Double {
         if encoded <= 0.04045 { return encoded / 12.92 }
         return pow((encoded + 0.055) / 1.055, 2.4)
     }

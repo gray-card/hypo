@@ -58,6 +58,7 @@ export default [
       "docs/site/static/ios-api/**",
       "node_modules/**",
       "apps/ios/**/.build/**",
+      "apps/ios/Packages/Features/**/Resources/Hypo*Engine.js",
       "packages/lexicon/src/generated.ts",
       "packages/lexicon/src/namespaces.ts",
       // Vitest/esbuild accepts this file's repeated top-level import binding,

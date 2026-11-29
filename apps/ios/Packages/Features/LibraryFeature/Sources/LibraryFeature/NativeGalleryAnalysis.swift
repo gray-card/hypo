@@ -88,7 +88,10 @@ enum GalleryAnalysisProvider: String, CaseIterable, Identifiable, Sendable {
     }
 
     private static let prompt = """
-        Describe only what is visible. Write concise, specific screen-reader alt text in one sentence, +        without a photo-of preamble. List salient objects with distinct keys, general class names, +        and approximate normalized boxes when reliable. Box coordinates use fractions of the image +        from its top-left corner. List visible spatial or semantic relations using the object keys.
+        Describe only what is visible. Write concise, specific screen-reader alt text in one sentence,
+        without a photo-of preamble. List salient objects with distinct keys, general class names,
+        and approximate normalized boxes when reliable. Box coordinates use fractions of the image
+        from its top-left corner. List visible spatial or semantic relations using the object keys.
         """
     private static var schema: [String: Any] {
         func object(_ properties: [String: Any], required: [String]) -> [String: Any] {

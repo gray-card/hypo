@@ -4,6 +4,12 @@ on:
   pull_request:
     paths:
       - "apps/ios/**"
+      - "packages/domain/src/frames.ts"
+      - "src/sceneSearch.js"
+      - "src/ontology.js"
+      - "src/data/caption-idf.json"
+      - "src/data/captionIdf.js"
+      - "src/data/tokenizer-model.json"
       - "lexicons/**"
       - "fixtures/records/**"
       - "fixtures/panproto-conformance/**"
@@ -18,6 +24,12 @@ on:
     branches: [main]
     paths:
       - "apps/ios/**"
+      - "packages/domain/src/frames.ts"
+      - "src/sceneSearch.js"
+      - "src/ontology.js"
+      - "src/data/caption-idf.json"
+      - "src/data/captionIdf.js"
+      - "src/data/tokenizer-model.json"
       - "lexicons/**"
       - "fixtures/records/**"
       - "fixtures/panproto-conformance/**"
@@ -52,6 +64,8 @@ jobs:
         run: sudo xcode-select --switch /Applications/Xcode_16.4.app
       - name: Install JavaScript dependencies for shared generators and corpus checks
         run: npm ci
+      - name: Verify embedded engines match their shared sources
+        run: bash apps/ios/Scripts/build-shared-engines.sh --check
       - name: Install SwiftLint
         run: brew install swiftlint
       - name: Cache SwiftPM downloads

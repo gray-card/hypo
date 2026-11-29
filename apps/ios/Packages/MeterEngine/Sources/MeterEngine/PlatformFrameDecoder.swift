@@ -5,13 +5,18 @@
 
     enum PlatformFrameDecoder {
         private static let maximumLongEdge = 2_048.0
+        private static let context = CIContext(options: [.cacheIntermediates: false])
+        private static let decodedSRGB = (0...255).map { byte in
+            ProcessedFrameEstimator.linearizeValidSRGB(Double(byte) / 255)
+        }
 
         /// Decodes either a processed image or a DNG through Core Image into a bounded sRGB
         /// buffer, then converts that buffer to linear Rec. 709 luminance. DNG decoding here is
         /// deliberately treated as an uncharacterized rendered-RAW path; it does not expose
         /// native Bayer cells, black levels, or a camera color matrix.
         static func linearLuminancePlane(from frame: CapturedFrame) throws -> PixelPlane {
-            let options: [CIImageOption: Any] = [.applyOrientationProperty: true]
+            // Spot coordinates are expressed in the unrotated camera image.
+            let options: [CIImageOption: Any] = [.applyOrientationProperty: false]
             guard var image = CIImage(data: frame.payload.data, options: options) else {
                 throw MeterError.invalidSensorSample("encoded frame cannot be decoded")
             }
@@ -41,7 +46,6 @@
             guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
                 throw MeterError.capabilityUnavailable("sRGB frame decoding")
             }
-            let context = CIContext(options: [.cacheIntermediates: false])
             rgba.withUnsafeMutableBytes { bytes in
                 guard let baseAddress = bytes.baseAddress else { return }
                 context.render(
@@ -61,15 +65,9 @@
                 let sourceY = height - outputY - 1
                 for x in 0..<width {
                     let byteIndex = sourceY * rowBytes + x * 4
-                    let red = try ProcessedFrameEstimator.linearizeSRGB(
-                        Double(rgba[byteIndex]) / 255
-                    )
-                    let green = try ProcessedFrameEstimator.linearizeSRGB(
-                        Double(rgba[byteIndex + 1]) / 255
-                    )
-                    let blue = try ProcessedFrameEstimator.linearizeSRGB(
-                        Double(rgba[byteIndex + 2]) / 255
-                    )
+                    let red = decodedSRGB[Int(rgba[byteIndex])]
+                    let green = decodedSRGB[Int(rgba[byteIndex + 1])]
+                    let blue = decodedSRGB[Int(rgba[byteIndex + 2])]
                     luminance[outputY * width + x] =
                         0.2126 * red + 0.7152 * green + 0.0722 * blue
                 }

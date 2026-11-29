@@ -38,6 +38,7 @@ public final class MeterFeatureModel {
     public var spotAngleDegrees = 1.0
     public var spotReticleX = 0.5
     public var spotReticleY = 0.5
+    @ObservationIgnored var projectSpotIntoSensor: ((CGPoint) -> CGPoint?)?
     public var previewZoom = 1.0
     public var incidentReceptor: IncidentReceptor = .flat
     public var darkroomMode = false
@@ -78,6 +79,7 @@ public final class MeterFeatureModel {
     private let deviceModelName: String
     private let now: @MainActor @Sendable () -> Date
     private var continuousTask: Task<Void, Never>?
+    private var continuousGeneration = 0
     private var persistenceTask: Task<Void, Never>?
     private var privateCaptureTask: Task<Void, Never>?
     private var pendingPrivateCaptureOperations = 0
@@ -130,6 +132,33 @@ public final class MeterFeatureModel {
         public var previewSession: AVCaptureSession? { previewProvider?.meterPreviewSession }
     #endif
 
+    public private(set) var canEnableCameraPreview = false
+
+    public func updateCameraPreview(isVisible: Bool, requestAuthorization: Bool = false) async {
+        #if canImport(AVFoundation)
+            guard let previewProvider else { return }
+            guard isVisible, mode != .incident else {
+                await previewProvider.stopMeterPreview()
+                return
+            }
+            let authorization = await service.authorizationStatus()
+            guard !Task.isCancelled else { return }
+            canEnableCameraPreview = authorization == .notDetermined
+            guard authorization == .authorized || (canEnableCameraPreview && requestAuthorization)
+            else { return }
+            do {
+                try await ensureCameraAuthorization()
+                try Task.checkCancellation()
+                try await previewProvider.startMeterPreview()
+                canEnableCameraPreview = false
+            } catch is CancellationError {
+            } catch {
+                canEnableCameraPreview = await service.authorizationStatus() == .notDetermined
+                if requestAuthorization { present(measurementFailure(for: error), underlying: error) }
+            }
+        #endif
+    }
+
     public var configuration: MeterConfiguration {
         get throws {
             let meterMode: MeterMode =
@@ -138,12 +167,17 @@ public final class MeterFeatureModel {
                 case .spot: .reflectedSpot(nominalAngleDegrees: spotAngleDegrees)
                 case .incident: .incident(receptor: incidentReceptor)
                 }
+            let previewPoint = CGPoint(
+                x: sourceSpotPoint(displayPoint: spotReticleX),
+                y: sourceSpotPoint(displayPoint: spotReticleY)
+            )
+            let point = mode == .spot ? projectSpotIntoSensor?(previewPoint) ?? previewPoint : previewPoint
             return try MeterConfiguration(
                 mode: meterMode,
                 averagingCount: averagingCount,
                 samplingInterval: .milliseconds(100),
-                spotPointX: sourceSpotPoint(displayPoint: spotReticleX),
-                spotPointY: sourceSpotPoint(displayPoint: spotReticleY)
+                spotPointX: min(1, max(0, point.x)),
+                spotPointY: min(1, max(0, point.y))
             )
         }
     }
@@ -221,12 +255,16 @@ public final class MeterFeatureModel {
     }
 
     public func measure() async {
+        guard !isMeasuring else { return }
         isMeasuring = true
         defer { isMeasuring = false }
         let captureConfiguration: MeterConfiguration
         let captured: MeterCapture
         do {
             try await ensureCameraAuthorization()
+            #if canImport(AVFoundation)
+                if mode == .spot { try await previewProvider?.startMeterPreview() }
+            #endif
             captureConfiguration = try configuration
             captured = try await service.captureBatch(configuration: captureConfiguration)
         } catch {
@@ -307,8 +345,10 @@ public final class MeterFeatureModel {
     }
 
     public func startContinuous() {
-        guard continuousTask == nil else { return }
+        guard !isMeasuring, continuousTask == nil else { return }
         isMeasuring = true
+        continuousGeneration += 1
+        let generation = continuousGeneration
         continuousTask = Task { [weak self, service] in
             guard let self else { return }
             do {
@@ -322,17 +362,23 @@ public final class MeterFeatureModel {
             } catch is CancellationError {
                 // Cancellation is the normal stop path.
             } catch {
-                self.present(self.measurementFailure(for: error), underlying: error)
-                self.haptics.play(.failure)
+                if !Task.isCancelled {
+                    self.present(self.measurementFailure(for: error), underlying: error)
+                    self.haptics.play(.failure)
+                }
             }
-            self.isMeasuring = false
-            self.continuousTask = nil
+            if generation == self.continuousGeneration {
+                self.isMeasuring = false
+                self.continuousTask = nil
+            }
         }
     }
 
     public func stopContinuous() {
-        continuousTask?.cancel()
-        continuousTask = nil
+        guard let continuousTask else { return }
+        continuousGeneration += 1
+        continuousTask.cancel()
+        self.continuousTask = nil
         isMeasuring = false
     }
 

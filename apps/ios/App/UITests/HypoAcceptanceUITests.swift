@@ -76,6 +76,26 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertEqual(element("acceptance.deep-link.route", in: app).label, "Meter · Incident")
     }
 
+    func testSpotReticleMovesWhenTappingAwayFromTheCenter() {
+        let app = makeApp(fixture: "synchronization", reset: true)
+        app.launch()
+        let meter = app.tabBars.buttons["Meter"]
+        XCTAssertTrue(meter.waitForExistence(timeout: 10))
+        meter.tap()
+        let spot = app.buttons["Spot"]
+        XCTAssertTrue(spot.waitForExistence(timeout: 10))
+        spot.tap()
+        let reticle = app.descendants(matching: .any)["Spot meter reticle"].firstMatch
+        XCTAssertTrue(reticle.waitForExistence(timeout: 10))
+        let before = reticle.value as? String
+        let preview = app.descendants(matching: .any)["meter.camera-preview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        preview.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35)).tap()
+        let moved = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in (reticle.value as? String) != before }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 4), .completed)
+    }
+
     func testSharedSnapshotExposesExtensionRenderingMetadata() {
         let app = makeApp(fixture: "shared-snapshot", reset: true)
         app.launch()
@@ -288,6 +308,27 @@ final class HypoAcceptanceUITests: XCTestCase {
         apply.tap()
         app.buttons["Apply and save"].tap()
         XCTAssertTrue(app.staticTexts["Batch gallery #1"].waitForExistence(timeout: 10))
+    }
+
+    func testNativeGallerySearchOpensAMatchingPhoto() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        openLibraryWorkspace("library.native.galleries", in: app)
+        app.buttons["Galleries"].tap()
+        let gallery = app.staticTexts["Batch gallery"]
+        XCTAssertTrue(gallery.waitForExistence(timeout: 10))
+        gallery.tap()
+        let search = app.buttons["Search this gallery"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        let query = app.textFields["photo-search.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        query.tap()
+        query.typeText("batch gallery")
+        let match = app.buttons["Photo"]
+        XCTAssertTrue(match.waitForExistence(timeout: 10))
+        match.tap()
+        XCTAssertTrue(app.navigationBars["Photo"].waitForExistence(timeout: 10))
     }
 
     func testFinishingScanAutomaticallyAdvancesItsLinkedWorkflow() {

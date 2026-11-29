@@ -8,6 +8,15 @@ struct ExposureImportPreview: View {
     @State private var isSaving = false
     @State private var error: String?
     @State private var includesLocation = false
+    @State private var createShoots = false
+    @State private var useLocationsForGrouping = false
+    @State private var sensitivity: FramesClusteringSensitivity = .balanced
+    @State private var proposals: [FramesShootProposal] = []
+    @State private var grouping = false
+
+    private var groupingOptions: GroupingOptions {
+        .init(isEnabled: createShoots, sensitivity: sensitivity, useLocation: useLocationsForGrouping)
+    }
 
     var body: some View {
         NavigationStack {
@@ -18,6 +27,13 @@ struct ExposureImportPreview: View {
                     if let error { Text(error).foregroundStyle(.red) }
                 } footer: {
                     Text("Matching exposures are skipped. A conflicting exposure stops the import.")
+                }
+                if source.isFramesArchive && model.canImportShoots {
+                    Section("Shoots") {
+                        Toggle("Create and link shoots", isOn: $createShoots)
+                        if createShoots { shootOptions }
+                    }
+                    .disabled(isSaving)
                 }
                 Section("Preview") {
                     ForEach(source.rows.prefix(12), id: \.line) { row in
@@ -40,6 +56,7 @@ struct ExposureImportPreview: View {
                     }
                 }
             }
+            .task(id: groupingOptions) { await suggestShoots() }
             .navigationTitle(source.isFramesArchive ? "Import Frames archive" : "Import exposures")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -47,11 +64,100 @@ struct ExposureImportPreview: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isSaving ? "Importing…" : "Import exposures") { Task { await commit() } }
-                        .disabled(isSaving)
+                        .disabled(isSaving || (createShoots && (grouping || proposals.isEmpty)))
                 }
             }
             .interactiveDismissDisabled(isSaving)
         }
+    }
+
+    @ViewBuilder private var shootOptions: some View {
+        DisclosureGroup("Grouping options") {
+            Picker("Sensitivity", selection: $sensitivity) {
+                ForEach(FramesClusteringSensitivity.allCases) {
+                    Text($0.rawValue.capitalized).tag($0)
+                }
+            }
+            if source.rows.contains(where: { $0.draft.location != nil }) {
+                Toggle("Use location to suggest boundaries", isOn: $useLocationsForGrouping)
+            }
+        }
+        if grouping { ProgressView("Finding shoots…") }
+        ForEach(Array(proposals.enumerated()), id: \.element.id) { index, proposal in
+            DisclosureGroup {
+                TextField("Shoot name", text: $proposals[index].label)
+                if let boundary = proposal.boundaryBefore {
+                    LabeledContent(
+                        "Time since preceding frame",
+                        value: Duration.seconds(boundary.gapSeconds).formatted(
+                            .units(allowed: [.days, .hours, .minutes]))
+                    )
+                    if let distance = boundary.distanceKm, useLocationsForGrouping {
+                        LabeledContent(
+                            "Distance",
+                            value: distance.formatted(.number.precision(.fractionLength(1))) + " km")
+                    }
+                }
+                if index > 0 {
+                    Button("Merge with previous shoot") {
+                        let merged = proposals.remove(at: index)
+                        proposals[index - 1].rows += merged.rows
+                    }
+                }
+                if proposal.rows.count > 1 {
+                    Menu("Split after frame") {
+                        ForEach(Array(proposal.rows.dropLast().enumerated()), id: \.element.line) {
+                            offset, row in
+                            Button("Frame \(row.draft.frameNumber)") { split(at: offset + 1, in: index) }
+                        }
+                    }
+                }
+            } label: {
+                LabeledContent(proposal.label, value: "\(proposal.rows.count) exposures")
+            }
+        }
+    }
+
+    private func split(at offset: Int, in index: Int) {
+        let previous = proposals[index]
+        proposals[index].rows = Array(previous.rows.prefix(offset))
+        proposals.insert(
+            .init(rows: Array(previous.rows.dropFirst(offset)), label: "\(previous.label) · 2"),
+            at: index + 1
+        )
+    }
+
+    private func suggestShoots() async {
+        guard createShoots else {
+            proposals = []
+            grouping = false
+            return
+        }
+        let options = groupingOptions
+        let source = source
+        grouping = true
+        proposals = []
+        error = nil
+        let task = Task.detached(priority: .userInitiated) {
+            try FramesShootPlanner.propose(
+                for: source, sensitivity: options.sensitivity, useLocation: options.useLocation
+            )
+        }
+        do {
+            let suggestions = try await task.value
+            guard !Task.isCancelled, options == groupingOptions else { return }
+            proposals = suggestions
+        } catch {
+            guard !Task.isCancelled, options == groupingOptions else { return }
+            self.error = error.localizedDescription
+        }
+        grouping = false
+    }
+
+    private struct GroupingOptions: Equatable, Sendable {
+        let isEnabled: Bool
+        let sensitivity: FramesClusteringSensitivity
+        let useLocation: Bool
     }
 
     private func commit() async {
@@ -59,7 +165,9 @@ struct ExposureImportPreview: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            let count = try await model.importExposures(source, includesLocation: includesLocation)
+            let count = try await model.importExposures(
+                source, includesLocation: includesLocation, shoots: createShoots ? proposals : []
+            )
             dismiss()
             onComplete(
                 count == 0 ? "These exposures are already on the roll." : "Imported \(count) exposures.")

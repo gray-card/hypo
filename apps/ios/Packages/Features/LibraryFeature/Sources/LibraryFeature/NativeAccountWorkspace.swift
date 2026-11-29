@@ -69,6 +69,21 @@ public struct NativeLibraryTools: View {
                 }
                 .buttonStyle(.plain)
             }
+            if let repo {
+                NavigationLink {
+                    NativeSceneSearchView(repo: repo) { try await photoSearch(repo: repo) }
+                } label: {
+                    row("Search photos", icon: "magnifyingglass")
+                }
+                .buttonStyle(.plain)
+                NavigationLink {
+                    NativeLibraryInsights(repo: repo, store: records)
+                } label: {
+                    row("Insights", icon: "chart.bar")
+                }
+                .buttonStyle(.plain)
+
+            }
             NavigationLink {
                 NativeCommunityView(mode: .following, model: community, repo: repo, signIn: signIn)
             } label: {
@@ -82,6 +97,21 @@ public struct NativeLibraryTools: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func photoSearch(repo: String) async throws -> NativeSceneSearchView.Photos {
+        async let scenes = records.sceneSearchRecords(repo: repo)
+        async let photos = searchRecords(repo: repo, collection: WorkspaceCollection.photo.rawValue)
+        async let galleries = searchRecords(repo: repo, collection: WorkspaceCollection.gallery.rawValue)
+        async let items = searchRecords(repo: repo, collection: "social.grain.gallery.item")
+        let captions = try await NativeSceneSearchInput.galleryCaptions(galleries: galleries, items: items)
+        return try await .init(records: photos, captions: captions, scenes: scenes, pds: pds)
+    }
+
+    private func searchRecords(repo: String, collection: String) async throws -> [NativeAccountRecord] {
+        try? await records.updateCache(repo: repo, collection: collection)
+        try Task.checkCancellation()
+        return try await records.cached(repo: repo, collection: collection)
     }
 
     private func row(_ title: String, icon: String) -> some View {

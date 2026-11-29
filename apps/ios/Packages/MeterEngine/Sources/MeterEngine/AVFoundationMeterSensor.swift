@@ -38,8 +38,8 @@
         public func discoverCameras() async throws -> [CameraDescriptor] {
             #if os(iOS)
                 let deviceTypes: [AVCaptureDevice.DeviceType] = [
-                    .builtInUltraWideCamera,
                     .builtInWideAngleCamera,
+                    .builtInUltraWideCamera,
                     .builtInTelephotoCamera,
                     .builtInTrueDepthCamera,
                 ]
@@ -65,21 +65,26 @@
             guard let device = AVCaptureDevice(uniqueID: id) else {
                 throw MeterError.cameraNotFound(id)
             }
-            selectedDevice = device
             try configureSession(device: device)
+            selectedDevice = device
         }
 
-        public func samples(interval: Duration) async throws -> AsyncThrowingStream<SensorSample, any Error> {
-            guard await authorizationStatus() == .authorized else {
-                throw MeterError.authorizationDenied
-            }
+        /// Starts the existing meter session so a reading can be aimed before the shutter fires.
+        public func startPreview() async throws {
+            guard await authorizationStatus() == .authorized else { throw MeterError.authorizationDenied }
             if selectedDevice == nil {
                 guard let first = try await discoverCameras().first else {
                     throw MeterError.capabilityUnavailable("camera")
                 }
+                try Task.checkCancellation()
                 try await selectCamera(id: first.id)
             }
-            previewSession.startRunning()
+            try Task.checkCancellation()
+            if !previewSession.isRunning { previewSession.startRunning() }
+        }
+
+        public func samples(interval: Duration) async throws -> AsyncThrowingStream<SensorSample, any Error> {
+            try await startPreview()
             return AsyncThrowingStream { continuation in
                 let task = Task { [weak self] in
                     do {
@@ -336,6 +341,11 @@
                 throw MeterError.capabilityUnavailable("photo output")
             }
             newSession.addOutput(newPhotoOutput)
+            if let connection = newPhotoOutput.connection(with: .video), connection.isVideoMirroringSupported
+            {
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = false
+            }
             photoOutput = newPhotoOutput
         }
 

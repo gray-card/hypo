@@ -219,6 +219,16 @@ private struct PhotographerView: View {
     var body: some View {
         List {
             if let handle = person.handle { Text("@\(handle)").foregroundStyle(.secondary) }
+            NavigationLink {
+                NativePublicGalleries(person: person, records: records)
+            } label: {
+                Label("Browse galleries", systemImage: "photo.on.rectangle")
+            }
+            NavigationLink {
+                NativeSceneSearchView(repo: person.did) { try await records.photoSearch(person) }
+            } label: {
+                Label("Search photos", systemImage: "magnifyingglass")
+            }
             Section("Public setups") {
                 if loading { ProgressView("Loading setups…") }
                 if failed { Button("Retry") { Task { await load() } } }

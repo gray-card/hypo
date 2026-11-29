@@ -40,10 +40,15 @@ final class AppAuthenticationState {
 @MainActor
 private final class LiveMeterPreviewProvider: MeterPreviewSessionProviding {
     let meterPreviewSession: AVCaptureSession?
+    private let sensor: AVFoundationMeterSensor
 
-    init(session: AVCaptureSession) {
-        meterPreviewSession = session
+    init(sensor: AVFoundationMeterSensor) {
+        self.sensor = sensor
+        meterPreviewSession = sensor.previewSession
     }
+
+    func startMeterPreview() async throws { try await sensor.startPreview() }
+    func stopMeterPreview() async { await sensor.stop() }
 }
 
 /// Services assembled once at the application boundary.
@@ -540,7 +545,7 @@ private struct SessionAwareSyncTransport: SyncTransport {
     }
 }
 
-private struct QueuedExposureWriter: ExposureWriting {
+private struct QueuedExposureWriter: ShootImportWriting {
     let engine: SyncEngine
     let repo: String
 
@@ -561,6 +566,18 @@ private struct QueuedExposureWriter: ExposureWriting {
             records: records.map { (UUID().uuidString.lowercased(), $0) }
         )
     }
+    func createImportedShoots(shoots: [(key: String, data: Data)], exposures: [Data]) async throws {
+        let edits: [SyncEngine.RecordEdit] =
+            shoots.map {
+                .create(collection: GeneratedRecordNSID.sessionCapture.rawValue, key: $0.key, data: $0.data)
+            }
+            + exposures.map {
+                .create(
+                    collection: GraycardNSID.exposure.rawValue, key: UUID().uuidString.lowercased(), data: $0)
+            }
+        try await engine.enqueueRecordEdits(repo: repo, edits: edits)
+    }
+
 }
 
 private actor HydratingFrameDetailStore: FrameDetailStoring {
@@ -711,36 +728,12 @@ private actor HydratingFrameDetailStore: FrameDetailStoring {
     private func cachedExposureDetails(roll: ATURI, frameNumber: Int?) async throws -> [ExposureDetail] {
         let records = try await indexedRecords(collection: Self.exposureCollection)
         return records.compactMap { indexed in
-            guard
-                let record = try? JSONDecoder().decode(
-                    AppGraycardInstanceExposureMain.self,
-                    from: indexed.value
-                ),
-                record.roll == roll,
-                frameNumber == nil || record.frameNumber == frameNumber,
-                let frame = record.frameNumber,
-                let uri = try? ATURI(indexed.uri)
+            guard let uri = try? ATURI(indexed.uri),
+                let detail = try? ExposureDetail(record: indexed.value, uri: uri),
+                detail.draft.roll == roll,
+                frameNumber == nil || detail.draft.frameNumber == frameNumber
             else { return nil }
-            return ExposureDetail(
-                uri: uri,
-                draft: ExposureDraft(
-                    roll: roll,
-                    frameNumber: frame,
-                    shoot: record.shoot,
-                    aperture: record.aperture ?? "5.6",
-                    shutterSpeed: record.shutterSpeed ?? "1/125",
-                    camera: record.camera,
-                    lens: record.lens,
-                    shotAtISO: record.shotAtIso,
-                    note: record.note ?? "",
-                    multipleExposure: record.multipleExposure ?? false,
-                    frameExposureIndex: record.frameExposureIndex,
-                    meterReadings: record.meterReadings ?? [],
-                    location: record.location
-                ),
-                createdAt: record.createdAt,
-                takenAt: record.takenAt
-            )
+            return detail
         }
         .sorted {
             if $0.draft.frameNumber != $1.draft.frameNumber {
@@ -1816,7 +1809,7 @@ final class AppModel {
             privateCaptureStore: dependencies.privateMeterCaptureStore,
             privateCaptureSettingsStore: dependencies.privateMeterCaptureSettingsStore,
             deviceModelName: deviceModel,
-            previewProvider: LiveMeterPreviewProvider(session: meterSensor.previewSession)
+            previewProvider: LiveMeterPreviewProvider(sensor: meterSensor)
         )
         meterModel = meterFeatureModel
         timerModel = TimerFeatureModel(

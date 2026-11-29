@@ -25,7 +25,8 @@ let package = Package(
                 "HypoLexicon",
                 "PersistenceKit",
                 "SyncKit",
-            ]
+            ],
+            resources: [.copy("Resources/HypoFramesEngine.js")]
         ),
         .testTarget(
             name: "LoggerFeatureTests",
