@@ -41,7 +41,7 @@ public struct PrintTimerView: View {
     @State private var secondsPerPatch = 2.0
     @State private var stopsPerPatch = 1.0 / 3
     @State private var testStrip = false
-    @State private var display: PrintTimerDisplay = .black
+    @State private var display: PrintTimerDisplay = .red
     @State private var sound = true
     @State private var vibration = true
     @State private var armed = false
@@ -78,9 +78,10 @@ public struct PrintTimerView: View {
             }
             Section {
                 Picker("Display", selection: $display) {
-                    Text("Black").tag(PrintTimerDisplay.black)
-                    Text("Dim red (tested B&W paper only)").tag(PrintTimerDisplay.red)
+                    Text("Dim red timer").tag(PrintTimerDisplay.red)
+                    Text("Black (cues only)").tag(PrintTimerDisplay.black)
                 }
+                .accessibilityIdentifier("print.timer.display")
                 Toggle("Audible cues", isOn: $sound)
                 Toggle("Haptic cues", isOn: $vibration)
                 Button("Try cues", systemImage: "waveform") {
@@ -90,11 +91,13 @@ public struct PrintTimerView: View {
                 }
                 .disabled(!sound && !vibration)
                 Text(
-                    "Cover the paper before entering. Keep the phone isolated from materials that require total darkness."
+                    display == .red
+                        ? "Cover the paper before entering. Use dim red only with B&W paper you’ve fog-tested with this phone."
+                        : "The screen stays black. Try the cues with the paper covered before entering."
                 )
                 .font(.footnote)
                 Button("Enter darkroom", systemImage: "moon.fill") { armed = true }
-                    .disabled(stages.isEmpty || (!sound && !vibration))
+                    .disabled(stages.isEmpty || (display == .black && !sound && !vibration))
             } header: {
                 Text("Darkroom")
             } footer: {
@@ -120,13 +123,23 @@ public struct PrintTimerView: View {
         .accessibilityHidden(armed)
         #if os(iOS)
             .fullScreenCover(isPresented: $armed) {
-                PrintTimerRunView(stages: stages, display: display, sound: sound, vibration: vibration)
+                PrintTimerRunView(
+                    stages: stages, timingLabel: timingLabel, display: display, sound: sound,
+                    vibration: vibration)
             }
         #else
             .sheet(isPresented: $armed) {
-                PrintTimerRunView(stages: stages, display: display, sound: sound, vibration: vibration)
+                PrintTimerRunView(
+                    stages: stages, timingLabel: timingLabel, display: display, sound: sound,
+                    vibration: vibration)
             }
         #endif
+    }
+
+    private var timingLabel: String {
+        if trayProcessing { return "Tray processing" }
+        if !sequence.isEmpty { return "Exposure sequence" }
+        return mode == .stops ? "F-stop timing" : "Seconds timing"
     }
 
     private var traySetup: some View {

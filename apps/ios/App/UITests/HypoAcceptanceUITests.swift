@@ -253,7 +253,7 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["6 in reserve"].waitForExistence(timeout: 10))
     }
 
-    func testPrintTimerFStopAndBlackScreenStayDarkThroughCompletion() {
+    func testPrintTimerShowsAdjustedFStopCountdownThroughCompletion() {
         let app = makeApp(fixture: "synchronization", reset: true)
         app.launch()
         app.tabBars.buttons["Sessions"].tap()
@@ -261,7 +261,10 @@ final class HypoAcceptanceUITests: XCTestCase {
         let fStop = app.buttons["F-stop"]
         XCTAssertTrue(fStop.waitForExistence(timeout: 10))
         fStop.tap()
-        _ = element("print.timer.stop-adjustment", in: app)
+        element("print.timer.stop-adjustment", in: app).tap()
+        let minusOne = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "[-−]1 stops")).firstMatch
+        XCTAssertTrue(minusOne.waitForExistence(timeout: 8))
+        minusOne.tap()
         let enter = app.buttons["Enter darkroom"]
         for _ in 0..<3 where !enter.isHittable { app.swipeUp() }
         XCTAssertTrue(enter.isHittable)
@@ -269,22 +272,73 @@ final class HypoAcceptanceUITests: XCTestCase {
         let run = element("print.timer.start", in: app)
         XCTAssertEqual(run.label, "Start Exposure")
         XCTAssertFalse(enter.isHittable)
+        XCTAssertTrue(app.staticTexts["F-stop timing"].isHittable)
+        let countdown = element("print.timer.countdown", in: app)
+        XCTAssertEqual(countdown.label, "5 s")
         let screen = XCTAttachment(screenshot: app.screenshot())
-        screen.name = "Print timer in black mode"
+        screen.name = "Dim red f-stop timer"
         screen.lifetime = .keepAlways
         add(screen)
         run.tap()
+        let ticking = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label != %@ AND label != %@", "5 s", "0 s"), object: countdown)
+        XCTAssertEqual(XCTWaiter.wait(for: [ticking], timeout: 4), .completed)
         let complete = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label == %@", "Sequence complete"), object: run)
         XCTAssertEqual(XCTWaiter.wait(for: [complete], timeout: 18), .completed)
-        XCTAssertFalse(enter.isHittable, "Completion must keep the black screen in place.")
+        XCTAssertEqual(countdown.label, "0 s")
+        XCTAssertFalse(enter.isHittable, "Completion must keep the dim timer in place.")
         let exit = element("print.timer.exit", in: app)
         exit.press(forDuration: 1.8)
         XCTAssertEqual(exit.label, "Exit darkroom")
         XCTAssertFalse(
-            enter.isHittable, "Holding to exit must keep the black screen until the confirming tap.")
+            enter.isHittable, "Holding to exit must keep the darkroom screen until the confirming tap.")
         exit.tap()
         XCTAssertTrue(enter.waitForExistence(timeout: 10))
+    }
+
+    func testTrayProcessingShowsEachBathCountdownAndOffersCueOnlyMode() {
+        let app = makeApp(fixture: "synchronization", reset: true)
+        app.launch()
+        app.tabBars.buttons["Sessions"].tap()
+        element("sessions.print-timer", in: app).tap()
+        app.buttons["Tray processing timer"].tap()
+        for (name, seconds) in [("Developer", "2"), ("Stop bath", "7")] {
+            let bath = app.buttons[name]
+            for _ in 0..<3 where !bath.isHittable { app.swipeDown() }
+            bath.tap()
+            let input = app.textFields["Seconds"].firstMatch
+            input.tap()
+            input.typeText(seconds)
+            bath.tap()
+        }
+
+        let enter = app.buttons["Enter darkroom"]
+        for _ in 0..<4 where !enter.isHittable { app.swipeUp() }
+        XCTAssertTrue(enter.isHittable)
+        enter.tap()
+        let run = element("print.timer.start", in: app)
+        let countdown = element("print.timer.countdown", in: app)
+        XCTAssertEqual(run.label, "Start Developer")
+        XCTAssertEqual(countdown.label, "2 s")
+        run.tap()
+        let nextBath = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "Start Stop bath"), object: run)
+        XCTAssertEqual(XCTWaiter.wait(for: [nextBath], timeout: 8), .completed)
+        XCTAssertEqual(countdown.label, "7 s")
+        let exit = element("print.timer.exit", in: app)
+        exit.press(forDuration: 1.8)
+        exit.tap()
+        XCTAssertTrue(enter.waitForExistence(timeout: 10))
+
+        let display = app.descendants(matching: .any)["print.timer.display"].firstMatch
+        for _ in 0..<3 where !display.isHittable { app.swipeDown() }
+        display.tap()
+        app.buttons["Black (cues only)"].tap()
+        for _ in 0..<3 where !enter.isHittable { app.swipeUp() }
+        enter.tap()
+        XCTAssertEqual(element("print.timer.start", in: app).label, "Start Developer")
+        XCTAssertFalse(countdown.exists)
     }
 
     func testNativeDevelopmentSequenceSavesWithAStage() {

@@ -13,9 +13,9 @@ Open **Tray processing timer** to time developer, stop, fixer, wash, or other ba
 
 ## Protect paper from the phone
 
-Keep paper covered while setting up or leaving the timer. **Black** is the default. The timer fills the screen, suppresses its interface chrome, and sets display brightness to its lowest setting while active. Use **Try cues** before opening a box of paper. Verify that you can hear or feel the cues with your ringer, audio output, and haptic settings.
+Keep paper covered while setting up or leaving the timer. **Dim red timer** is the default. It shows the countdown, the current exposure or bath, and any scheduled dodge or test-strip cues. Choose **Black (cues only)** to hide the display entirely. The timer fills the screen, suppresses its interface chrome, and sets display brightness to its lowest setting while active. Use **Try cues** before opening a box of paper. Verify that you can hear or feel the cues with your ringer, audio output, and haptic settings.
 
-Tap the center and operate the enlarger yourself. A short cue marks a change, such as the next patch on a test strip. A long cue marks the end. The screen stays dark when the countdown ends. Once the paper is covered, hold the bottom of the screen and then tap there to exit.
+Tap the center and operate the enlarger yourself. A short cue marks a change, such as the next patch on a test strip. A long cue marks the end. The timer stays in darkroom mode when the countdown ends. If another bath or exposure follows, its duration appears and waits for you to tap. Once the paper is covered, hold the bottom of the screen and then tap there to exit.
 
 Treat an interrupted exposure as incomplete. The timer stops when iOS takes the app out of the foreground. You can restart the current step deliberately when you return.
 

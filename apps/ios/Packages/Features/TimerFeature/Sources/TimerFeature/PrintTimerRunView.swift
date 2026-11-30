@@ -7,6 +7,7 @@ import SwiftUI
 
 struct PrintTimerRunView: View {
     let stages: [PrintTimerStage]
+    let timingLabel: String
     let display: PrintTimerDisplay
     let sound: Bool
     let vibration: Bool
@@ -29,16 +30,17 @@ struct PrintTimerRunView: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                Button(action: start) {
-                    ZStack {
-                        Color.black
-                        if display == .red { redDisplay }
+                ZStack {
+                    Button(action: start) {
+                        Color.black.contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(startLabel)
+                    .accessibilityIdentifier("print.timer.start")
+                    if display == .red {
+                        redDisplay.allowsHitTesting(false)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(startLabel)
-                .accessibilityIdentifier("print.timer.start")
                 Color.black
                     .frame(height: max(88, geometry.size.height * 0.15))
                     .contentShape(Rectangle())
@@ -101,18 +103,35 @@ struct PrintTimerRunView: View {
     }
 
     private var redDisplay: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
+            Text(timingLabel).font(.subheadline)
             Text(startLabel).font(.headline)
-            if let step, !exitArmed {
-                Text(formattedTime(started == nil ? step.milliseconds : remaining))
-                    .font(.system(.largeTitle, design: .monospaced))
-                if !instruction.isEmpty { Text(instruction) }
+                .accessibilityHidden(true)
+            if !exitArmed {
+                Text(formattedTime(displayedMilliseconds))
+                    .font(.system(size: 68, weight: .medium, design: .monospaced))
+                    .minimumScaleFactor(0.45)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("print.timer.countdown")
+                if started == nil, step != nil {
+                    Text("Tap to start").font(.subheadline)
+                }
+                if !instruction.isEmpty {
+                    Text(instruction).font(.headline)
+                }
+                if let step, step.cues.indices.contains(nextCue), started != nil {
+                    Text("Next: \(step.cues[nextCue].instruction)").font(.subheadline)
+                }
             }
         }
         .multilineTextAlignment(.center)
         .padding()
         .foregroundStyle(red)
-        .accessibilityHidden(true)
+    }
+
+    private var displayedMilliseconds: Int {
+        guard let step else { return 0 }
+        return started == nil ? step.milliseconds : remaining
     }
 
     private func start() {
@@ -133,6 +152,7 @@ struct PrintTimerRunView: View {
             stepIndex += 1
             remaining = 0
             instruction = ""
+            nextCue = 0
             feedback?.play(.finish)
             return
         }
@@ -140,7 +160,7 @@ struct PrintTimerRunView: View {
             let approximate =
                 Double(elapsed.components.seconds) * 1_000
                 + Double(elapsed.components.attoseconds) / 1e15
-            remaining = max(0, ((step.milliseconds - Int(approximate) + 99) / 100) * 100)
+            remaining = min(step.milliseconds, ((step.milliseconds - Int(approximate) + 99) / 100) * 100)
         }
         let firstCue = nextCue
         while nextCue < step.cues.count, elapsed >= .milliseconds(step.cues[nextCue].milliseconds) {
