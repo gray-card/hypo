@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- Runs locally saved print plans while they are waiting to sync.
+
 - Shows a dim red countdown by default when entering the print darkroom, including exposure cues and tray bath times. Black cue-only mode remains available.
 
 - Opens Discover results directly to the photographer’s profile, with public gear first in the profile actions.

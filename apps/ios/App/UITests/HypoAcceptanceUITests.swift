@@ -297,13 +297,49 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(enter.waitForExistence(timeout: 10))
     }
 
+    func testSecondsTestStripRunsEveryPatchCue() {
+        runTestStrip(fStop: false, patchTimes: "10 s, 12 s, 14 s, 16 s, 18 s", finalExposure: "18 s")
+    }
+
+    func testFStopTestStripRunsEveryPatchCue() {
+        runTestStrip(
+            fStop: true, patchTimes: "10 s, 12.599 s, 15.874 s, 20 s, 25.198 s", finalExposure: "25.198 s")
+    }
+
+    private func runTestStrip(fStop: Bool, patchTimes: String, finalExposure: String) {
+        let app = makeApp(fixture: "synchronization", reset: true)
+        app.launch()
+        app.tabBars.buttons["Sessions"].tap()
+        element("sessions.print-timer", in: app).tap()
+        if fStop { app.buttons["F-stop"].tap() }
+        let testStrip = app.buttons["Test strip"]
+        XCTAssertTrue(testStrip.waitForExistence(timeout: 10))
+        testStrip.tap()
+        let preview = app.descendants(matching: .any)["print.timer.preview"].firstMatch
+        for _ in 0..<3 where !preview.isHittable { app.swipeUp() }
+        XCTAssertEqual(preview.label, "Patch exposures")
+        XCTAssertEqual(preview.value as? String, patchTimes)
+        let run = enterPrintDarkroom(app)
+        let countdown = element("print.timer.countdown", in: app)
+        XCTAssertEqual(run.label, "Start Test strip")
+        XCTAssertEqual(countdown.label, finalExposure)
+        run.tap()
+        for patch in 1...4 {
+            let cue = app.staticTexts["Cover patch \(patch)"]
+            XCTAssertTrue(cue.waitForExistence(timeout: patch == 1 ? 12 : 7), "Missing patch \(patch) cue.")
+        }
+        waitForPrintStage("Sequence complete", run)
+        XCTAssertEqual(countdown.label, "0 s")
+    }
+
     func testTrayProcessingShowsEachBathCountdownAndOffersCueOnlyMode() {
         let app = makeApp(fixture: "synchronization", reset: true)
         app.launch()
         app.tabBars.buttons["Sessions"].tap()
         element("sessions.print-timer", in: app).tap()
         app.buttons["Tray processing timer"].tap()
-        for (name, seconds) in [("Developer", "2"), ("Stop bath", "7")] {
+        let baths = [("Developer", "2"), ("Stop bath", "3"), ("Fixer", "4"), ("Wash", "5")]
+        for (name, seconds) in baths {
             let bath = app.buttons[name]
             for _ in 0..<3 where !bath.isHittable { app.swipeDown() }
             bath.tap()
@@ -313,19 +349,16 @@ final class HypoAcceptanceUITests: XCTestCase {
             bath.tap()
         }
 
-        let enter = app.buttons["Enter darkroom"]
-        for _ in 0..<4 where !enter.isHittable { app.swipeUp() }
-        XCTAssertTrue(enter.isHittable)
-        enter.tap()
-        let run = element("print.timer.start", in: app)
+        let run = enterPrintDarkroom(app)
         let countdown = element("print.timer.countdown", in: app)
-        XCTAssertEqual(run.label, "Start Developer")
-        XCTAssertEqual(countdown.label, "2 s")
-        run.tap()
-        let nextBath = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label == %@", "Start Stop bath"), object: run)
-        XCTAssertEqual(XCTWaiter.wait(for: [nextBath], timeout: 8), .completed)
-        XCTAssertEqual(countdown.label, "7 s")
+        for (name, seconds) in baths {
+            waitForPrintStage("Start \(name)", run)
+            XCTAssertEqual(countdown.label, "\(seconds) s")
+            run.tap()
+        }
+        waitForPrintStage("Sequence complete", run)
+        XCTAssertEqual(countdown.label, "0 s")
+        let enter = app.buttons["Enter darkroom"]
         let exit = element("print.timer.exit", in: app)
         exit.press(forDuration: 1.8)
         exit.tap()
@@ -369,8 +402,8 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Evening bath"].waitForExistence(timeout: 10))
     }
 
-    func testNativePrintPlanShowsExposureSequenceAndCanSave() {
-        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+    func testSavedPrintPlanRunsDodgeAndBurnCues() {
+        let app = makeApp(fixture: "synchronization", reset: true)
         app.launch()
         openLibraryWorkspace("library.native.print plans", in: app)
         let add = app.buttons["New print plan"]
@@ -384,17 +417,50 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertTrue(reference.waitForExistence(timeout: 10))
         reference.tap()
         app.navigationBars["Reference photo"].buttons["BackButton"].tap()
+        addPrintRegion("Dodge", app)
+        addPrintRegion("Burn", app)
+        for _ in 0..<3 where !name.isHittable { app.swipeDown() }
+        XCTAssertTrue(name.isHittable)
+        name.tap()
+        name.typeText("Portfolio print")
+        app.buttons["Save plan"].tap()
+        let savedPlan = element("print.plan.row", in: app)
+        XCTAssertTrue(savedPlan.label.contains("Portfolio print"))
+        XCTAssertTrue(savedPlan.label.contains("Waiting to sync"))
+        XCTAssertTrue(savedPlan.isEnabled)
+        savedPlan.tap()
+        let runSequence = app.buttons["Run exposure sequence"]
+        for _ in 0..<3 where !runSequence.isHittable { app.swipeUp() }
+        XCTAssertTrue(runSequence.isHittable)
+        runSequence.tap()
+
+        let run = enterPrintDarkroom(app)
+        let countdown = element("print.timer.countdown", in: app)
+        XCTAssertEqual(run.label, "Start Base")
+        XCTAssertEqual(countdown.label, "10 s")
+        run.tap()
+        XCTAssertTrue(app.staticTexts["Dodge marked region"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["End dodge on marked region"].waitForExistence(timeout: 7))
+        waitForPrintStage("Start Burn", run)
+        XCTAssertEqual(countdown.label, "5 s")
+        run.tap()
+        waitForPrintStage("Sequence complete", run)
+        XCTAssertEqual(countdown.label, "0 s")
+    }
+
+    private func addPrintRegion(_ action: String, _ app: XCUIApplication) {
         let addExposure = app.buttons["Add exposure"]
         for _ in 0..<3 where !addExposure.isHittable { app.swipeUp() }
-        XCTAssertTrue(addExposure.isHittable, "The exposure sequence should be reachable.")
+        XCTAssertTrue(addExposure.isHittable)
         addExposure.tap()
-        let addBurn = app.buttons["Add burn"]
-        for _ in 0..<3 where !addBurn.isHittable { app.swipeUp() }
-        XCTAssertTrue(addBurn.isHittable)
-        addBurn.tap()
-        app.buttons.containing(.staticText, identifier: "Burn").firstMatch.tap()
+        let add = app.buttons["Add \(action.lowercased())"]
+        for _ in 0..<3 where !add.isHittable { app.swipeUp() }
+        XCTAssertTrue(add.isHittable)
+        add.tap()
+        app.buttons.containing(.staticText, identifier: action).firstMatch.tap()
         let draw = app.buttons["Draw a region"]
-        XCTAssertTrue(draw.waitForExistence(timeout: 10))
+        for _ in 0..<3 where !draw.isHittable { app.swipeUp() }
+        XCTAssertTrue(draw.isHittable)
         let canvas = element("print.reference-canvas", in: app)
         draw.tap()
         let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35))
@@ -404,13 +470,21 @@ final class HypoAcceptanceUITests: XCTestCase {
         if !done.isHittable { app.swipeUp() }
         done.tap()
         XCTAssertTrue(app.buttons["1 region"].waitForExistence(timeout: 10))
-        app.navigationBars["Burn"].buttons["BackButton"].tap()
-        for _ in 0..<3 where !name.isHittable { app.swipeDown() }
-        XCTAssertTrue(name.isHittable)
-        name.tap()
-        name.typeText("Portfolio print")
-        app.buttons["Save plan"].tap()
-        XCTAssertTrue(app.staticTexts["Portfolio print"].waitForExistence(timeout: 10))
+        app.navigationBars[action].buttons["BackButton"].tap()
+    }
+
+    private func enterPrintDarkroom(_ app: XCUIApplication) -> XCUIElement {
+        let enter = app.buttons["Enter darkroom"]
+        for _ in 0..<5 where !enter.isHittable { app.swipeUp() }
+        XCTAssertTrue(enter.isHittable)
+        enter.tap()
+        return element("print.timer.start", in: app)
+    }
+
+    private func waitForPrintStage(_ label: String, _ run: XCUIElement) {
+        let next = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", label), object: run)
+        XCTAssertEqual(XCTWaiter.wait(for: [next], timeout: 9), .completed, "Expected \(label).")
     }
 
     func testNativeGalleryBatchPreviewsAndAppliesAltText() {

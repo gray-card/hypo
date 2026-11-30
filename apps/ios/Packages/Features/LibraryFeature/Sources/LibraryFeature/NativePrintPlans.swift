@@ -156,7 +156,7 @@ struct NativePrintPlans: View {
                         if plan.pending { Label("Waiting to sync", systemImage: "clock").font(.caption) }
                     }
                 }
-                .disabled(plan.pending)
+                .accessibilityIdentifier("print.plan.row")
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button("Delete", role: .destructive) { deleting = plan }.disabled(plan.pending)
                     Button("Log print") { logging = plan }.tint(.indigo).disabled(plan.pending)
@@ -200,6 +200,13 @@ struct NativePrintPlans: View {
             Button("Delete plan", role: .destructive) { Task { await remove(plan) } }
         }
         .task(id: repo) { await refresh() }
+        .task(id: repo) {
+            let changes = await store.engine.changes()
+            let prefix = "at://\(repo)/\(NativePrintPlan.collection)/"
+            for await change in changes {
+                if case .succeeded(_, let uri) = change, uri.hasPrefix(prefix) { await cached() }
+            }
+        }
         .refreshable { await refresh() }
     }
 
@@ -250,6 +257,8 @@ private struct NativePrintPlanEditor: View {
     @State private var advanced = false
     @State private var addsExposure = false
 
+    private var pending: Bool { original?.pending == true }
+
     init(
         repo: String, pds: URL?, store: NativeAccountRecords, original: NativeAccountRecord?,
         onSave: @escaping () async -> Void
@@ -273,6 +282,10 @@ private struct NativePrintPlanEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if pending {
+                    Text("You can run this plan while it waits to sync. Editing is available after sync.")
+                        .font(.footnote)
+                }
                 Section {
                     TextField("Plan name", text: $plan.name)
                     NavigationLink {
@@ -287,6 +300,7 @@ private struct NativePrintPlanEditor: View {
                             value: photoRecord?.title ?? (photo.isEmpty ? "Choose" : "Linked"))
                     }
                 }
+                .disabled(pending)
                 Section("Exposure sequence") {
                     let timeline = try? NativePrintPlan.timeline(plan)
                     ForEach(Array(plan.exposures.indices), id: \.self) { index in
@@ -322,6 +336,7 @@ private struct NativePrintPlanEditor: View {
                     }
                     .disabled(plan.exposures.count >= 48)
                 }
+                .disabled(pending)
                 if let stages = try? NativePrintPlan.timerStages(plan) {
                     NavigationLink {
                         PrintTimerView(sequence: stages)
@@ -335,19 +350,24 @@ private struct NativePrintPlanEditor: View {
                         "Plan notes", text: .init(get: { plan.notes ?? "" }, set: { plan.notes = $0 }),
                         axis: .vertical)
                 }
+                .disabled(pending)
                 if let error { Text(error).foregroundStyle(.red) }
                 if !canReadOriginal { Text("This print plan could not be opened.").foregroundStyle(.red) }
             }
-            .navigationTitle(original == nil ? "New print plan" : "Edit print plan")
+            .navigationTitle(
+                pending ? "Print plan" : (original == nil ? "New print plan" : "Edit print plan")
+            )
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(saving)
+                    Button(pending ? "Done" : "Cancel") { dismiss() }.disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save plan") { Task { await save() } }.disabled(saving || !canReadOriginal)
+                    if !pending {
+                        Button("Save plan") { Task { await save() } }.disabled(saving || !canReadOriginal)
+                    }
                 }
                 #if os(iOS)
-                    ToolbarItem(placement: .secondaryAction) { EditButton() }
+                    ToolbarItem(placement: .secondaryAction) { if !pending { EditButton() } }
                 #endif
             }
             .interactiveDismissDisabled(saving)

@@ -188,9 +188,13 @@ public struct PrintTimerView: View {
                 }
             }
             if let times {
-                LabeledContent(testStrip ? "Patch exposures" : "Exposure time") {
-                    Text(times.map(formattedTime).joined(separator: ", "))
-                }
+                let label = testStrip ? "Patch exposures" : "Exposure time"
+                let preview = times.map(formattedTime).joined(separator: ", ")
+                LabeledContent(label, value: preview)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(preview)
+                    .accessibilityIdentifier("print.timer.preview")
             } else {
                 Text("Choose increasing exposure times between 0.05 seconds and one hour.")
                     .foregroundStyle(.secondary)
