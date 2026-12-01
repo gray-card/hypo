@@ -1,0 +1,1257 @@
+{
+  "domain": "enlarging-lenses",
+  "items": [
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "35mm",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 50,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 2800000
+      },
+      "model": "EL-Nikkor 50mm f/2.8",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "35mm",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 50,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "EL-Nikkor 50mm f/4",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 63,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 3500000
+      },
+      "model": "EL-Nikkor 63mm f/3.5",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "6x6",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 75,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "EL-Nikkor 75mm f/4",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "6x6",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 80,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "EL-Nikkor 80mm f/5.6",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "6x7",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 80,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "EL-Nikkor 80mm f/5.6N",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 105,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "EL-Nikkor 105mm f/5.6",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Nikon",
+            "title": "NIKKOR: The Thousand and One Nights No. 64",
+            "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+          },
+          "kind": "technical-data",
+          "language": "en",
+          "publisher": "Nikon",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 135,
+      "make": "Nikon",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "EL-Nikkor 135mm f/5.6",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Nikon",
+              "title": "NIKKOR: The Thousand and One Nights No. 64",
+              "url": "https://imaging.nikon.com/imaging/information/story/0064/index.html"
+            },
+            "kind": "technical-data",
+            "language": "en",
+            "publisher": "Nikon",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "other",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 28,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Rodagon 28mm f/4",
+      "notes": "Maximum film format: 18×24 mm.",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "other",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 35,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Rodagon 35mm f/4",
+      "notes": "Maximum film format: 24×24 mm.",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "35mm",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 50,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 2800000
+      },
+      "model": "Rodagon 50mm f/2.8",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "other",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 60,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Rodagon 60mm f/4",
+      "notes": "Maximum film format: 40×40 mm.",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "6x7",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 80,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Rodagon 80mm f/4",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "6x9",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 105,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "Rodagon 105mm f/5.6",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "4x5",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 135,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "Rodagon 135mm f/5.6",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "coversFormat": "4x5",
+      "documents": [
+        {
+          "asset": {
+            "source": "Rodenstock Photo Optics",
+            "title": "Lenses for Enlarging, CCD Photos and Video",
+            "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+          },
+          "kind": "catalog",
+          "language": "en",
+          "publisher": "Rodenstock Photo Optics",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 150,
+      "make": "Rodenstock",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "Rodagon 150mm f/5.6",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Rodenstock Photo Optics",
+              "title": "Lenses for Enlarging, CCD Photos and Video",
+              "url": "https://www.rodenstock-photo.com/sites/default/files/2020-04/e_Rodenstock_Printing_CCD_43-62__8230%20%281%29.pdf"
+            },
+            "kind": "catalog",
+            "language": "en",
+            "publisher": "Rodenstock Photo Optics",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "coversFormat"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 28,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Componon 28mm f/4",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 35,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Componon 35mm f/4",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 40,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 2800000
+      },
+      "model": "Apo-Componon 40mm f/2.8",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 45,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Apo-Componon 45mm f/4",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 50,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 2800000
+      },
+      "model": "Componon-S 50mm f/2.8",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 60,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Apo-Componon 60mm f/4",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 80,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4000000
+      },
+      "model": "Componon-S 80mm f/4",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 90,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 4500000
+      },
+      "model": "Apo-Componon 90mm f/4.5",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 100,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "Componon-S 100mm f/5.6",
+      "mount": "M39 (Leica)",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 135,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "Componon-S 135mm f/5.6",
+      "mount": "M50 x 0.75",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    },
+    {
+      "catalogKind": "enlargingLensType",
+      "documents": [
+        {
+          "asset": {
+            "source": "Schneider-Kreuznach",
+            "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+            "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+          },
+          "kind": "product-page",
+          "language": "en",
+          "publisher": "Schneider-Kreuznach",
+          "retrievedAt": "2026-10-30T00:00:00.000Z"
+        }
+      ],
+      "focalLengthMm": 150,
+      "make": "Schneider-Kreuznach",
+      "maxAperture": {
+        "scale": 1000000,
+        "unit": "f-number",
+        "value": 5600000
+      },
+      "model": "Componon-S 150mm f/5.6",
+      "mount": "M50 x 0.75",
+      "specSources": [
+        {
+          "document": {
+            "asset": {
+              "source": "Schneider-Kreuznach",
+              "title": "How to Read Schneider-Kreuznach Lens Names & Models",
+              "url": "https://schneiderkreuznach.com/en/industrial-optics/knowledge-hub/read-new-lens-names"
+            },
+            "kind": "product-page",
+            "language": "en",
+            "publisher": "Schneider-Kreuznach",
+            "retrievedAt": "2026-10-30T00:00:00.000Z"
+          },
+          "fields": [
+            "focalLengthMm",
+            "maxAperture",
+            "mount"
+          ],
+          "method": "manual-transcription"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "collection": "lenses",
+      "file": "curated-enlarging-lenses.json",
+      "itemCount": 27,
+      "metadata": {
+        "_generated": "2026-10-30T20:23:36.053Z",
+        "_license": "Hypo's original compilation: CC-BY-SA 4.0; individual product specifications may be non-copyrightable facts. See data/LICENSE.md",
+        "_source": "enlarging-lens models and specifications transcribed from manufacturer technical documents in data/curated-enlarging-lenses/*.jsonl"
+      }
+    }
+  ]
+}

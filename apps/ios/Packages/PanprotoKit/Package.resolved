@@ -1,0 +1,15 @@
+{
+  "originHash" : "dbd3028aab4a8f66a68e8bc09c4bf60bfc5b3fc5b6cf35edbb977553a64db832",
+  "pins" : [
+    {
+      "identity" : "panproto-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/panproto/panproto-swift.git",
+      "state" : {
+        "revision" : "1727b2e805b860d9c9bf04e207f3626b078a98b4",
+        "version" : "0.78.0"
+      }
+    }
+  ],
+  "version" : 3
+}
