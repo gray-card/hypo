@@ -178,6 +178,7 @@
         @Bindable var model: AppModel
         let fixturePDS: AcceptanceFixturePDS
         @State private var remoteExposure = "No remote exposure"
+        @State private var remoteDevelopment = "No saved development session"
 
         var body: some View {
             RootView(model: model)
@@ -188,9 +189,17 @@
                         .accessibilityLabel(remoteExposure)
                         .accessibilityIdentifier("acceptance.sync.remote-record")
                 }
+                .overlay(alignment: .topTrailing) {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(remoteDevelopment)
+                        .accessibilityIdentifier("acceptance.sync.remote-development")
+                }
                 .task {
                     while !Task.isCancelled {
                         remoteExposure = await fixturePDS.remoteExposureLabel()
+                        remoteDevelopment = await fixturePDS.remoteDevelopmentLabel()
                         try? await Task.sleep(for: .milliseconds(100))
                     }
                 }
@@ -350,6 +359,37 @@
             return "Frame \(frameNumber) · Kodak Tri-X 400"
         }
 
+        func remoteDevelopmentLabel() -> String {
+            let sessions = envelope.records.filter { $0.collection == "app.graycard.process.developSession" }
+            guard !sessions.isEmpty else { return "No saved development session" }
+            let decoder = JSONDecoder()
+            let planURI =
+                "at://\(Self.repositoryDID)/app.graycard.process.developmentPlan/acceptance-sequence"
+            let rollURI = "at://\(Self.repositoryDID)/app.graycard.instance.filmRoll/acceptance-roll"
+            guard sessions.count == 1,
+                let session = try? decoder.decode(
+                    AppGraycardProcessDevelopSessionMain.self, from: sessions[0].value),
+                session.developmentPlan?.rawValue == planURI,
+                session.developmentPlanSnapshot?.name == "Acceptance bath sequence",
+                session.filmRolls?.map(\.rawValue) == [rollURI],
+                let steps = session.steps, steps.map(\.name) == ["Developer", "Fixer", "Wash"],
+                steps.map(\.plannedTimeSeconds) == [14, 6, nil],
+                steps.map(\.actualTimeSeconds) == [14, 6, nil],
+                steps[0].agitationScheme?.initialSec == 4,
+                steps[0].agitationScheme?.everySec == 6,
+                steps[0].agitationScheme?.forSec == 3,
+                let started = session.startedAt, let finished = session.finishedAt,
+                finished.date > started.date
+            else { return "Saved development session has unexpected fields" }
+            guard let record = envelope.records.first(where: { $0.uri == rollURI }),
+                let roll = try? decoder.decode(AppGraycardInstanceFilmRollMain.self, from: record.value),
+                roll.status?.rawValue == "developed",
+                roll.developmentStartedAt == started, roll.developedAt == finished,
+                roll.developmentLocation?.rawValue == "home"
+            else { return "Session saved. Linked roll still updating." }
+            return "Session saved. Acceptance roll developed."
+        }
+
         private func save(
             uri: String,
             collection: String,
@@ -412,6 +452,17 @@
                         .utf8
                 )
             ),
+            seed(
+                "app.graycard.process.developmentPlan", "acceptance-sequence",
+                #"""
+                {"$type":"app.graycard.process.developmentPlan","name":"Acceptance bath sequence",
+                 "process":"bw","tankType":"tank","createdAt":"2026-08-03T00:00:00Z",
+                 "steps":[
+                   {"name":"Developer","kind":"chemical-bath","roles":["film-developer"],"publishedTimeSeconds":14,
+                    "agitationMethod":"inversion","agitationScheme":{"initialSec":4,"everySec":6,"forSec":3}},
+                   {"name":"Fixer","kind":"chemical-bath","roles":["fixer"],"publishedTimeSeconds":6},
+                   {"name":"Wash","kind":"wash","roles":["wash"]}]}
+                """#),
             seed(
                 "social.grain.gallery", "batch-gallery",
                 #"""

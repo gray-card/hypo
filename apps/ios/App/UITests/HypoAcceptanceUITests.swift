@@ -687,6 +687,60 @@ final class HypoAcceptanceUITests: XCTestCase {
         XCTAssertEqual(primary.label, "Resume")
     }
 
+    func testSavedFilmDevelopmentRunsAgitationAndManualWashThenDevelopsRoll() {
+        let app = makeApp(fixture: "synchronization", reset: true, network: "online")
+        app.launch()
+        app.tabBars.buttons["Sessions"].tap()
+        element("sessions.develop-film", in: app).tap()
+        element("timer.recipe-browser", in: app).tap()
+        let search = element("timer.recipe-search", in: app)
+        search.tap()
+        search.typeText("Acceptance bath sequence")
+        let recipe = app.staticTexts["Acceptance bath sequence"].firstMatch
+        XCTAssertTrue(recipe.waitForExistence(timeout: 15))
+        recipe.tap()
+        XCTAssertTrue(app.staticTexts["Saved development sequence"].waitForExistence(timeout: 10))
+
+        let rolls = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Film rolls")).firstMatch
+        for _ in 0..<5 where !rolls.isHittable { app.swipeUp() }
+        XCTAssertTrue(rolls.isHittable)
+        rolls.tap()
+        let picker = app.buttons["Film rolls for this development session"]
+        for _ in 0..<4 where !picker.isHittable { app.swipeUp() }
+        XCTAssertTrue(picker.isHittable)
+        picker.tap()
+        let roll = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Acceptance roll"))
+            .firstMatch
+        XCTAssertTrue(roll.waitForExistence(timeout: 8))
+        roll.tap()
+        XCTAssertTrue((picker.value as? String)?.contains("Acceptance roll") == true)
+
+        for _ in 0..<4 where !app.staticTexts["Developer"].isHittable { app.swipeDown() }
+        element("timer.primary-action", in: app).tap()
+        let agitate = app.staticTexts["Agitate now"]
+        XCTAssertTrue(agitate.waitForExistence(timeout: 4))
+        let nextAgitation = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Next agitation in")
+        ).firstMatch
+        XCTAssertTrue(nextAgitation.waitForExistence(timeout: 7))
+        XCTAssertTrue(agitate.waitForExistence(timeout: 7), "Expected the repeated agitation cue.")
+        XCTAssertTrue(app.staticTexts["Fixer"].waitForExistence(timeout: 15))
+
+        let wash = app.buttons["Complete Wash"]
+        XCTAssertTrue(wash.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["Manual stage"].exists)
+        let remote = element("acceptance.sync.remote-development", in: app)
+        XCTAssertEqual(remote.label, "No saved development session")
+        wash.tap()
+        XCTAssertTrue(app.buttons["timer.new-session"].waitForExistence(timeout: 12))
+        let saved = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "Session saved. Acceptance roll developed."),
+            object: remote)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [saved], timeout: 18), .completed,
+            "Unexpected development or roll record state: \(remote.label)")
+    }
+
     private func capture(_ app: XCUIApplication, named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
