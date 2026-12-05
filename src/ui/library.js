@@ -1,4 +1,5 @@
 // library.js: graycard types, instances, workflows UI
+import { photoLinkRecordKey } from "@hypo/domain";
 import {
   NS,
   loadStore,
@@ -17,7 +18,7 @@ import {
 import { splitRollFromStockpile } from "../filmReserve.js";
 import { el, toast, isAdvanced, autocomplete, openModal, showView } from "./dom.js";
 import { locationField } from "./mapView.js";
-import { blobUrl, getPhotos, recordStore } from "../grain.js";
+import { blobUrl, flushRecordOperation, getPhotos, recordStore } from "../grain.js";
 import {
   STAGE_LABELS,
   STAGE_PROCESS_KIND,
@@ -392,8 +393,41 @@ async function advanceWorkflowStageForSubjects(kind, subjectUris, sessionUri) {
   return advanced;
 }
 
+async function managePhotoLinks(subject) {
+  const context = ctx;
+  const { openPhotoLinks } = await import("./photoLinks.js");
+  if (ctx !== context) return;
+  const collection = NS.photo.link;
+  const links = () => context.store.recordsByCollection[collection] || [];
+  const reload = async () => {
+    context.store = await loadStore(context.agent, context.did);
+  };
+  openPhotoLinks(subject, {
+    actor: context.did,
+    links: (uri) => links().filter((link) => link.value.subject === uri),
+    refresh: reload,
+    save: async (value, existing) => {
+      const rkey = await photoLinkRecordKey(value.target, subject);
+      const written = !existing && links().some((link) => link.uri.endsWith(`/${rkey}`));
+      if (written) return;
+      const pending = !existing && outbox.pending(context.did, collection).find((op) => op.rkey === rkey);
+      try {
+        if (pending) await flushRecordOperation(context.agent, context.did, pending);
+        else await saveRecord(context.agent, context.did, collection, value, existing, { rkey });
+      } catch (error) {
+        if (error.name === "AuthError") {
+          throw new Error("Sign in again to grant Hypo permission to save photo links.", { cause: error });
+        }
+        throw error;
+      }
+    },
+    remove: (link) => deleteRecord(context.agent, context.did, link.uri, link.cid),
+  });
+}
+
 function filmViewServices(render = renderLibrary) {
   return {
+    managePhotoLinks,
     stageLabels: STAGE_LABELS,
     collections: {
       filmStockpile: NS.instance.filmStockpile,
@@ -470,6 +504,7 @@ export async function openRolls({ refresh = true } = {}) {
 
 function shootServices() {
   return {
+    managePhotoLinks,
     stageLabels: STAGE_LABELS,
     collections: {
       capture: NS.session.capture,
@@ -704,6 +739,7 @@ function activityServices() {
       }),
     advanceWorkflowStage: advanceWorkflowStageForSubjects,
     workflowDefaults,
+    managePhotoLinks,
     workflowActions: (run) => getActionableWorkflowStages(ctx.store, run),
     openWorkflowStageLogger,
     skipWorkflowStage: async (run, stage, onDone) => {

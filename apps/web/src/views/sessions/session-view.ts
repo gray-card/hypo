@@ -308,7 +308,7 @@ function dayLabel(key: string): { day: string; date: string } {
   };
 }
 
-function searchText(entry: SessionEntry, services: SessionViewServices): string {
+function searchText(entry: SessionEntry, services: SessionViewServices, photoTerms: Map<string, string>): string {
   const references = [
     ...sessionSubjects(entry),
     ...values(entry.record.value, EQUIPMENT_FIELDS[entry.kind]).filter((value) => value.startsWith("at://")),
@@ -319,6 +319,7 @@ function searchText(entry: SessionEntry, services: SessionViewServices): string 
     processSummary(entry, services),
     ...references.map((uri) => referenceLabel(uri, services)),
     entry.record.value.notes,
+    ...[entry.record.uri, ...references].map((uri) => photoTerms.get(uri)),
     JSON.stringify(entry.record.value),
   ]
     .filter(Boolean)
@@ -523,10 +524,17 @@ export function renderSessionsView(
       }),
     );
     const needle = query.value.trim().toLocaleLowerCase();
+    const photoTerms = new Map<string, string>();
+    if (needle) {
+      for (const { value } of services.getStore().recordsByCollection?.["app.graycard.photo.link"] || []) {
+        const terms = Object.values(value.metadata || {}).join(" ");
+        photoTerms.set(value.subject, [photoTerms.get(value.subject), terms].filter(Boolean).join(" "));
+      }
+    }
     const filtered = allEntries.filter(
       (entry) =>
         (scope === "all" || entry.kind === scope) &&
-        (!needle || searchText(entry, services).includes(needle)) &&
+        (!needle || searchText(entry, services, photoTerms).includes(needle)) &&
         isWithinDate(entry, from.value, to.value) &&
         (!reviewOnly.checked || reviewStates(entry).length > 0),
     );
@@ -713,6 +721,17 @@ export function renderSessionDetail(body: HTMLElement, entry: SessionEntry, serv
           el("p", { class: "muted" }, subjectSummary(entry, services)),
         ]),
         el("div", { class: "session-actions" }, [
+          entry.kind === "capture" && services.managePhotoLinks
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  class: "ghost small-btn",
+                  onclick: () => services.managePhotoLinks?.(entry.record.uri),
+                },
+                "Linked photos",
+              )
+            : null,
           entry.kind === "capture"
             ? el(
                 "button",

@@ -1197,6 +1197,37 @@ export type AppGraycardPhotoCaptureMain = {
   $type?: "app.graycard.photo.capture";
 };
 
+export type AppGraycardPhotoLinkMain = {
+  "target": AppGraycardPhotoLinkPhotoTarget;
+  "subject": string;
+  "metadata"?: AppGraycardPhotoLinkMetadata;
+  "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.photo.link";
+};
+
+export type AppGraycardPhotoLinkPhotoTarget = {
+  "source": string;
+  "revision": string;
+  "selector": string;
+  "blobCid": string;
+  "blobOwner": string;
+  "adapter": string;
+};
+
+export type AppGraycardPhotoLinkMetadata = {
+  "camera"?: string;
+  "lens"?: string;
+  "filmStock"?: string;
+  "developer"?: string;
+  "process"?: string;
+  "scanner"?: string;
+  "aperture"?: string;
+  "shutter"?: string;
+  "iso"?: string;
+};
+
 export type AppGraycardPhotoWorkflowMain = {
   "photo": string;
   "run": string;
@@ -2112,6 +2143,7 @@ export interface RecordTypeMap {
   "app.graycard.meter.calibration": AppGraycardMeterCalibrationMain;
   "app.graycard.meter.reading": AppGraycardMeterReadingMain;
   "app.graycard.photo.capture": AppGraycardPhotoCaptureMain;
+  "app.graycard.photo.link": AppGraycardPhotoLinkMain;
   "app.graycard.photo.workflow": AppGraycardPhotoWorkflowMain;
   "app.graycard.print.exposurePlan": AppGraycardPrintExposurePlanMain;
   "app.graycard.process.developmentPlan": AppGraycardProcessDevelopmentPlanMain;
@@ -8923,6 +8955,135 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "type": "string",
               "format": "datetime"
             }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.photo.link": {
+    "lexicon": 1,
+    "id": "app.graycard.photo.link",
+    "defs": {
+      "main": {
+        "type": "record",
+        "description": "Links one image occurrence in a publication to a roll, exposure, shoot, or workflow. Hypo uses a deterministic record key for each target and subject.",
+        "key": "any",
+        "record": {
+          "type": "object",
+          "required": [
+            "target",
+            "subject",
+            "createdAt"
+          ],
+          "properties": {
+            "target": {
+              "type": "ref",
+              "ref": "#photoTarget"
+            },
+            "subject": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "metadata": {
+              "type": "ref",
+              "ref": "#metadata"
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "maxLength": 64,
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#fieldProvenance"
+              }
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      },
+      "photoTarget": {
+        "type": "object",
+        "description": "A selected image occurrence. The record URI and blob repository use DIDs. The selector is a JSON Pointer to the image blob in the source record.",
+        "required": [
+          "source",
+          "revision",
+          "selector",
+          "blobCid",
+          "blobOwner",
+          "adapter"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "revision": {
+            "type": "string",
+            "format": "cid"
+          },
+          "selector": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "blobCid": {
+            "type": "string",
+            "format": "cid"
+          },
+          "blobOwner": {
+            "type": "string",
+            "format": "did"
+          },
+          "adapter": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "metadata": {
+        "type": "object",
+        "description": "Photographer-reviewed source metadata. Values are textual assertions and may be unresolved catalog names.",
+        "properties": {
+          "camera": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "lens": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "filmStock": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "developer": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "process": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "scanner": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "aperture": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "shutter": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "iso": {
+            "type": "string",
+            "maxLength": 256
           }
         }
       }

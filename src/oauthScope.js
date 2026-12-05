@@ -43,6 +43,7 @@ export const WRITTEN_COLLECTIONS = [
   NS.workflow.stage,
   // per-photo graycard metadata
   NS.photo.capture,
+  NS.photo.link,
   NS.photo.workflow,
   // gallery defaults
   NS.gallery.defaults,

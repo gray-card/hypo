@@ -500,3 +500,122 @@ test("batch .frames import links rolls, proposes shoots, and keeps coordinates p
     )
     .toBe(1);
 });
+
+test("links one Bluesky image and reviews its metadata without uploading to Grain", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  const source = `at://${REPO}/app.bsky.feed.post/linked-photo`;
+  const revision = "bafyreiazi3lcpaynnoyx62y6xgt7ky5bgcnhfzz2soay3mkcpdjy6ffexm";
+  const cid = "bafyreierd2eq5owemvib74jdkeaddukq6du3lmjlxurvdmrmesr2xsoyhu";
+  const blob = ($link) => ({ $type: "blob", ref: { $link }, mimeType: "image/jpeg", size: 42 });
+  const post = {
+    uri: source,
+    cid: revision,
+    author: { did: REPO },
+    record: {
+      text: "Developer: D-76\nLatitude: 51.501",
+      embed: {
+        $type: "app.bsky.embed.images",
+        images: [
+          { alt: "First negative", image: blob(revision) },
+          { alt: "Second negative", image: blob(cid) },
+        ],
+      },
+    },
+    embed: {
+      images: [{ thumb: "https://cdn.bsky.app/test/first.svg" }, { thumb: "https://cdn.bsky.app/test/second.svg" }],
+    },
+  };
+  let posts = [post];
+  await page.route("https://public.api.bsky.app/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({
+      json: path.endsWith("getAuthorFeed")
+        ? { feed: posts.map((post) => ({ post })) }
+        : path.endsWith("getPosts")
+          ? { posts }
+          : { did: REPO, handle: "alice.test" },
+    });
+  });
+  await page.route("https://cdn.bsky.app/test/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+    }),
+  );
+  await page.route(`https://plc.directory/${REPO}`, (route) =>
+    route.fulfill({
+      json: { service: [{ id: "#atproto_pds", serviceEndpoint: PDS_ORIGIN }] },
+    }),
+  );
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Linked photos", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Linked photos", exact: true });
+  await picker.getByRole("button", { name: "Browse my Bluesky posts" }).click();
+  await expect(picker.getByRole("img", { name: "Second negative" })).toBeVisible();
+  await picker.getByRole("textbox").fill("https://bsky.app/profile/alice.test/post/linked-photo");
+  await Promise.all([
+    page.waitForResponse((response) => response.url().includes("app.bsky.feed.getPosts")),
+    picker.getByRole("button", { name: "Find photos" }).click(),
+  ]);
+  await picker.getByRole("checkbox", { name: "Second negative" }).check();
+  await picker.getByRole("button", { name: "Link selected photos" }).click();
+  await expect(picker).toBeHidden();
+  const records = await listRecords(request, "app.graycard.photo.link");
+  expect(records).toHaveLength(1);
+  expect(records[0].value).toMatchObject({
+    subject: `at://${REPO}/app.graycard.session.capture/shoot-a`,
+    target: { source, selector: "/embed/images/1/image", blobCid: cid },
+  });
+  expect(await listRecords(request, "social.grain.photo")).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Linked photos", exact: true }).click();
+  await picker.getByRole("button", { name: "Show image" }).click();
+  await expect(picker.getByRole("img", { name: "Second negative" })).toBeVisible();
+  await picker.getByRole("button", { name: "Review metadata" }).click();
+  const review = page.getByRole("dialog", { name: "Review photo metadata" });
+  await review.getByRole("button", { name: "Use D-76" }).click();
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(review).toBeHidden();
+  const reviewed = await listRecords(request, "app.graycard.photo.link");
+  expect(reviewed[0].value.metadata).toEqual({ developer: "D-76" });
+  expect(reviewed[0].value.fieldProvenance[0]).toMatchObject({
+    field: "/metadata/developer",
+    provenance: { source: "reconciled", method: "caption (Entire post)", evidence: [{ record: source }] },
+  });
+  expect(JSON.stringify(reviewed)).not.toContain("51.501");
+
+  await picker.getByRole("button", { name: "Browse my Bluesky posts" }).click();
+  await expect(picker.getByRole("checkbox", { name: "Second negative" })).toBeDisabled();
+  post.record.text = "Developer: XTOL";
+  await picker.getByRole("button", { name: "Review metadata" }).click();
+  await expect(review.getByText(/The source evidence changed/)).toBeVisible();
+  await expect(review.getByRole("textbox", { name: "Developer" })).toHaveValue("D-76");
+  await review.getByRole("textbox", { name: "Developer" }).fill("HC-110");
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(review).toBeHidden();
+  const corrected = await listRecords(request, "app.graycard.photo.link");
+  expect(corrected[0].value.metadata.developer).toBe("HC-110");
+  expect(corrected[0].value.fieldProvenance.map(({ provenance }) => provenance.source)).toEqual([
+    "reconciled",
+    "manual",
+  ]);
+
+  posts = [];
+  await picker.getByRole("button", { name: "Show image" }).click();
+  await expect(picker.getByText("This image is unavailable at its source.")).toBeVisible();
+  await picker.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "← All sessions", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("HC-110");
+  await expect(page.getByRole("button", { name: /Capture .*Fixture photo walk/ })).toBeVisible();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Linked photos", exact: true }).click();
+  await picker.getByRole("button", { name: "Remove link" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Remove this photo link?" })
+    .getByRole("button", { name: "Remove link" })
+    .click();
+  await expect(picker.getByRole("link", { name: "Open source" })).toHaveCount(0);
+  expect(await listRecords(request, "app.graycard.photo.link")).toHaveLength(0);
+});

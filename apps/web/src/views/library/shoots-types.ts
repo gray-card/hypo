@@ -28,6 +28,7 @@ export interface ShootCollections {
 }
 
 export interface ShootServices {
+  managePhotoLinks?(subject: string): Promise<void>;
   readonly stageLabels?: Readonly<Record<string, string>>;
   readonly collections: ShootCollections;
   getStore(): ShootStore;

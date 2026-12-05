@@ -45,6 +45,7 @@ export interface LintFinding {
 }
 
 export interface ActivityServices {
+  managePhotoLinks?(subject: string): Promise<void>;
   readonly collections: ActivityCollections;
   readonly stageLabels: Readonly<Record<string, string>>;
   readonly mediums: readonly string[];

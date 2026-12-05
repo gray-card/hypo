@@ -222,6 +222,25 @@ describe("import -> export is idempotent (round-trips into an empty repo)", () =
     expect(plan2.every((p) => p.status === "unchanged")).toBe(true);
   });
 
+  it("round-trips separate image occurrences with provenance alongside Grain capture records", async () => {
+    const src = memAgent();
+    seed(src);
+    const link = JSON.parse(readFileSync(join(ROOT, "fixtures/records/photo-link.json"), "utf8"));
+    const collection = link.$type;
+    src.store.set(`${collection}|image-one`, link);
+    src.store.set(`${collection}|image-two`, {
+      ...link,
+      target: { ...link.target, selector: "/embed/images/2/image" },
+    });
+
+    const bundle = await exportBundle(src, DID);
+    const dest = memAgent();
+    const plan = await diffBundle(dest, DID, bundle.records);
+    expect((await writeBundle(dest, DID, plan)).every((entry) => entry.result === "written")).toBe(true);
+    expect((await exportBundle(dest, DID)).records).toEqual(bundle.records);
+    expect(dest.store.has(`${CAP}|c1`)).toBe(true);
+  });
+
   it("rejects chronologically invalid consumable records before writing them", async () => {
     const dest = memAgent();
     const results = await writeBundle(dest, DID, [

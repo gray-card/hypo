@@ -133,6 +133,13 @@ export function openShootEditor(
     existing ? "Edit shoot" : "Start a shoot",
     [
       labelWrap,
+      existing && services.managePhotoLinks
+        ? el(
+            "button",
+            { type: "button", class: "ghost small-btn", onclick: () => services.managePhotoLinks?.(existing.uri) },
+            "Linked photos",
+          )
+        : null,
       timing.node,
       el("h3", { class: "modal-sub" }, "Cameras"),
       cameras.node,

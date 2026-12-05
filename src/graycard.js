@@ -370,7 +370,7 @@ export async function prepareRecordWrite(collection, record, existing) {
   return value;
 }
 
-export async function saveRecord(agent, did, collection, record, existing) {
+export async function saveRecord(agent, did, collection, record, existing, options) {
   const value = await prepareRecordWrite(collection, record, existing);
   if (existing) {
     const operation = outbox.enqueuePut(did, {
@@ -383,7 +383,7 @@ export async function saveRecord(agent, did, collection, record, existing) {
     await flushRecordOperation(agent, did, operation);
     return existing.uri;
   }
-  const operation = outbox.enqueue(did, collection, value);
+  const operation = outbox.enqueue(did, collection, value, options);
   const settled = await flushRecordOperation(agent, did, operation);
   return settled.acknowledgement?.uri || operation.tempUri;
 }

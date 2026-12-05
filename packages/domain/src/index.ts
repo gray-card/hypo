@@ -13,3 +13,4 @@ export * from "./provenance.ts";
 export * from "./timeSpan.ts";
 export * from "./printExposurePlan.ts";
 export * from "./developmentPlan.ts";
+export * from "./photoTarget.ts";
