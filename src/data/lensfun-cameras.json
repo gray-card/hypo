@@ -1,7 +1,7 @@
 {
   "_source": "lensfun (https://github.com/lensfun/lensfun), data/db, vendored in data/lensfun-db/",
   "_license": "CC-BY-SA 3.0. See src/data/CATALOG_ATTRIBUTION.md and data/lensfun-db/NOTICE.md",
-  "_generated": "2026-08-10T07:22:51.531Z",
+  "_generated": "2026-12-15T00:01:30.659Z",
   "_wikidata": "QIDs resolved best-effort via Wikidata wbsearchentities (CC0); review before trusting.",
   "cameras": [
     {
@@ -1150,6 +1150,17 @@
     },
     {
       "make": "Canon",
+      "model": "EOS R8 Mark II",
+      "exifModel": "EOS R8 Mark II",
+      "category": "digital",
+      "format": "full-frame-digital",
+      "cropFactor": 1,
+      "mount": "Canon RF",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Canon",
       "model": "EOS REBEL SL1",
       "exifModel": "EOS REBEL SL1",
       "category": "digital",
@@ -1942,6 +1953,17 @@
     },
     {
       "make": "Canon",
+      "model": "PowerShot A710 IS",
+      "exifModel": "PowerShot A710 IS",
+      "category": "digital",
+      "format": "other",
+      "cropFactor": 6.03,
+      "mount": "canonA720IS",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Canon",
       "model": "PowerShot A720 IS",
       "exifModel": "PowerShot A720 IS",
       "category": "digital",
@@ -2069,7 +2091,7 @@
       "format": "other",
       "cropFactor": 4.554,
       "mount": "canonG11",
-      "wikidata": null,
+      "wikidata": "Q20889025",
       "image": null
     },
     {
@@ -2102,7 +2124,7 @@
       "format": "other",
       "cropFactor": 4.67,
       "mount": "canonG16",
-      "wikidata": null,
+      "wikidata": "Q16534802",
       "image": null
     },
     {
@@ -2135,7 +2157,7 @@
       "format": "other",
       "cropFactor": 2.727,
       "mount": "canonG3X",
-      "wikidata": null,
+      "wikidata": "Q20647003",
       "image": null
     },
     {
@@ -2201,7 +2223,7 @@
       "format": "other",
       "cropFactor": 4.843,
       "mount": "canonG3",
-      "wikidata": null,
+      "wikidata": "Q20889030",
       "image": null
     },
     {
@@ -2300,7 +2322,7 @@
       "format": "other",
       "cropFactor": 4.605,
       "mount": "canonG9",
-      "wikidata": null,
+      "wikidata": "Q17175559",
       "image": null
     },
     {
@@ -2333,7 +2355,7 @@
       "format": "other",
       "cropFactor": 3.933,
       "mount": "canonPro1",
-      "wikidata": null,
+      "wikidata": "Q932499",
       "image": null
     },
     {
@@ -2366,7 +2388,7 @@
       "format": "other",
       "cropFactor": 6.56,
       "mount": "canonS1",
-      "wikidata": null,
+      "wikidata": "Q20888810",
       "image": null
     },
     {
@@ -3147,7 +3169,7 @@
       "format": "other",
       "cropFactor": 4.5,
       "mount": "fuji810",
-      "wikidata": "Q140478039",
+      "wikidata": null,
       "image": null
     },
     {
@@ -3180,7 +3202,7 @@
       "format": "other",
       "cropFactor": 4.341,
       "mount": "fujiF200exr",
-      "wikidata": "Q20889084",
+      "wikidata": null,
       "image": null
     },
     {
@@ -3213,7 +3235,7 @@
       "format": "other",
       "cropFactor": 5.43,
       "mount": "fujif770exr",
-      "wikidata": "Q20889090",
+      "wikidata": null,
       "image": null
     },
     {
@@ -3301,7 +3323,7 @@
       "format": "other",
       "cropFactor": 6.491,
       "mount": "fujiS5500",
-      "wikidata": "Q140486069",
+      "wikidata": null,
       "image": null
     },
     {
@@ -3345,7 +3367,7 @@
       "format": "other",
       "cropFactor": 4.487,
       "mount": "fuji602",
-      "wikidata": "Q5507399",
+      "wikidata": null,
       "image": null
     },
     {
@@ -3389,7 +3411,7 @@
       "format": "other",
       "cropFactor": 4.48,
       "mount": "fujiS9000",
-      "wikidata": "Q5450031",
+      "wikidata": null,
       "image": null
     },
     {
@@ -3444,7 +3466,7 @@
       "format": "medium-format-digital",
       "cropFactor": 0.79,
       "mount": "Fujifilm G",
-      "wikidata": "Q122731264",
+      "wikidata": null,
       "image": null
     },
     {
@@ -3924,6 +3946,17 @@
       "make": "Fujifilm",
       "model": "X-T50",
       "exifModel": "X-T50",
+      "category": "digital",
+      "format": "aps-c-digital",
+      "cropFactor": 1.534,
+      "mount": "Fujifilm X",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Fujifilm",
+      "model": "X-T6",
+      "exifModel": "X-T6",
       "category": "digital",
       "format": "aps-c-digital",
       "cropFactor": 1.534,
@@ -4782,6 +4815,17 @@
       "make": "LEICA CAMERA",
       "model": "LEICA Q3 43",
       "exifModel": "LEICA Q3 43",
+      "category": "digital",
+      "format": "full-frame-digital",
+      "cropFactor": 1,
+      "mount": "leicaQ343",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Leica Camera",
+      "model": "Leica Q3 43 Mono",
+      "exifModel": "Leica Q3 43 Mono",
       "category": "digital",
       "format": "full-frame-digital",
       "cropFactor": 1,
@@ -6188,6 +6232,17 @@
     },
     {
       "make": "Nikon",
+      "model": "Z5_2C",
+      "exifModel": "Z5_2C",
+      "category": "digital",
+      "format": "full-frame-digital",
+      "cropFactor": 1,
+      "mount": "Nikon Z",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Nikon",
       "model": "Z50",
       "exifModel": "Z 50",
       "category": "digital",
@@ -6216,7 +6271,7 @@
       "format": "full-frame-digital",
       "cropFactor": 1,
       "mount": "Nikon Z",
-      "wikidata": null,
+      "wikidata": "Q56239870",
       "image": null
     },
     {
@@ -6249,7 +6304,7 @@
       "format": "full-frame-digital",
       "cropFactor": 1,
       "mount": "Nikon Z",
-      "wikidata": null,
+      "wikidata": "Q56239873",
       "image": null
     },
     {
@@ -6265,13 +6320,24 @@
     },
     {
       "make": "Nikon",
+      "model": "Z70",
+      "exifModel": "Z70",
+      "category": "digital",
+      "format": "aps-c-digital",
+      "cropFactor": 1.531,
+      "mount": "Nikon Z",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Nikon",
       "model": "Z8",
       "exifModel": "Z 8",
       "category": "digital",
       "format": "full-frame-digital",
       "cropFactor": 1,
       "mount": "Nikon Z",
-      "wikidata": null,
+      "wikidata": "Q118287749",
       "image": null
     },
     {
@@ -6304,7 +6370,7 @@
       "format": "other",
       "cropFactor": 3.93,
       "mount": "lumia1020",
-      "wikidata": null,
+      "wikidata": "Q13775482",
       "image": null
     },
     {
@@ -7199,6 +7265,17 @@
       "image": null
     },
     {
+      "make": "OM Digital Solutions",
+      "model": "PEN",
+      "exifModel": "PEN",
+      "category": "digital",
+      "format": "other",
+      "cropFactor": 2,
+      "mount": "Micro 4/3 System",
+      "wikidata": null,
+      "image": null
+    },
+    {
       "make": "Panasonic",
       "model": "FX150",
       "exifModel": "DMC-FX150",
@@ -7932,7 +8009,7 @@
       "format": "other",
       "cropFactor": 2,
       "mount": "Micro 4/3 System",
-      "wikidata": "Q28456857",
+      "wikidata": null,
       "image": null
     },
     {
@@ -7976,7 +8053,7 @@
       "format": "other",
       "cropFactor": 2,
       "mount": "Micro 4/3 System",
-      "wikidata": "Q126387724",
+      "wikidata": null,
       "image": null
     },
     {
@@ -8092,11 +8169,11 @@
     {
       "make": "Panasonic",
       "model": "L10",
-      "exifModel": "DMC-L10",
+      "exifModel": "DC-L10",
       "category": "digital",
       "format": "other",
-      "cropFactor": 2,
-      "mount": "4/3 System",
+      "cropFactor": 2.21,
+      "mount": "panasonicDMCLX100",
       "wikidata": null,
       "image": null
     },
@@ -8443,6 +8520,17 @@
     },
     {
       "make": "Panasonic",
+      "model": "TZ300",
+      "exifModel": "DC-TZ300",
+      "category": "digital",
+      "format": "other",
+      "cropFactor": 2.73,
+      "mount": "panasonicZS200",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Panasonic",
       "model": "TZ60",
       "exifModel": "DMC-TZ60",
       "category": "digital",
@@ -8599,6 +8687,17 @@
       "make": "Panasonic",
       "model": "ZS220",
       "exifModel": "DC-ZS220",
+      "category": "digital",
+      "format": "other",
+      "cropFactor": 2.73,
+      "mount": "panasonicZS200",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Panasonic",
+      "model": "ZS300",
+      "exifModel": "DC-ZS300",
       "category": "digital",
       "format": "other",
       "cropFactor": 2.73,
@@ -9807,6 +9906,17 @@
     },
     {
       "make": "Sigma",
+      "model": "FP2",
+      "exifModel": "FP2",
+      "category": "digital",
+      "format": "full-frame-digital",
+      "cropFactor": 1,
+      "mount": "Leica L",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Sigma",
       "model": "sd Quattro",
       "exifModel": "sd Quattro",
       "category": "digital",
@@ -10187,7 +10297,7 @@
       "format": "aps-c-digital",
       "cropFactor": 1.534,
       "mount": "Sony E",
-      "wikidata": null,
+      "wikidata": "Q99390289",
       "image": null
     },
     {
@@ -10220,7 +10330,7 @@
       "format": "aps-c-digital",
       "cropFactor": 1.534,
       "mount": "Sony E",
-      "wikidata": null,
+      "wikidata": "Q60772970",
       "image": null
     },
     {
@@ -10286,7 +10396,7 @@
       "format": "aps-c-digital",
       "cropFactor": 1.534,
       "mount": "Sony Alpha",
-      "wikidata": null,
+      "wikidata": "Q24907651",
       "image": null
     },
     {
@@ -10319,7 +10429,7 @@
       "format": "full-frame-digital",
       "cropFactor": 1,
       "mount": "Sony E",
-      "wikidata": null,
+      "wikidata": "Q55389256",
       "image": null
     },
     {
@@ -10352,7 +10462,7 @@
       "format": "aps-c-digital",
       "cropFactor": 1.534,
       "mount": "Sony Alpha",
-      "wikidata": null,
+      "wikidata": "Q1192626",
       "image": null
     },
     {
@@ -10407,7 +10517,7 @@
       "format": "full-frame-digital",
       "cropFactor": 1,
       "mount": "Sony E",
-      "wikidata": null,
+      "wikidata": "Q123194442",
       "image": null
     },
     {
@@ -10440,7 +10550,7 @@
       "format": "full-frame-digital",
       "cropFactor": 1,
       "mount": "Sony E",
-      "wikidata": null,
+      "wikidata": "Q42421205",
       "image": null
     },
     {
@@ -10649,6 +10759,17 @@
       "format": "other",
       "cropFactor": 6,
       "mount": "sonyH1",
+      "wikidata": null,
+      "image": null
+    },
+    {
+      "make": "Sony",
+      "model": "HX200V",
+      "exifModel": "DSC-HX200V",
+      "category": "digital",
+      "format": "other",
+      "cropFactor": 5.58,
+      "mount": "sonyHX300",
       "wikidata": null,
       "image": null
     },
