@@ -32,7 +32,8 @@ export interface SessionViewServices extends ActivityServices {
   createSession(kind: "capture" | "develop" | "digitize" | "print", onDone: () => void): unknown;
   logFrames(record: LibraryRecord, onDone: () => void): unknown;
   startDevelopment(onDone: () => void): unknown;
-  linkFrames(onDone: () => void): unknown;
+  startDigitization(onDone: () => void): unknown;
+  finishDigitization(record: LibraryRecord, onDone: () => void): unknown;
 }
 
 const KIND_LABELS: Readonly<Record<SessionKind, string>> = {
@@ -202,9 +203,11 @@ function provenanceLabel(value: LibraryValue): string {
 function reviewStates(entry: SessionEntry): string[] {
   const value = entry.record.value;
   const states: string[] = [];
-  if (!sessionSubjects(entry).length) states.push("Needs subjects");
-  if (entry.kind !== "maintenance" && entry.kind !== "edit" && !value.finishedAt && !value.endedAt)
-    states.push("Missing completion time");
+  if (!(entry.kind === "digitize" && value.startedAt && !value.finishedAt)) {
+    if (!sessionSubjects(entry).length) states.push("Needs subjects");
+    if (entry.kind !== "maintenance" && entry.kind !== "edit" && !value.finishedAt && !value.endedAt)
+      states.push("Missing completion time");
+  }
   if (!value.provenance) states.push("Source not recorded");
   if (value.provenance?.confidence === "guess") states.push("Review confidence");
   if (entry.record.schemaRuntime?.conflict) states.push("Conflict");
@@ -390,7 +393,7 @@ export function renderSessionsView(
   const query = el("input", {
     type: "search",
     class: "search-input session-search",
-    placeholder: "Search rolls, gear, process, software, or notes…",
+    placeholder: "Search sessions, gear, or notes…",
     "aria-label": "Search sessions",
   });
   const from = el("input", { type: "date", "aria-label": "Sessions from date" });
@@ -550,6 +553,27 @@ export function renderSessionsView(
       );
     }
     activeWork.replaceChildren();
+    for (const { kind, record } of allEntries) {
+      const { startedAt, finishedAt, method } = record.value;
+      if (kind !== "digitize" || !startedAt || finishedAt) continue;
+      activeWork.append(
+        el("div", { class: "card row between wrap" }, [
+          el("div", {}, [
+            el("strong", {}, "Digitization in progress"),
+            el(
+              "div",
+              { class: "muted small" },
+              `${services.enumLabel(method)} · Started ${new Date(startedAt).toLocaleString()}`,
+            ),
+          ]),
+          el(
+            "button",
+            { type: "button", class: "small-btn", onclick: () => services.finishDigitization(record, render) },
+            "Finish digitization",
+          ),
+        ]),
+      );
+    }
     renderActiveWorkflowsView(activeWork, services, render);
     scopes.replaceChildren(
       ...SESSION_KINDS.map((kind) => {
@@ -647,21 +671,29 @@ export function renderSessionsView(
       ),
       el("button", { type: "button", onclick: () => services.createSession("digitize", render) }, "Log digitization"),
       el("button", { type: "button", onclick: () => services.createSession("print", render) }, "Log print"),
-      el("button", { type: "button", onclick: () => services.linkFrames(render) }, "Link frames to photos"),
     ]),
   ]);
+  pastWork.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("button")) pastWork.open = false;
+  });
+  pastWork.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      pastWork.open = false;
+      pastWork.querySelector("summary")?.focus();
+    }
+  });
   const activeDevelopment = services.activeDevelopment();
   body.replaceChildren(
-    el("div", { class: "row between view-head session-hero" }, [
+    el("div", { class: "view-head session-hero" }, [
       el("div", { class: "session-hero-copy" }, [
-        el("h2", {}, "Sessions"),
-        el(
-          "p",
-          { class: "view-sub muted small" },
-          "Start work, resume what is active, or review what you shot, developed, digitized, edited, and printed.",
-        ),
+        el("div", {}, [
+          el("h2", {}, "Sessions"),
+          el("p", { class: "view-sub muted small" }, "Review shoots, processing, edits, and prints by date."),
+        ]),
+        pastWork,
       ]),
       el("div", { class: "session-create-actions" }, [
+        el("span", { class: "muted small" }, "Start now"),
         el(
           "button",
           { type: "button", class: "small-btn", onclick: () => services.createSession("capture", render) },
@@ -672,7 +704,11 @@ export function renderSessionsView(
           { type: "button", class: "ghost small-btn", onclick: () => services.startDevelopment(render) },
           activeDevelopment ? `Resume development (${activeDevelopment.film || "active"})` : "Develop film",
         ),
-        pastWork,
+        el(
+          "button",
+          { type: "button", class: "ghost small-btn", onclick: () => services.startDigitization(render) },
+          "Digitize",
+        ),
       ]),
     ]),
     activeWork,

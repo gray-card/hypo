@@ -18,11 +18,13 @@ import {
   resolvePhotoCapture,
   projectCaptureToExif,
   savePhotoCapture,
+  saveRecord,
   saveGalleryDefaults,
   matchGear,
   instanceLabel,
   NS,
 } from "../graycard.js";
+import { captureSuggestions } from "../../apps/web/src/views/galleries/capture-suggestions.ts";
 import { previewBatch, applyBatch, RULE_PRESETS } from "../batch.js";
 import { openRuleBuilder } from "./ruleBuilder.js";
 import {
@@ -66,6 +68,7 @@ import {
   getStore as getLibraryStore,
   readLibraryStore,
   reloadLibraryStore,
+  linkGalleryFrames,
   refreshStore,
   openAddGear,
 } from "./library.js";
@@ -799,11 +802,28 @@ export async function openGallery(galleryUri: string): Promise<void> {
     },
     "Select all",
   );
+  const linkFrames = el(
+    "button",
+    {
+      type: "button",
+      class: "ghost small-btn",
+      onclick: () => {
+        if (!requireSavedDrafts("linking frames")) return;
+        const scope = ctx.detail.photos.filter(
+          ({ photo }) => photo.value && (!selected.size || selected.has(photo.uri)),
+        );
+        linkGalleryFrames(scope, () => openGallery(galleryUri));
+      },
+    },
+    "Link frames",
+  );
+  const hasFilmFrames = ctx.store.instance.exposure?.some(({ value }) => value.roll);
   body.append(
     el("div", { class: "row between section-head" }, [
       el("h2", { class: "section" }, `Photos (${photos.length})`),
-      el("div", { class: "row" }, [
+      el("div", { class: "row wrap" }, [
         el("span", { class: "mono muted small", id: "gallery-coverage-summary" }, galleryCoverageSummary()),
+        hasFilmFrames && photos.some(({ photo }) => photo.value) ? linkFrames : null,
         selectAll,
         reorder,
         el("div", { class: "segmented", role: "group", "aria-label": "Photo layout" }, [listSeg, gridSeg]),
@@ -811,6 +831,12 @@ export async function openGallery(galleryUri: string): Promise<void> {
     ]),
   );
   const cards = photos.map((p, i) => buildPhotoCard(p, i));
+  if (photos.length < 2) reorder.remove();
+  if (photos.length === 1) {
+    cards[0]
+      .querySelector(".photo-meta")
+      ?.append(el("span", { class: "photo-edit-hint", "aria-hidden": "true" }, "Edit photo"));
+  }
   cards.forEach((card) => photosWrap.append(card));
   const inspector = createPhotoInspector(
     photosWrap,
@@ -821,12 +847,18 @@ export async function openGallery(galleryUri: string): Promise<void> {
       prepare: () => card._prepareEditor?.(),
     })),
   );
+  const disposeTemplates = disposeEditorSignals;
+  disposeEditorSignals = () => {
+    inspector.dispose();
+    disposeTemplates();
+  };
   galleryHeader.addEventListener("reveal-gallery-settings", () => inspector.close(false));
   const rules = buildBatchCard();
   rules.id = "gallery-batch-rules";
   rules.hidden = true;
   const batchTools = el("div", { id: "gallery-batch-tools" }, [rules]);
   selectionChanged = () => {
+    linkFrames.textContent = selected.size ? `Link frames (${selected.size})` : "Link frames";
     rules.hidden = selected.size === 0;
     rules.open = false;
     rules.querySelector(".batch-preview")!.textContent = "Preview batch changes.";
@@ -836,6 +868,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
   setMode(gridMode);
   wireReorder(photosWrap);
   body.append(el("div", { class: "gallery-workspace" }, [photosWrap, inspector.node]));
+  inspector.showSinglePhoto();
   if (!photos.length) photosWrap.append(el("p", { class: "muted" }, "This gallery has no photos."));
   ensureSaveBar();
   ensureSelectBar();
@@ -1954,6 +1987,17 @@ function mountPhotoFields(
     exifGrid.append(el("label", { class: "field" }, [el("span", {}, f.label), input, hint]));
   }
 
+  const suggestions = captureSuggestions({
+    date: exifInputs.dateTimeOriginal,
+    roll: rollSel,
+    shoot: shootSel,
+    frame: frameInput,
+    rolls: ctx.store.instance.filmRoll || [],
+    shoots: ctx.store.shoots || [],
+    shots: ctx.store.instance.exposure || [],
+    photo: p.photo.uri,
+    markDirty,
+  });
   const status = el("span", { class: "status" });
   const wfSummary = photoWorkflowSummary(wf, ctx.store);
   const refreshReadout = () => {
@@ -2021,6 +2065,7 @@ function mountPhotoFields(
       if (rereadExif) {
         form = (await fileToExifForm(file)) as ExifForm;
         for (const f of EXIF_FIELDS) exifInputs[f.key].value = form[f.key] || "";
+        suggestions.reset();
         exifValidators.forEach((v) => v());
         p.exif = await saveExif(ctx.agent, ctx.did, p.photo.uri, p.exif, form);
         refreshReadout();
@@ -2045,6 +2090,7 @@ function mountPhotoFields(
       invalid?.dispatchEvent(new Event("reveal-photo-field", { bubbles: true }));
       throw new Error("Some EXIF fields are invalid");
     }
+    suggestions.check();
     if (altDirty && p.photo?.value) {
       const photoCid = await savePhotoAlt(ctx.agent, ctx.did, p.photo, altArea.value);
       if (photoCid) p.photo.cid = photoCid;
@@ -2083,6 +2129,14 @@ function mountPhotoFields(
       form = formValues;
       refreshReadout();
     }
+    const shot = suggestions.pending();
+    if (shot) {
+      suggestions.check();
+      const linked = { ...shot.value, photo: p.photo.uri, updatedAt: new Date().toISOString() };
+      await saveRecord(ctx.agent, ctx.did, NS.instance.exposure, linked, shot);
+      shot.value.photo = p.photo.uri;
+      suggestions.reset();
+    }
     gearFieldsChanged.clear();
     resetGearFields.clear();
     gearDirty = exifDirty = altDirty = false;
@@ -2117,8 +2171,11 @@ function mountPhotoFields(
       gearField("Lens", "lens", lensSel),
       field("Filter stack", filterStack.node),
       gearField("Film roll", "filmRoll", rollSel),
-      field("Frame # on roll", frameInput),
+      suggestions.rollControls,
       field("Shoot", shootSel),
+      suggestions.shootControls,
+      suggestions.links,
+      field("Frame # on roll", frameInput),
       field("Location", locF.node),
       el("div", { class: "row wrap subtle-actions" }, [
         el(
@@ -2127,6 +2184,7 @@ function mountPhotoFields(
             class: "ghost small-btn",
             onclick: () => {
               const inherited = resolvePhotoCapture(null, ctx.store.galleryDefaultsByGallery.get(ctx.galleryUri));
+              suggestions.restore();
               for (const [key, control] of Object.entries({
                 camera: camSel,
                 filmBack: backSel,
@@ -2141,6 +2199,7 @@ function mountPhotoFields(
               filterStack.node.dispatchEvent(new CustomEvent("filter-stack-set", { detail: inherited.filters }));
               gearFieldsChanged.add("filters");
               resetGearFields.add("filters");
+              suggestions.reset();
               markGearDirty();
             },
           },
@@ -2152,7 +2211,11 @@ function mountPhotoFields(
               {
                 class: "ghost small-btn",
                 title: "Copy gear from the photo above",
-                onclick: () => sameGearAsAbove(card),
+                onclick: () => {
+                  suggestions.restore();
+                  sameGearAsAbove(card);
+                  suggestions.reset();
+                },
               },
               "Same as above",
             )
@@ -2364,6 +2427,7 @@ function mountPhotoFields(
   fields.addEventListener("gallery-defaults-saved", () => {
     if (gearDirty) return;
     const inherited = resolvePhotoCapture(capture, ctx.store.galleryDefaultsByGallery.get(ctx.galleryUri));
+    suggestions.restore();
     for (const [key, control] of Object.entries({
       camera: camSel,
       filmBack: backSel,
@@ -2374,6 +2438,7 @@ function mountPhotoFields(
       control.value = (inherited[key as keyof typeof inherited] as string) || "";
     }
     filterStack.node.dispatchEvent(new CustomEvent("filter-stack-set", { detail: inherited.filters }));
+    suggestions.reset();
     refreshSources();
   });
   guardControllerSave(ctl, fields);

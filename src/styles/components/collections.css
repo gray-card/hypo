@@ -1,50 +1,87 @@
 /* ---------- gallery list ---------- */
-/* One column on phones, two once there is room for it. auto-fill + minmax lets
-   each row keep a sensible minimum width and simply reflows, so nothing else in
-   the layout needs to know how many columns there are. The min(360px, 100%)
-   matters: a bare 360px minimum would overflow any viewport narrower than that
-   (small phones), so it collapses to the container width there. Gap replaces the
-   rows' old margin-bottom so the columns align top-to-bottom, and any non-row
-   child (empty state, "no galleries" line) spans the full width. */
+/* A gallery cover keeps its square crop as titles and counts load. */
 .gallery-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+  gap: 32px 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 599px) {
+  .gallery-list {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
 }
 .gallery-list > :not(.gallery-row) {
   grid-column: 1 / -1;
 }
-
 .gallery-row {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 15px 17px;
+  position: relative;
+  min-width: 0;
+  align-self: start;
   cursor: pointer;
-  background: var(--surface);
-  transition:
-    border-color 0.12s ease,
-    background 0.12s ease,
-    transform 0.06s ease;
 }
-.gallery-row:hover {
-  border-color: var(--accent);
-  background: var(--bg-elev);
-}
-
-.g-title {
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.g-desc {
-  font-size: 13px;
-  margin-top: 3px;
-  color: var(--muted);
+.gallery-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.gallery-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gallery-rowtext {
+  margin-top: 12px;
+  padding-inline: 12px;
+}
+.gallery-row .g-title {
+  all: unset;
+  display: block;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.gallery-row:has(.g-title:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+@media (hover: hover) {
+  .gallery-row:hover .g-title {
+    color: var(--accent);
+  }
+}
+.gallery-row .g-desc {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.gallery-row .cov-row {
+  margin-top: 8px;
+  column-gap: 12px;
+}
+.gallery-row .cov-badge {
+  font-size: 11px;
+  padding: 0;
+  border: none;
+  background: none;
 }
 .g-id {
   margin-top: 6px;

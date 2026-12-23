@@ -243,8 +243,19 @@ test("login view has landmarks, visible keyboard focus, ordered controls, and no
   await expectAccessible(page, "#login-view");
 });
 
-test("Library, Rolls, and Sessions support keyboard navigation, focus restoration, and logging", async ({ page }) => {
+test("Library, Rolls, and Sessions support keyboard navigation, focus restoration, and logging", async ({
+  page,
+  request,
+}) => {
+  await createRecord(request, "app.graycard.instance.filmRoll", "keyboard-roll", {
+    $type: "app.graycard.instance.filmRoll",
+    stock: `at://${REPO}/app.graycard.catalog.filmStock/keyboard-stock`,
+    label: "Archived roll",
+    status: "archived",
+    createdAt: FIXED_TIME.toISOString(),
+  });
   await login(page);
+  await expect(primaryNavButton(page, "rolls")).toBeVisible();
   await expectLoggedInLandmarks(page, "setup");
 
   const setupNav = primaryNavButton(page, "setup");

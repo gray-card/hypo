@@ -924,15 +924,14 @@ describe("photo picker accessibility", () => {
       },
     });
     const body = document.createElement("div");
-    body.id = "sessions-body";
+    body.id = "rolls-body";
     document.body.append(body);
-    await openSessions();
-
-    [...body.querySelectorAll("button")].find((button) => button.textContent.includes("Link frames")).click();
-    await vi.waitFor(() => expect(document.querySelector(".modal")).toBeTruthy());
-    const roll = labelInput(document.querySelector(".modal"), "Roll");
-    roll.value = rollUri;
-    roll.dispatchEvent(new Event("change"));
+    await openRolls();
+    [...body.querySelectorAll("button")].find((button) => button.textContent.includes("Manage")).click();
+    [...document.querySelectorAll(".modal button")]
+      .find((button) => button.textContent.includes("Link frames"))
+      .click();
+    expect(document.querySelector(".framelink-roll").textContent).toContain("Roll 1");
     await vi.waitFor(() => {
       const button = [...document.querySelectorAll(".modal button")].find(
         (candidate) => candidate.textContent === "Link photo",

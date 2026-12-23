@@ -652,6 +652,77 @@ describe("extracted library activity views", () => {
     expect(services.saveRecord.mock.calls[0][1]).not.toHaveProperty("startedAt");
   });
 
+  it("keeps matches across rolls, protects links outside a gallery and cancels picker changes", async () => {
+    const rolls = ["A", "B"].map((label) => item("at://roll/" + label, { label }));
+    const exposures = rolls.map(({ uri }, index) => item("at://frame/" + index, { roll: uri, frameNumber: 1 }));
+    const external = item("at://linked", { roll: rolls[0].uri, frameNumber: 2, photo: "at://outside" });
+    const services = createServices(emptyStore({ instance: { filmRoll: rolls, exposure: [...exposures, external] } }));
+    const galleryPhotos = ["One", "Two"].map((alt) => ({ photo: item("at://photo/" + alt, { alt, photo: {} }) }));
+    const { modal } = openFrameLinker(undefined, services, { galleryPhotos });
+    const select = modal.querySelector("select");
+    const button = (label) => [...document.querySelectorAll(".modal button")].find((b) => b.textContent === label);
+    select.value = rolls[0].uri;
+    select.dispatchEvent(new Event("change"));
+    expect(modal.textContent).toContain("Linked to another photo");
+    button("Link photo").click();
+    document.querySelector(".photo-pick").click();
+    button("Done").click();
+    await vi.waitFor(() => expect(document.querySelector(".photo-pick")).toBeNull());
+    select.value = rolls[1].uri;
+    select.dispatchEvent(new Event("change"));
+    button("Auto-match in order").click();
+    expect(modal.textContent).toContain("2 pending links");
+    button("Change").click();
+    document.querySelector(".photo-pick").click();
+    document.querySelector('.modal[aria-label="Pick the scanned photo"] .modal-actions .ghost').click();
+    expect(services.capturePhotos).not.toHaveBeenCalled();
+    expect(services.saveRecord).not.toHaveBeenCalled();
+    button("Save links").click();
+    await vi.waitFor(() => expect(services.saveRecord).toHaveBeenCalledTimes(2));
+    expect(services.saveRecord.mock.calls.map(([, value]) => value.photo)).toEqual(
+      galleryPhotos.map(({ photo }) => photo.uri),
+    );
+  });
+
+  it("does not offer the finish shortcut when all the session's frames are linked", async () => {
+    const roll = item("at://roll", { label: "Roll 1", status: "developed" });
+    const exposure = item("at://frame", { roll: roll.uri, frameNumber: 1, photo: "at://photo" });
+    const existing = item("at://scan", { filmRolls: [roll.uri], startedAt: "2025-01-01T10:00:00Z" });
+    const services = createServices(emptyStore({ instance: { filmRoll: [roll], exposure: [exposure] } }));
+    openScanSession(undefined, services, { mode: "finish", existing });
+    document.querySelector(".modal-actions button:not(.ghost)").click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Digitization finished"));
+    expect(document.querySelector(".toast-action")).toBeNull();
+  });
+
+  it("offers the nearest EXIF matches first and keeps older and undated photos available", async () => {
+    const roll = item("at://roll", { label: "Roll 1" });
+    const exposure = item("at://exposure", { roll: roll.uri, frameNumber: 1, takenAt: "2026-02-07T15:00:00Z" });
+    const photos = Array.from({ length: 82 }, (_, i) => item("at://photo/" + i, { alt: "Photo " + i, photo: {} }));
+    const store = emptyStore({ instance: { filmRoll: [roll], exposure: [exposure] } });
+    const services = createServices(store, {
+      capturePhotos: async () => photos,
+      captureDates: async () =>
+        new Map([
+          [photos[0].uri, "2026-02-07T15:04:30Z"],
+          [photos[81].uri, "2026-02-07T15:00:00Z"],
+        ]),
+    });
+    openFrameLinker(undefined, services);
+    expect(document.querySelector(".framelink-roll").textContent).toBe("Roll 1");
+    const button = (text) =>
+      [...document.querySelectorAll(".modal button")].find((b) => b.textContent === text && !b.disabled);
+    await vi.waitFor(() => expect(button("Link photo")).toBeTruthy());
+    button("Link photo").click();
+    const choices = () => [...document.querySelectorAll(".photo-pick")].map((b) => b.getAttribute("aria-label"));
+    expect(choices()).toEqual(["Photo 81", "Photo 0"]);
+    button("Show all photos").click();
+    expect(choices()).toHaveLength(80);
+    button("Show more photos").click();
+    expect(choices()).toHaveLength(82);
+    expect(services.saveRecord).not.toHaveBeenCalled();
+  });
+
   it("auto-links frame records to loaded photos through injected persistence", async () => {
     const roll = item("at://roll", { label: "Roll 1" });
     const exposure = item("at://exposure", { roll: roll.uri, frameNumber: 1 });
@@ -660,9 +731,7 @@ describe("extracted library activity views", () => {
     const services = createServices(store, { capturePhotos: vi.fn(async () => [photo]) });
     openFrameLinker(undefined, services);
     const modal = document.querySelector(".modal");
-    const rollSelect = modal.querySelector("select");
-    rollSelect.value = roll.uri;
-    rollSelect.dispatchEvent(new Event("change"));
+    expect(modal.querySelector(".framelink-roll").textContent).toBe("Roll 1");
     await vi.waitFor(() =>
       expect(
         [...modal.querySelectorAll("button")].some(

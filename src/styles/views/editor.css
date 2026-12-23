@@ -905,42 +905,6 @@ input.invalid:focus {
   line-height: 1.55;
 }
 
-/* gallery cover thumbs, term active row, misc QoL */
-.gallery-thumb {
-  width: 72px;
-  flex: 0 0 72px;
-  /* height comes from the row: the thumb stretches to the text block's full
-     height (see align-items below) instead of sitting short and centered, so a
-     three-line row gets a taller cover image. A floor keeps a short (two-line)
-     row's thumb from looking cramped. */
-  align-self: stretch;
-  min-height: 56px;
-  position: relative; /* positioning context for the cover image */
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface-2) center / cover no-repeat;
-  overflow: hidden;
-}
-/* Absolutely filled, NOT height:100% in flow: a portrait image sized to 100%
-   of an auto-height parent falls back to its intrinsic height at 72px wide,
-   which would balloon the thumb and stretch the whole grid row. Taking it out
-   of flow lets the row's text drive the height while the image just covers. */
-.gallery-thumb img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.gallery-rowtext {
-  min-width: 0;
-  flex: 1;
-}
-/* stretch, not center, so the cover image spans top-to-bottom of the text */
-.gallery-row.row {
-  gap: 12px;
-  align-items: stretch;
-}
 .term-opt.active {
   background: var(--surface-2);
 }

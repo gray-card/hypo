@@ -239,8 +239,6 @@
   text-overflow: ellipsis;
 }
 .framelink-list {
-  max-height: 320px;
-  overflow: auto;
   margin-top: 8px;
 }
 .framelink-thumb {
@@ -405,8 +403,27 @@
 /* completed process entry + the per-roll processing ledger */
 .process-entry-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 14px;
+}
+.process-entry-grid .field {
+  margin: 0;
+  min-width: 0;
+}
+.process-disclosure {
+  margin-block: 16px;
+}
+.process-disclosure > summary {
+  padding-block: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  border-top: 1px solid var(--border);
+}
+.scan-details .process-entry-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+}
+.scan-details h3 {
+  margin: 16px 0 10px;
 }
 .agitation-schedule-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -672,7 +689,6 @@ button.development-activity-row:focus-visible {
 }
 
 @media (max-width: 560px) {
-  .process-entry-grid,
   .agitation-schedule-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -921,7 +937,8 @@ button.development-activity-row:focus-visible {
   }
   .primary-nav {
     display: grid;
-    grid-template-columns: repeat(6, minmax(68px, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(68px, 1fr);
     flex: 1 1 430px;
     max-width: 690px;
     gap: 2px;
@@ -950,7 +967,7 @@ button.development-activity-row:focus-visible {
 
   @media (max-width: 900px) {
     .primary-nav {
-      grid-template-columns: repeat(6, minmax(58px, 1fr));
+      grid-auto-columns: minmax(58px, 1fr);
       margin-left: 0;
     }
     .primary-nav .nav-tab {

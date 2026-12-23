@@ -1,4 +1,14 @@
-/* Gallery editing: a contact sheet with one persistent photo inspector. */
+/* Keep the contact sheet and its save bar on the same wider frame. */
+main:has(#editor-view:not(.hidden) .gallery-workspace) {
+  --page-width: 1160px;
+}
+main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
+  --page-width: 960px;
+}
+#editor-view > .view-head,
+.gallery-header .view-head {
+  margin-bottom: 12px;
+}
 .gallery-title {
   overflow-wrap: anywhere;
 }
@@ -6,7 +16,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: var(--space-5);
+  margin-bottom: 12px;
 }
 .gallery-tools > details,
 .gallery-tools > div {
@@ -20,13 +30,40 @@
 .gallery-tools .collapse-card {
   margin: 0;
 }
+.gallery-tools .collapse-card:not([open]) {
+  padding-block: 6px;
+  border-radius: var(--radius-sm);
+}
+.gallery-tools .collapse-card > summary h2 {
+  font-size: 14px;
+}
+@media (min-width: 900px) {
+  .gallery-header:not(:has(details[open])) {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 14px;
+  }
+  .gallery-header:not(:has(details[open])) > .view-head {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .gallery-header:not(:has(details[open])) .gallery-tools {
+    margin: 0;
+  }
+  .gallery-tools > .collapse-card:not([open]),
+  .gallery-tools > div:not(:has(details[open])) {
+    flex: 1 1 auto;
+  }
+}
 .gallery-workspace {
   display: grid;
   gap: var(--section-gap);
   align-items: start;
 }
 .gallery-workspace.has-inspector {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
+  grid-template-columns: minmax(0, 1fr) minmax(390px, 48%);
 }
 .gallery-workspace > *,
 .photo-fields,
@@ -35,11 +72,7 @@
   min-width: 0;
 }
 .photo-inspector {
-  position: sticky;
-  top: var(--space-4);
-  max-height: calc(100dvh - 110px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  scroll-margin-block-start: 92px;
 }
 .inspector-heading {
   display: flex;
@@ -60,6 +93,26 @@
 }
 .photo-fields .exif-grid {
   grid-template-columns: 1fr 1fr;
+  row-gap: 12px;
+}
+.photo-fields .exif-grid .field {
+  margin-block: 0;
+}
+.capture-options:not([hidden]),
+.capture-links:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: -6px 0 14px;
+}
+.capture-links .field {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.capture-options[hidden],
+.capture-links:empty {
+  display: none;
 }
 .inspector-preview {
   display: none;
@@ -75,28 +128,36 @@
   object-fit: contain;
 }
 #photos.grid-mode {
-  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   align-content: start;
 }
 #photos .photo-card {
   container-type: inline-size;
   margin-bottom: 10px;
+  cursor: pointer;
 }
 #photos.grid-mode .photo-card {
   margin: 0;
-  cursor: default;
 }
+#photos.grid-mode .thumb {
+  height: auto;
+  aspect-ratio: 3 / 2;
+  max-height: 36dvh;
+}
+#photos .photo-card:has([data-grid-photo-control]:focus-visible),
 #photos .photo-card.photo-focused {
   border-color: var(--accent);
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-#photos [data-grid-photo-control] {
-  cursor: pointer;
+@media (hover: hover) {
+  #photos .photo-card:hover {
+    border-color: var(--accent);
+  }
 }
 #photos [data-grid-photo-control]:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 #photos .reorder {
   display: none;
@@ -143,14 +204,13 @@
     display: none;
   }
   .photo-inspector {
-    position: static;
-    max-height: none;
+    scroll-margin-block-start: 72px;
   }
 }
 @media (max-width: 420px) {
   #photos.grid-mode {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 8px;
+    gap: var(--space-2);
   }
   .photo-fields .exif-grid {
     grid-template-columns: 1fr;
@@ -208,5 +268,94 @@
 }
 
 #gallery-coverage-summary:empty {
+  display: none;
+}
+
+/* A single photo doubles as the preview beside its editing fields. */
+#photos.grid-mode:has(> .photo-card:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#photos.grid-mode .photo-card:only-child .thumb {
+  aspect-ratio: auto;
+  max-height: none;
+  background: transparent;
+  border: 0;
+}
+#photos.grid-mode .photo-card:only-child .thumb:empty {
+  aspect-ratio: 3 / 2;
+  background: var(--surface-2);
+}
+#photos.grid-mode .photo-card:only-child .thumb img {
+  height: auto;
+  max-height: 58dvh;
+  object-fit: contain;
+}
+#photos.grid-mode .photo-card:only-child .photo-caption {
+  height: auto;
+}
+#photos.grid-mode .photo-card:only-child .photo-meta {
+  flex: 1;
+  padding: var(--space-2);
+}
+#photos.grid-mode .photo-card:only-child .exif-readout {
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  padding-inline: 12px;
+  background: transparent;
+  text-shadow: none;
+}
+.gallery-workspace:has(.photo-card:only-child) .inspector-navigation {
+  display: none;
+}
+@media (min-width: 900px) {
+  .gallery-workspace.has-inspector:has(> #photos > .photo-card:only-child) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 24px;
+  }
+  .has-inspector #photos.grid-mode .photo-card:only-child {
+    padding: 0;
+    border: 0;
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+  }
+  .has-inspector #photos.grid-mode .photo-card:only-child .thumb img {
+    object-position: left top;
+    border-radius: var(--radius-sm);
+  }
+  .has-inspector #photos.grid-mode .photo-card:only-child .photo-meta {
+    padding: 0;
+  }
+  .has-inspector #photos.grid-mode .photo-card:only-child .photo-meta > div:first-child {
+    display: none;
+  }
+}
+@container (min-width: 540px) {
+  #photos.grid-mode .photo-card:only-child .photo-head {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  #photos.grid-mode .photo-card:only-child .thumb {
+    flex: 0 0 160px;
+    aspect-ratio: 1;
+  }
+  #photos.grid-mode .photo-card:only-child .thumb img {
+    height: 100%;
+    object-fit: cover;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .gallery-workspace.has-inspector #photos:has(> .photo-card:only-child) {
+    position: sticky;
+    top: 92px;
+  }
+}
+.photo-edit-hint {
+  display: inline-block;
+  margin-top: var(--space-4);
+  font-weight: 600;
+  color: var(--accent);
+}
+.has-inspector .photo-edit-hint {
   display: none;
 }

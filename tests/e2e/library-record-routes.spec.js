@@ -41,6 +41,44 @@ test.beforeEach(async ({ request }) => {
   await resetFixture(request);
 });
 
+test("Rolls stays accessible from Library without a primary shortcut until a roll exists", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  const primary = page.locator('nav[aria-label="Primary"]:visible');
+  const shortcut = primary.locator('[data-section="rolls"]');
+  await expect(page.getByRole("heading", { name: "Library at a glance" })).toBeVisible();
+  await expect(shortcut).toBeHidden();
+  const menu = page.locator(".library-navigation-mobile summary");
+  if (await menu.isVisible()) await menu.click();
+  await page.locator("#library-body").getByRole("button", { name: "Rolls", exact: true }).click();
+  await expect(page).toHaveURL(/\/rolls$/);
+  await expect(page.getByRole("button", { name: "New roll" })).toBeVisible();
+  await expect(primary.locator('[aria-current="page"]')).toHaveText("Library");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Library at a glance" })).toBeVisible();
+
+  const collection = "app.graycard.instance.filmRoll";
+  await createRecord(request, collection, "archived", {
+    $type: collection,
+    stock: `at://${REPO}/app.graycard.catalog.filmStock/stock`,
+    status: "archived",
+    createdAt: "2026-01-08T00:00:00.000Z",
+  });
+  await page.locator("#library-reload").click();
+  await expect(shortcut).toBeVisible();
+  await shortcut.click();
+  await expect(shortcut).toHaveAttribute("aria-current", "page");
+  await primary.locator('[data-section="setup"]').click();
+  await expect(page.getByRole("heading", { name: "Library at a glance" })).toBeVisible();
+  // The warm Library paints before the refresh triggered by navigation finishes.
+  await page.waitForLoadState("networkidle");
+  await resetFixture(request);
+  await page.locator("#library-reload").click();
+  await expect(shortcut).toBeHidden();
+});
+
 test("a rejected reserve load keeps the roll, quantity, and workflow consistent through retry", async ({
   page,
   request,
@@ -94,6 +132,8 @@ test("a rejected reserve load keeps the roll, quantity, and workflow consistent 
 
   const row = page.locator("#library-body .gear-row").filter({ hasText: "batch 2241" });
   await expect(row.locator(".qty-badge")).toHaveText("×10");
+  const shortcut = page.locator('nav[aria-label="Primary"]:visible [data-section="rolls"]');
+  await expect(shortcut).toBeHidden();
   await row.getByRole("button", { name: "Load", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /Load .*Tri-X 400/ });
   const camera = `at://${REPO}/app.graycard.instance.camera/camera-a`;
@@ -101,6 +141,7 @@ test("a rejected reserve load keeps the roll, quantity, and workflow consistent 
   await dialog.getByRole("combobox", { name: "Start a workflow", exact: true }).selectOption(template);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByText(/Could not save the roll, reserve, and selected workflow/)).toBeVisible();
+  await expect(shortcut).toBeHidden();
   await expect(dialog.getByRole("combobox", { name: "Start a workflow", exact: true })).toHaveValue(template);
   await expect(row.locator(".qty-badge")).toHaveText("×10");
   expect((await listRecords(request, reserveCollection)).find((entry) => entry.uri === reserve).value.quantity).toBe(
@@ -113,6 +154,7 @@ test("a rejected reserve load keeps the roll, quantity, and workflow consistent 
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(row.locator(".qty-badge")).toHaveText("×9");
+  await expect(shortcut).toBeVisible();
   const rolls = await listRecords(request, rollCollection);
   expect(rolls).toHaveLength(1);
   expect(rolls[0].value).toMatchObject({ stockpile: reserve, camera, status: "loaded" });
@@ -376,7 +418,7 @@ test("rolls show processing history and open preselected completed-session forms
   await rollDialog.getByRole("button", { name: "Log scan" }).click();
   const scanDialog = page.getByRole("dialog", { name: "Log digitization session" });
   await expect(scanDialog.getByRole("checkbox", { name: /Processed fixture roll/ })).toBeChecked();
-  await expect(scanDialog.getByText(/Link every roll in the batch/)).toBeVisible();
+  await expect(scanDialog.getByText(/Choose any rolls that were digitized together/)).toBeVisible();
   expect(await scanDialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await scanDialog.getByRole("button", { name: "Cancel", exact: true }).click();
 });

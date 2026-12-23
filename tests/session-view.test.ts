@@ -106,6 +106,8 @@ function services(data = store()) {
     isAdvanced: () => true,
     inspect: vi.fn(),
     activeDevelopment: () => null,
+    startDigitization: vi.fn(),
+    finishDigitization: vi.fn(),
     openDevelopmentTimer: vi.fn(),
     capturePhotos: vi.fn(),
     blobUrl: vi.fn(),

@@ -55,10 +55,7 @@ button:active {
 
 /* contact-sheet grid */
 #photos.grid-mode {
-  background: var(--surface-2);
-  border-radius: var(--radius);
-  padding: 14px;
-  gap: 10px;
+  gap: var(--space-4);
 }
 #photos.grid-mode .photo-card {
   position: relative;
