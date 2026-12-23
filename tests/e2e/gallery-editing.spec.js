@@ -49,6 +49,12 @@ test.beforeEach(async ({ page, request }) => {
       position: index,
     });
   }
+  await create("social.grain.gallery", "solo", { title: "One frame", description: "Ilford FP4 Plus" });
+  await create(ITEM, "solo-item", {
+    gallery: `at://${REPO}/social.grain.gallery/solo`,
+    item: `at://${REPO}/${PHOTO}/photo-1`,
+    position: 0,
+  });
   await page.route("https://public.api.bsky.app/**", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify({ did: REPO, handle: "alice.test" }) }),
   );
@@ -161,6 +167,7 @@ test("selection-scoped batch rules retain gallery frame numbers and require conf
 test("reordering is staged and can be saved repeatedly", async ({ page, request }) => {
   await page.getByRole("button", { name: "Reorder", exact: true }).click();
   await page.locator("#photos .photo-card").first().getByRole("button", { name: "Move down", exact: true }).click();
+  await expect(page.locator("#photo-inspector")).toBeHidden();
   expect((await record(request, ITEM, "item-1")).position).toBe(0);
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.locator(".save-bar")).toBeHidden();
@@ -348,6 +355,7 @@ for (const theme of ["dark", "light"]) {
         return { left: box.left, width: box.width, gutter: parseFloat(style.paddingLeft) };
       });
     const galleryFrame = await frame();
+    let standardFrame;
     const headingStyle = await visualStyle(page.locator(".gallery-title"));
     const subtitleStyle = await visualStyle(page.locator(".gallery-header .view-sub"));
     const nav = page.locator('nav[aria-label="Primary"]:visible');
@@ -360,10 +368,15 @@ for (const theme of ["dark", "light"]) {
       await nav.locator(`[data-section="${section}"]`).click();
       const heading = page.getByRole("heading", { name: title, exact: true, level: 2 });
       await expect(heading).toBeVisible();
-      expect(await frame()).toEqual(galleryFrame);
+      const current = await frame();
+      standardFrame ??= current;
+      expect(current).toEqual(standardFrame);
+      expect(current.gutter).toBe(galleryFrame.gutter);
+      expect(galleryFrame.width).toBeGreaterThanOrEqual(current.width);
+      expect(galleryFrame.left + galleryFrame.width / 2).toBeCloseTo(current.left + current.width / 2, 0);
       expect(await visualStyle(heading)).toEqual(headingStyle);
       expect(await visualStyle(page.locator(`${view} .view-sub`).first())).toEqual(subtitleStyle);
-      expect((await heading.boundingBox()).x).toBeCloseTo(galleryFrame.left + galleryFrame.gutter, 0);
+      expect((await heading.boundingBox()).x).toBeCloseTo(current.left + current.gutter, 0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     await page.locator("#gallery-list .gallery-row").filter({ hasText: "Contact sheet" }).click();
@@ -500,4 +513,65 @@ test("photo captions, optional badges, and EXIF values keep aligned rows after e
   await expect(page.locator('#photos .photo-card[data-frame="2"] .badge')).toHaveText(["alt"]);
   await checkAlignment();
   await expect(page.locator("#gallery-coverage-summary")).toContainText("3 with alt text");
+});
+
+test("gallery covers are square and a single photo opens for editing on desktop", async ({ page }) => {
+  await page.route("**/com.atproto.sync.getBlob**", (route) =>
+    route.fulfill({ contentType: "image/png", body: png, headers: { "access-control-allow-origin": "*" } }),
+  );
+  await page.getByRole("button", { name: /Back to galleries/ }).click();
+  // The first visit in beforeEach cached covers before the blob route was installed.
+  await expect(page.getByRole("heading", { name: "Your galleries" })).toBeVisible();
+  await page.reload();
+  const rows = page.locator("#gallery-list .gallery-row[data-gallery-uri]");
+  await expect(rows).toHaveCount(2);
+  const solo = rows.filter({ hasText: "One frame" });
+  await expect(solo.locator(".cov-row")).toContainText("1 photo");
+  const covers = rows.locator(".gallery-thumb");
+  const [first, second] = await covers.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().toJSON()),
+  );
+  expect(first.width).toBeCloseTo(first.height, 0);
+  expect(second.width).toBeCloseTo(second.height, 0);
+  if (page.viewportSize().width >= 600) {
+    expect(second.top).toBeCloseTo(first.top, 0);
+    expect(second.left).toBeGreaterThan(first.right);
+  } else {
+    expect(second.top).toBeGreaterThan(first.bottom);
+    expect(second.width).toBeGreaterThan(page.viewportSize().width * 0.8);
+  }
+  const cover = solo.locator(".gallery-thumb");
+  await expect(cover.locator("img")).toHaveCSS("object-fit", "cover");
+  await cover.locator("img").evaluate((image) => image.decode());
+  const box = await cover.boundingBox();
+  expect((await solo.locator(".gallery-rowtext").boundingBox()).y).toBeGreaterThanOrEqual(box.y + box.height);
+  await cover.click();
+  await expect(page.getByRole("heading", { name: "Photos (1)" })).toBeVisible();
+  const sheet = page.locator("#photos");
+  const card = sheet.locator(".photo-card");
+  const editor = page.locator("#photo-inspector");
+  await expect(card.locator(".thumb img")).toHaveCSS("object-fit", "contain");
+  if (page.viewportSize().width >= 900) {
+    await expect(editor).toBeVisible();
+    await expect(editor.locator("h2")).toBeInViewport();
+    await editor.getByRole("button", { name: "Back to photos" }).click();
+  }
+  await expect(editor).toBeHidden();
+  await expect(sheet).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect((await card.boundingBox()).width).toBeCloseTo((await sheet.boundingBox()).width, 0);
+  await card.locator(".photo-caption").click();
+  await expect(editor).toBeVisible();
+  await editor.locator('[data-photo-section="gear"] > summary').click();
+  await editor.locator('[data-photo-section="exif"] > summary').click();
+  expect(await editor.evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
+  if (page.viewportSize().width >= 900) {
+    expect((await editor.boundingBox()).width).toBeGreaterThan(380);
+    expect((await card.boundingBox()).width).toBeCloseTo((await sheet.boundingBox()).width, 0);
+    await editor.getByLabel("Aperture", { exact: true }).scrollIntoViewIfNeeded();
+    await expect(card.locator(".thumb")).toBeInViewport();
+  }
+  await editor.getByRole("button", { name: "Back to photos" }).click();
+  await page.getByRole("button", { name: "List view" }).click();
+  await card.locator(".exif-readout").click();
+  await expect(editor).toBeVisible();
 });

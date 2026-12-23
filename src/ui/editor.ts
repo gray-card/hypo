@@ -811,6 +811,12 @@ export async function openGallery(galleryUri: string): Promise<void> {
     ]),
   );
   const cards = photos.map((p, i) => buildPhotoCard(p, i));
+  if (photos.length < 2) reorder.remove();
+  if (photos.length === 1) {
+    cards[0]
+      .querySelector(".photo-meta")
+      ?.append(el("span", { class: "photo-edit-hint", "aria-hidden": "true" }, "Edit photo"));
+  }
   cards.forEach((card) => photosWrap.append(card));
   const inspector = createPhotoInspector(
     photosWrap,
@@ -821,6 +827,11 @@ export async function openGallery(galleryUri: string): Promise<void> {
       prepare: () => card._prepareEditor?.(),
     })),
   );
+  const disposeTemplates = disposeEditorSignals;
+  disposeEditorSignals = () => {
+    inspector.dispose();
+    disposeTemplates();
+  };
   galleryHeader.addEventListener("reveal-gallery-settings", () => inspector.close(false));
   const rules = buildBatchCard();
   rules.id = "gallery-batch-rules";
@@ -836,6 +847,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
   setMode(gridMode);
   wireReorder(photosWrap);
   body.append(el("div", { class: "gallery-workspace" }, [photosWrap, inspector.node]));
+  inspector.showSinglePhoto();
   if (!photos.length) photosWrap.append(el("p", { class: "muted" }, "This gallery has no photos."));
   ensureSaveBar();
   ensureSelectBar();

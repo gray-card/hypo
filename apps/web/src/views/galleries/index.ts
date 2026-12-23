@@ -95,6 +95,7 @@ export function deriveGalleryPresentation(
 const skeletonRows = (count: number) =>
   Array.from({ length: count }, () =>
     el("li", { class: "gallery-row skeleton-row" }, [
+      el("div", { class: "skeleton gallery-thumb" }),
       el("div", { class: "skeleton skeleton-title" }),
       el("div", { class: "skeleton skeleton-line" }),
     ]),
@@ -166,7 +167,7 @@ export function createGalleryListView(options: GalleryListOptions) {
       el(
         "li",
         {
-          class: "gallery-row row",
+          class: "gallery-row",
           "data-gallery-uri": gallery.uri,
           onclick: () => openGallery(gallery.uri),
         },
@@ -174,7 +175,7 @@ export function createGalleryListView(options: GalleryListOptions) {
           providers?.lazyThumb(session.agent, session.did, covers.get(gallery.uri), "gallery-thumb") ||
             el("div", { class: "gallery-thumb" }),
           el("div", { class: "gallery-rowtext" }, [
-            el("div", { class: "g-title" }, gallery.value.title || "(untitled)"),
+            el("button", { type: "button", class: "g-title" }, gallery.value.title || "(untitled)"),
             gallery.value.description ? el("div", { class: "g-desc muted" }, gallery.value.description) : null,
             coverageNode(coverage.get(gallery.uri)),
           ]),

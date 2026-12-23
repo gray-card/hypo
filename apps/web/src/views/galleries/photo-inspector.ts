@@ -30,6 +30,17 @@ export function createPhotoInspector(photos: HTMLElement, entries: InspectorPhot
     ],
   );
   const byCard = new Map<Element, InspectorPhoto>(entries.map((entry) => [entry.card, entry]));
+  // The inspector participates in page layout. Keep its top beside the
+  // current row, even when opening it changes the number of grid columns.
+  function alignInspector() {
+    if (!active) return;
+    const offset =
+      compact() || entries.length === 1
+        ? 0
+        : active.card.getBoundingClientRect().top - photos.getBoundingClientRect().top;
+    node.style.marginBlockStart = Math.max(0, offset) + "px";
+  }
+  const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(alignInspector);
   const ordered = () =>
     [...photos.children].flatMap((card) => {
       const entry = byCard.get(card);
@@ -65,10 +76,16 @@ export function createPhotoInspector(photos: HTMLElement, entries: InspectorPhot
     previous.disabled = index <= 0;
     next.disabled = index < 0 || index === items.length - 1;
     title.textContent = `Photo ${entry.card.dataset.frame || index + 1}`;
-    if (focus) title.focus({ preventScroll: !compact() });
+    alignInspector();
+    resize?.observe(photos);
+    if (focus) {
+      title.focus({ preventScroll: true });
+      node.scrollIntoView?.({ block: "start", behavior: "instant" });
+    }
   }
   function close(restorePosition = true) {
     const prior = active;
+    resize?.disconnect();
     node.hidden = true;
     photos.parentElement?.classList.remove("has-inspector");
     if (prior) {
@@ -101,7 +118,11 @@ export function createPhotoInspector(photos: HTMLElement, entries: InspectorPhot
     entry.control.setAttribute("aria-controls", node.id);
     entry.control.setAttribute("aria-expanded", "false");
     entry.control.setAttribute("aria-label", `Edit ${entry.control.dataset.gridPhotoLabel || "photo"}`);
-    entry.control.addEventListener("click", () => open(entry));
+    entry.card.addEventListener("click", (event) => {
+      if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      if (event.target.closest("button, input, label, a, .reorder")) return;
+      open(entry);
+    });
     entry.control.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
@@ -122,5 +143,8 @@ export function createPhotoInspector(photos: HTMLElement, entries: InspectorPhot
     if (active) open(active, false);
   });
   photos.addEventListener("navigate-photo", (event) => move((event as CustomEvent<number>).detail));
-  return { node, close, move };
+  function showSinglePhoto() {
+    if (entries.length === 1 && !compact()) open(entries[0], false);
+  }
+  return { node, close, move, showSinglePhoto, dispose: () => resize?.disconnect() };
 }
