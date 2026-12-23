@@ -25,10 +25,16 @@ The setup snapshot is about equipment configuration, not the original or output.
 
 ## User workflow
 
-1. In Scanning, choose **New setup**. Name it and add any components. Link your existing digital camera and lens where applicable. Name carriers, lights, masks and borrowed accessories that are not in the equipment library. Add relationships and settings as needed.
-2. Choose **Log scan session**, select rolls and a saved setup, and review the components used. The camera, lens and scanner selectors remain available for explicit actual-device links. A saved setup's components are copied into the session, so changes to the setup do not rewrite past logs.
+1. In **Sessions → Digitization**, choose **New setup**. Name it and add any components. Link your existing digital camera and lens where applicable. Name carriers, lights, masks and borrowed accessories that are not in the equipment library. Add relationships and settings as needed.
+2. In **Sessions**, choose **Digitize** to start work or **Log past work → Log digitization** to record a completed session. Select the rolls, then open **Process details** to choose a saved setup. Review the camera, lens, scanner and other components. Hypo copies the setup into the session so later changes leave past logs intact.
 3. In a workflow template, a digitize step can default the saved setup, camera, lens, scanner and scan profile. Opening its stage logger uses those defaults. Logging from a roll also uses the next actionable workflow stage's defaults when that roll has one. Completing the session advances the linked stage.
 4. Use Data Quality to review broken equipment/connection links, sessions without snapshots, missing process references and completed process stages without logs. Batch rules can preview changes to development, digitization and printing sessions, or to defaults on planned/ready workflow stages. An assignment of a saved setup to an existing digitization session also copies its current assembly as a snapshot.
+
+## Linking frames to photos
+
+When you choose **Finish digitization**, Hypo offers **Link frames** if any roll in the session has logged frames without photos. The shortcut shows just those frames. You can also open **Library → Materials → Rolls**, choose a roll and select **Link frames to photos** in the **Frames** section.
+
+To work from a gallery, open its editor and choose **Link frames**. Select photos first to limit the choices to those photos. **Match by time** proposes a link only when a photo and a logged shot are each other's unique closest match within five minutes. If the times are missing or ambiguous, choose **Link photo** beside a frame to make the match yourself. Review the proposed links and choose **Save links**.
 
 ## Boundaries
 
