@@ -82,6 +82,9 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   min-width: 0;
 }
 .profile-charts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 28px;
   margin: 10px 0;
 }
 @media (min-width: 1091px) {
@@ -279,6 +282,12 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
 }
 .profile-charts section {
   min-width: 0;
+  flex: 1 1 100%;
+}
+@media (min-width: 761px) {
+  .profile-charts section:not(.histogram-shutter) {
+    flex-basis: max(20rem, var(--scale-width, 0rem));
+  }
 }
 .profile-bars {
   display: flex;
@@ -296,19 +305,66 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   color: var(--text);
   gap: 4px;
 }
+.histogram-shutter .profile-bars button {
+  position: relative;
+  padding-bottom: 22px;
+  flex-basis: 14px;
+}
+.histogram-shutter .plot-label {
+  position: absolute;
+  width: max-content;
+  min-width: 100%;
+  text-align: center;
+  bottom: 3px;
+  pointer-events: none;
+}
+.histogram-shutter button:first-child .plot-label {
+  left: 0;
+}
+.histogram-shutter button:last-child .plot-label {
+  right: 0;
+}
+.shutter-selection {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.shutter-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 2px 12px;
+}
+.shutter-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  font: 14px var(--font-mono);
+  border: 0;
+  border-radius: 0;
+  padding: 6px 8px;
+}
+.shutter-list .plot-label {
+  order: -1;
+}
+.shutter-list .plot-bar {
+  display: none;
+}
+.shutter-list button:hover {
+  background: var(--surface-2);
+}
+.shutter-list button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 var(--accent);
+}
 @media (max-width: 760px) {
-  .profile-bars.dense {
+  .profile-bars {
     gap: 1px;
   }
-  .profile-bars.dense button {
-    height: 145px;
+  .profile-bars button {
     font-size: 11px;
-  }
-  .profile-bars.dense button span:last-child {
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-    height: 48px;
-    text-align: right;
   }
 }
 .plot-count {

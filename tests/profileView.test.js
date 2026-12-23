@@ -335,6 +335,37 @@ describe("profile view TypeScript compatibility facade", () => {
     expect(modelLabels(filterGroup("Lenses"))).toEqual(["Nikon Nikkor 105mm f/2.5", "Nikon Nikkor 50mm f/1.4"]);
   });
 
+  it("retains shutter speed filters when switching between the chart and the list", async () => {
+    const data = setupFixture();
+    data.photos = Array.from({ length: 9 }, (_, i) => ({ uri: "photo-" + i, value: {} }));
+    data.exif = data.photos.map(({ uri }, i) => ({
+      value: { photo: uri, exposureTime: 1000 * (i + 1), iSO: (i + 1) * 100e6 },
+    }));
+    mocks.loadSetup.mockResolvedValue(data);
+    await facade.openProfile("gray.example");
+    const charts = () => document.querySelector(".profile-charts");
+    const isoWidth = () => charts().querySelector(".histogram-iso").style.getPropertyValue("--scale-width");
+    const before = parseFloat(isoWidth());
+    expect([...charts().querySelectorAll("h4")].map((h) => h.textContent)).toEqual([
+      "Aperture",
+      "ISO",
+      "Shutter speed",
+    ]);
+    const toggle = () => charts().querySelector('[data-focus="shutter-view"]');
+    toggle().click();
+    const entries = charts().querySelectorAll(".shutter-list button");
+    expect(entries.length).toBe(9);
+    const label = entries[0].getAttribute("aria-label");
+    entries[0].click();
+    expect(parseFloat(isoWidth())).toBeLessThan(before);
+    toggle().click();
+    const selected = charts().querySelector('.histogram-shutter .profile-bars [aria-pressed="true"]');
+    expect(selected.getAttribute("aria-label")).toBe(label);
+    expect(charts().querySelector(".shutter-selection").textContent).toContain("1/1000");
+    selected.click();
+    expect(parseFloat(isoWidth())).toBe(before);
+  });
+
   it("links dates, chart axes, workflow, map and filtered galleries across layout changes", async () => {
     const data = setupFixture();
     data.galleries = [
