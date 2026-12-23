@@ -145,8 +145,8 @@ function filterGroup(title) {
   return heading?.nextElementSibling || null;
 }
 
-function chipLabels(group) {
-  return [...group.querySelectorAll(".filter-chip")].map((chip) => chip.querySelector("span")?.textContent);
+function modelLabels(group) {
+  return [...group.querySelectorAll(".profile-model")].map((chip) => chip.querySelector("span")?.textContent);
 }
 
 beforeEach(() => {
@@ -262,7 +262,7 @@ describe("profile view TypeScript compatibility facade", () => {
     await facade.openProfile("@gray.example");
 
     expect(filterGroup("Camera models")).toBeNull();
-    expect(chipLabels(filterGroup("Cameras"))).toEqual(["Nikon F2 · F2-1", "Nikon F3 · F3-1"]);
+    expect(modelLabels(filterGroup("Cameras"))).toEqual(["Nikon F2 · F2-1", "Nikon F3 · F3-1"]);
   });
 
   it("shows every owned camera model once any model has multiple copies", async () => {
@@ -270,7 +270,9 @@ describe("profile view TypeScript compatibility facade", () => {
 
     await facade.openProfile("@gray.example");
 
-    expect(chipLabels(filterGroup("Camera models"))).toEqual(["Nikon F2", "Nikon F3", "Nikon F4"]);
+    expect(modelLabels(filterGroup("Cameras"))).toEqual(["Nikon F2", "Nikon F3 · F3-1", "Nikon F4 · F4-1"]);
+    filterGroup("Cameras").querySelector(".profile-model input").click();
+    expect(filterGroup("Cameras").querySelectorAll(".profile-copy input:checked")).toHaveLength(2);
   });
 
   it("shows every owned lens model once any lens model has multiple copies", async () => {
@@ -278,7 +280,83 @@ describe("profile view TypeScript compatibility facade", () => {
 
     await facade.openProfile("@gray.example");
 
-    expect(chipLabels(filterGroup("Lens models"))).toEqual(["Nikon Nikkor 105mm f/2.5", "Nikon Nikkor 50mm f/1.4"]);
+    expect(modelLabels(filterGroup("Lenses"))).toEqual([
+      "Nikon Nikkor 105mm f/2.5 · nikkor-105mm-f-2-5-1",
+      "Nikon Nikkor 50mm f/1.4",
+    ]);
+  });
+
+  it("links dates, chart axes, workflow, map and filtered galleries across layout changes", async () => {
+    const data = setupFixture();
+    data.galleries = [
+      { uri: "at://a/gallery/1", value: { title: "First" } },
+      { uri: "at://a/gallery/2", value: { title: "Second" } },
+    ];
+    data.galleryItems = data.photos.map(({ uri }, i) => ({ value: { gallery: data.galleries[i].uri, item: uri } }));
+    data.exif = data.photos.map(({ uri }, i) => ({
+      value: {
+        photo: uri,
+        dateTimeOriginal: "2025-01-0" + (i + 1) + "T12:00:00Z",
+        fNumber: (2 + 2 * i) * 1e6,
+        iSO: (100 + 100 * i) * 1e6,
+        exposureTime: 10000,
+      },
+    }));
+    data.templates = [{ uri: "template", value: { name: "Print", steps: [{ kind: "print" }] } }];
+    data.photoWorkflows = [{ value: { photo: PHOTO, run: "run" } }];
+    data.workflowRuns = [{ uri: "run", value: { template: "template" } }];
+    mocks.loadSetup.mockResolvedValue(data);
+    await facade.openProfile("gray.example");
+    const named = (label) => document.querySelector('[aria-label="' + label + '"]');
+    const change = (node, value) => {
+      node.value = value;
+      node.dispatchEvent(new Event("change"));
+    };
+    const shows = () => [...document.querySelectorAll(".teaser-title")].map((node) => node.textContent);
+    const refine = document.querySelector("#profile-body details.collapse-card");
+    refine.open = true;
+    refine.dispatchEvent(new Event("toggle"));
+    expect(shows()).toEqual(["First", "Second"]);
+    const start = named("Start date");
+    start.value = start.max;
+    start.dispatchEvent(new Event("input"));
+    start.dispatchEvent(new Event("change"));
+    expect(named("From").value).toBe("2025-01-02");
+    expect(shows()).toEqual(["Second"]);
+    expect(named("ISO 100, 1 photo")).toBeNull();
+    change(named("From"), "");
+    change(named("Exposure chart"), "Scatterplot");
+    change(named("X axis"), "iso");
+    expect(document.querySelectorAll(".profile-scatter button")).toHaveLength(2);
+    document.querySelector('[data-focus="template"]').click();
+    expect(shows()).toEqual(["First"]);
+    document.querySelector(".profile-tools button").click();
+    expect(document.querySelector(".profile-exposure").closest("[hidden]")).toBeTruthy();
+    expect(shows()).toEqual(["First"]);
+    document.querySelector(".profile-tools button").click();
+    expect(named("X axis").value).toBe("iso");
+  });
+
+  it("filters galleries using caption search even when no scene graphs exist", async () => {
+    const data = setupFixture();
+    data.loadScenes = vi.fn(async () => ({ scenes: [], sceneNodes: [], sceneEdges: [] }));
+    data.scenes = [];
+    data.sceneNodes = [];
+    data.galleries = [{ uri: "at://a/gallery/1", value: { title: "Cards" } }];
+    data.galleryItems = [{ value: { gallery: data.galleries[0].uri, item: PHOTO } }];
+    mocks.loadSetup.mockResolvedValue(data);
+    mocks.rankScenes.mockResolvedValue([]);
+    await facade.openProfile("gray.example");
+    expect(data.loadScenes).not.toHaveBeenCalled();
+    expect(document.querySelector(".teaser-title").textContent).toBe("Cards");
+    const input = document.querySelector("#profile-body input[type=search]");
+    input.value = "boat";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await vi.waitFor(() => expect(document.querySelector(".teaser")).toBeNull());
+    expect(data.loadScenes).toHaveBeenCalledOnce();
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    expect(document.querySelector(".teaser-title").textContent).toBe("Cards");
   });
 
   it("names photo search links from alt text with a numbered fallback", async () => {

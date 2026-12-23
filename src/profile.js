@@ -62,16 +62,25 @@ export function publicBlobUrl(pds, did, blob) {
 }
 
 // load the shareable "setup": catalog types, instances, workflow templates, shoots.
-export async function loadSetup(handle) {
+export async function loadSetup(handle, { forProfile = false } = {}) {
   const repo = await resolveRepo(handle);
-  const catalogKinds = Object.keys(NS.catalog);
-  const instanceKinds = Object.keys(NS.instance);
+  const catalogKinds = forProfile ? ["cameraType", "lensType", "filterType", "filmStock"] : Object.keys(NS.catalog);
+  const instanceKinds = forProfile ? ["camera", "lens", "filter", "filmRoll", "exposure"] : Object.keys(NS.instance);
   const catalog = {},
     instance = {},
     byUri = new Map();
 
   const grab = async (nsid) => listPublic(repo.pds, repo.did, nsid);
-  await Promise.all([
+  // Scene annotations can span many pages. Only search needs the full graph.
+  const loadScenes = async () => {
+    const [scenes, sceneNodes, sceneEdges] = await Promise.all([
+      grab(NS.scene.graph),
+      grab(NS.scene.node),
+      grab(NS.scene.edge),
+    ]);
+    return { scenes, sceneNodes, sceneEdges };
+  };
+  const gear = Promise.all([
     ...catalogKinds.map(async (k) => {
       catalog[k] = await grab(NS.catalog[k]);
       for (const it of catalog[k]) byUri.set(it.uri, { layer: "catalog", kind: k, item: it });
@@ -89,11 +98,10 @@ export async function loadSetup(handle) {
     galleryItems,
     captures,
     photoWorkflows,
-    scenes,
-    sceneNodes,
-    sceneEdges,
+    sceneData,
     exif,
     galleryDefaults,
+    workflowRuns,
   ] = await Promise.all([
     grab(NS.workflow.template),
     grab(NS.session.capture),
@@ -102,11 +110,11 @@ export async function loadSetup(handle) {
     listPublic(repo.pds, repo.did, "social.grain.gallery.item"),
     grab(NS.photo.capture),
     grab(NS.photo.workflow),
-    grab(NS.scene.graph),
-    grab(NS.scene.node), // scene nodes/edges carry the grounded types + relations
-    grab(NS.scene.edge), // that semantic search matches against
+    forProfile ? { loadScenes } : loadScenes(),
     listPublic(repo.pds, repo.did, "social.grain.photo.exif"),
     grab(NS.gallery.defaults),
+    grab(NS.workflow.run),
+    gear,
   ]);
   shoots.sort(compareShootsByDate); // newest-first, matching the rest of the app
   const store = { catalog, instance, byUri };
@@ -127,11 +135,10 @@ export async function loadSetup(handle) {
     galleryItems,
     captures,
     photoWorkflows,
-    scenes,
-    sceneNodes,
-    sceneEdges,
+    ...sceneData,
     exif,
     galleryDefaults,
+    workflowRuns,
     counts,
   };
 }

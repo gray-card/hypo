@@ -327,6 +327,7 @@ export async function mountHeatmap(node, state, cells, selected, onToggle) {
     })),
   };
 
+  state.heatData = data;
   if (state.map) {
     // already built: refresh data only (no re-fit, so unrelated filter changes don't jump the view)
     state.map.getSource("cells")?.setData(data);
@@ -342,6 +343,7 @@ export async function mountHeatmap(node, state, cells, selected, onToggle) {
     node.replaceChildren(el("p", { class: "muted small" }, "Couldn't load map."));
     throw new Error("maplibre load failed");
   }
+  if (state.heatData !== data || state.disposed) return;
   node.classList.remove("map-fallback");
   node.replaceChildren();
 
@@ -366,7 +368,7 @@ export async function mountHeatmap(node, state, cells, selected, onToggle) {
   setTimeout(() => map.resize(), 60);
   const build = () => {
     if (map.getSource("cells")) return; // guard against firing twice
-    map.addSource("cells", { type: "geojson", data });
+    map.addSource("cells", { type: "geojson", data: state.heatData });
     const maxCount = Math.max(1, ...cells.map((c) => c.count));
     map.addLayer({
       id: "cells-heat",

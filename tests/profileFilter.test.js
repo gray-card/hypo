@@ -250,3 +250,27 @@ describe("ISO facet — film stock box speed (graycard) with EXIF fallback", () 
     expect(photoMatches(idx.meta.get(pExif), s)).toBe(false);
   });
 });
+
+it("uses capture dates and exposure ISO in preference to entry dates and stock speed", () => {
+  const index = buildPhotoIndex({
+    store: {
+      byUri: new Map([
+        [rollUri, { item: { value: { stock: stockUri } } }],
+        [stockUri, { item: { value: { iso: 400 } } }],
+      ]),
+      instance: { exposure: [{ value: { photo: pG, roll: rollUri, createdAt: "2026-01-01", shotAtIso: 800 } }] },
+    },
+    galleryItems: [{ value: { gallery: "g", item: pG } }, { value: { gallery: "g", item: pE } }],
+    galleryDefaults: [{ value: { gallery: "g", workflowTemplate: "default", filmRoll: rollUri } }],
+    exif: [{ value: { photo: pG, dateTimeOriginal: "2025-04-20" } }],
+    photoWorkflows: [{ value: { photo: pG, run: "run" } }],
+    workflowRuns: [{ uri: "run", value: { template: "actual" } }],
+  });
+  expect(index.meta.get(pG).date).toBe("2025-04-20");
+  expect([...index.meta.get(pG).isos]).toEqual(["800"]);
+  expect([...index.meta.get(pE).isos]).toEqual(["400"]);
+  const state = emptyFilterState();
+  state.workflow.add("default");
+  expect(photoMatches(index.meta.get(pG), state)).toBe(false);
+  expect(photoMatches(index.meta.get(pE), state)).toBe(true);
+});
