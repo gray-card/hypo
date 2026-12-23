@@ -2,6 +2,16 @@
 
 Notable changes to Hypo are recorded here.
 
+## 1.13.0
+
+### Minor Changes
+
+- 609731a: Explore gallery photos by capture date, camera model and body, film stock, workflow, location, and exposure. Gear and film appear in order of matching photo count. Choose a model or an individual copy to filter the galleries. Compare exposure settings in histograms or a scatterplot. Aperture and ISO share a row when their scales fit. Switch to a list to select exact shutter speeds on small screens. Search captions and scenes, or hide the setup while keeping the current filters.
+
+### Patch Changes
+
+- 609731a: Show saved rolls during refresh, report loading progress, and use compact controls for active workflows. Update the available vision models and correct Gemini’s structured requests for annotation and search.
+
 ## 1.12.0
 
 ### Minor Changes
