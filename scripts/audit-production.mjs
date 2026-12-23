@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const EXCEPTIONS = new Map([
@@ -5,7 +6,8 @@ const EXCEPTIONS = new Map([
     "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
     {
       package: "zod",
-      expires: "2026-11-30",
+      version: "3.25.76",
+      expires: "2027-01-22",
       reason: "ATProto's supported runtime still requires Zod 3; see .github/SECURITY_EXCEPTIONS.md",
     },
   ],
@@ -31,7 +33,13 @@ try {
   process.exit(1);
 }
 
-const vulnerabilities = report.vulnerabilities || {};
+if (!report.vulnerabilities || report.error || result.signal || ![0, 1].includes(result.status)) {
+  console.error("Production dependency audit did not complete.", report.error?.summary || result.stderr);
+  process.exit(1);
+}
+
+const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+const vulnerabilities = report.vulnerabilities;
 if (!Object.keys(vulnerabilities).length) {
   console.log("Production dependency audit reports no known vulnerabilities.");
   process.exit(0);
@@ -63,6 +71,11 @@ for (const name of Object.keys(vulnerabilities)) {
     }
     if (exception.package !== root.package) {
       failures.push(`${name}: ${root.url} was reported for unexpected package ${root.package}`);
+      continue;
+    }
+    const nodes = vulnerabilities[root.package]?.nodes;
+    if (!nodes?.length || nodes.some((path) => lock.packages[path]?.version !== exception.version)) {
+      failures.push(`${name}: ${root.url} is outside the reviewed ${root.package}@${exception.version} pin`);
       continue;
     }
     const expiresAt = new Date(`${exception.expires}T23:59:59.999Z`);
