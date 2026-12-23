@@ -34,9 +34,6 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div class="grain" aria-hidden="true"></div>
-    <div class="safelight-amb" aria-hidden="true"></div>
-
     <header class="topbar">
       <a class="brand" href="./" aria-label="Hypo home">
         <span class="brand-mark">Hypo<i class="safelight" aria-hidden="true"></i></span>
@@ -71,18 +68,16 @@
     <main id="app">
       <!-- login view -->
       <section id="login-view" class="login-view hidden">
-        <div class="card login-card">
-          <h2>Log in with your atmosphere account</h2>
-          <p class="muted">
-            Use the atproto account you already have across the atmosphere (the same one you use on Bluesky,
-            grain.social, and more).
-          </p>
+        <div class="login-card">
+          <h2>Sign in to Hypo</h2>
+          <p class="muted">Use your Bluesky, grain.social, or other Atmosphere account.</p>
+          <label for="handle">Handle or DID</label>
           <form id="login-form">
             <div class="handle-wrap">
               <input
                 id="handle"
                 type="text"
-                placeholder="you.bsky.social or did:plc:…"
+                placeholder="you.bsky.social"
                 autocomplete="off"
                 spellcheck="false"
                 role="combobox"
@@ -94,11 +89,9 @@
             </div>
             <button type="submit">Sign in</button>
           </form>
-          <p id="login-error" class="error"></p>
+          <p id="login-error" class="error" role="alert"></p>
           <p class="muted small login-learn">
-            <a href="https://atmosphereaccount.com/" target="_blank" rel="noopener"
-              >What is an atmosphere account? &#8599;</a
-            >
+            <a href="https://atmosphereaccount.com/" target="_blank" rel="noopener">What is an Atmosphere account?</a>
           </p>
         </div>
       </section>
@@ -108,11 +101,17 @@
         <div class="row between view-head">
           <div>
             <h2>Your galleries</h2>
-            <p class="view-sub muted small">Add gear, provenance, and scene detail on top of grain.social.</p>
           </div>
           <div class="row">
             <button id="new-gallery" class="small-btn" title="Upload a new gallery to grain.social">New gallery</button>
-            <button id="reload-galleries" class="ghost small-btn" title="Reload from your PDS">Reload</button>
+            <button
+              id="reload-galleries"
+              class="icon-btn"
+              type="button"
+              aria-label="Reload"
+              title="Reload from your PDS"
+              data-icon="refresh"
+            ></button>
           </div>
         </div>
         <p id="list-status" class="muted"></p>
@@ -132,10 +131,16 @@
         <div class="row between view-head">
           <div>
             <h2>Library</h2>
-            <p class="view-sub muted small">Equipment, materials, services, and reusable presets.</p>
           </div>
           <div class="row">
-            <button id="library-reload" class="ghost small-btn" title="Reload from your PDS">Reload</button>
+            <button
+              id="library-reload"
+              class="icon-btn"
+              type="button"
+              aria-label="Reload"
+              title="Reload from your PDS"
+              data-icon="refresh"
+            ></button>
           </div>
         </div>
         <div id="library-body"></div>
@@ -146,7 +151,6 @@
         <div class="row between view-head">
           <div>
             <h2>Rolls</h2>
-            <p class="view-sub muted small">Find a roll, manage its frames, and move it through processing.</p>
           </div>
         </div>
         <div id="rolls-body"></div>
@@ -162,16 +166,18 @@
         <div class="view-head row between">
           <div class="following-title">
             <h2>Following</h2>
-            <p class="view-sub muted small">
-              Public Hypo activity from accounts you follow, such as adding gear or logging photographic work.
-            </p>
           </div>
-          <button id="following-refresh" class="ghost small-btn" type="button">Refresh</button>
+          <button
+            id="following-refresh"
+            class="icon-btn"
+            type="button"
+            aria-label="Refresh"
+            title="Refresh following feed"
+            data-icon="refresh"
+          ></button>
         </div>
         <p class="following-explainer muted small">
-          <strong>Why updates can take a moment:</strong> Hypo has no central activity server. It saves a copy of the
-          feed on this device, shows that copy immediately, then checks the separate account repositories behind your
-          Grain and Bluesky follows. Accounts that have published recently are checked first.
+          Showing activity from your Grain and Bluesky follows. Hypo checks each account for updates in the background.
         </p>
         <div id="following-body"></div>
       </section>
@@ -188,7 +194,14 @@
       <!-- gallery editor view -->
       <section id="editor-view" class="hidden">
         <div class="view-head">
-          <button id="back" class="ghost">&larr; Back to galleries</button>
+          <button
+            id="back"
+            class="icon-btn"
+            type="button"
+            aria-label="Back to galleries"
+            title="Back to galleries"
+            data-icon="arrowLeft"
+          ></button>
         </div>
         <div id="editor-hero" class="editor-hero hidden" aria-hidden="true"></div>
         <div id="editor-body"></div>

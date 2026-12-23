@@ -306,36 +306,33 @@
 .library-scope-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
-  margin: 14px 0 12px;
+  gap: 2px 12px;
+  margin: 12px 0;
+  border-block: 1px solid var(--border);
 }
 .library-scope {
   display: inline-flex;
-  flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 7px 11px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: none;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font: 600 12px/1 var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 .library-scope:hover,
 .library-scope.active {
-  border-color: color-mix(in oklab, var(--accent) 64%, var(--border));
   color: var(--text);
-  background: color-mix(in oklab, var(--accent) 9%, transparent);
-  box-shadow: none;
+  background: transparent;
+  box-shadow: inset 0 -2px var(--accent);
 }
 .library-scope-count {
-  min-width: 1.55em;
-  padding: 2px 5px;
-  border-radius: 999px;
-  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
-  text-align: center;
+  font-size: var(--text-xs);
 }
 .library-filter-bar {
   display: grid;
@@ -537,8 +534,8 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 520;
+  font-size: 14px;
+  font-weight: 500;
   text-align: left;
 }
 .library-navigation-item:hover {
@@ -546,15 +543,47 @@
   color: var(--text);
 }
 .library-navigation-item.active {
-  box-shadow: inset 2px 0 var(--accent);
-  background: var(--surface-2);
+  font-weight: 650;
+  background: var(--accent-soft);
   color: var(--text);
 }
 .library-content {
   min-width: 0;
 }
-.library-content > .search-input:first-child {
-  margin-bottom: 14px;
+.library-search {
+  margin: 0 0 18px;
+}
+.library-search .search-input {
+  margin: 0;
+}
+.library-content > .gear-section {
+  padding: 0;
+  margin-bottom: var(--space-5);
+  border: none;
+  background: transparent;
+}
+.gear-row .gear-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gear-actions summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: var(--text-sm);
+}
+.gear-actions summary::-webkit-details-marker {
+  display: none;
+}
+.gear-actions summary:hover {
+  text-decoration: underline;
+}
+.gear-actions details[open] summary {
+  margin-inline-end: 6px;
 }
 .library-navigation-mobile {
   display: none;

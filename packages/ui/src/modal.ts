@@ -79,6 +79,8 @@ export function createModalFocusTrap(overlay: HTMLElement, modal: HTMLElement, c
 export interface OpenModalOptions {
   wide?: boolean;
   hideSave?: boolean;
+  /** Disable when confirming a draft or when the caller already reports the outcome. */
+  announceSave?: boolean;
   saveLabel?: string;
   cancelLabel?: string;
   leadingActions?: Iterable<DomChild>;
@@ -135,7 +137,7 @@ export function openModal(
             const button = event.currentTarget as HTMLButtonElement;
             const succeeded = await withButton(button, status, onSave as () => unknown | Promise<unknown>);
             if (succeeded) {
-              toast("Saved", "ok");
+              if (options.announceSave !== false) toast("Saved", "ok");
               close();
             }
           },

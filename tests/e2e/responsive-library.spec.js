@@ -122,7 +122,7 @@ async function login(page) {
     }),
   );
   await page.goto("/");
-  if (await page.getByRole("heading", { name: "Log in with your atmosphere account" }).isVisible()) {
+  if (await page.getByRole("heading", { name: "Sign in to Hypo" }).isVisible()) {
     await page.getByRole("combobox").fill("alice.test");
     await page.getByRole("button", { name: "Sign in" }).click();
   }

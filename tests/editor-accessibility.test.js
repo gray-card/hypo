@@ -270,7 +270,7 @@ describe("editor photo grid accessibility", () => {
 const grain = await import("../src/grain.js");
 const graycard = await import("../src/graycard.js");
 const button = (label, root = document) =>
-  [...root.querySelectorAll("button")].find((node) => node.textContent === label);
+  [...root.querySelectorAll("button")].find((node) => (node.getAttribute("aria-label") ?? node.textContent) === label);
 const edit = (input, value) => {
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -300,7 +300,11 @@ describe("gallery editing integration", () => {
     const first = document.querySelectorAll(".photo-fields")[0];
     edit(first.querySelector("textarea"), "Revised description");
     first.querySelector('[data-photo-section="exif"]').open = true;
+    expect(button("Previous photo").disabled).toBe(true);
+    expect(button("Next photo").disabled).toBe(false);
     button("Next photo").click();
+    expect(button("Next photo").disabled).toBe(true);
+    expect(button("Previous photo").disabled).toBe(false);
     const second = document.querySelectorAll(".photo-fields")[1];
     expect(second.querySelector('[data-photo-section="exif"]').open).toBe(true);
     button("Previous photo").click();

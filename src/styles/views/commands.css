@@ -11,13 +11,6 @@
   align-items: center;
   gap: 7px;
 }
-button.primary-glow,
-.modal-actions button:not(.ghost):not(.danger-solid) {
-  box-shadow: none;
-}
-button:not(.ghost):not(.danger-solid):not(.tab-btn):hover {
-  box-shadow: none;
-}
 
 /* command palette */
 .palette-overlay {
@@ -80,12 +73,10 @@ button:not(.ghost):not(.danger-solid):not(.tab-btn):hover {
 
 /* semantic process/film chips */
 .chip {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-xs);
+  font-weight: 500;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
 }
 .chip.c41 {

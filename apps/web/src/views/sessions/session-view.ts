@@ -1,4 +1,5 @@
 import { el, field } from "@hypo/ui";
+import { iconButton } from "../icon-button.ts";
 import type { ActivityServices, LibraryRecord, LibraryStore, LibraryValue } from "../library/maintenance-types.ts";
 import { renderActiveWorkflowsView } from "../library/workflows-view.ts";
 import { openScanSetupEditor } from "../library/scan-setup.ts";
@@ -148,7 +149,7 @@ function processSummary(entry: SessionEntry, services: SessionViewServices): str
     if (Number.isFinite(seconds) && seconds > 0) details.push(formatDuration(seconds * 1000));
   } else if (entry.kind === "digitize") {
     details.unshift(services.enumLabel(String(value.method || "digitization")));
-  } else if (entry.kind === "capture" && value.label) {
+  } else if (entry.kind === "capture" && value.label && sessionSubjects(entry).length) {
     details.unshift(String(value.label));
   }
   return [...new Set(details.filter(Boolean))].slice(0, 4).join(" · ") || "No process details recorded";
@@ -235,18 +236,9 @@ function sessionCard(entry: SessionEntry, services: SessionViewServices, rerende
   const open = () => services.navigateSession(entry.kind, rkey);
   return el("article", { class: "session-card", "data-kind": entry.kind }, [
     el("button", { type: "button", class: "session-card-main", onclick: open }, [
-      el(
-        "span",
-        { class: `session-kind-mark ${entry.kind}`, "aria-hidden": "true" },
-        KIND_LABELS[entry.kind].slice(0, 3),
-      ),
       el("span", { class: "session-card-copy" }, [
         el("span", { class: "session-card-heading" }, [el("strong", {}, KIND_LABELS[entry.kind])]),
-        el(
-          "span",
-          { class: `session-subjects${sessionSubjects(entry).length ? "" : " missing"}` },
-          subjectSummary(entry, services),
-        ),
+        el("span", { class: "session-subjects" }, subjectSummary(entry, services)),
         el("span", { class: "session-process muted small" }, processSummary(entry, services)),
         el("span", { class: "session-chips" }, [
           provenanceChip(entry),
@@ -255,40 +247,26 @@ function sessionCard(entry: SessionEntry, services: SessionViewServices, rerende
       ]),
     ]),
     el("div", { class: "session-card-aside" }, [
-      el("span", { class: "session-time mono" }, timeSummary(entry)),
+      el("span", { class: "session-time" }, timeSummary(entry)),
       el("div", { class: "session-actions" }, [
         entry.kind === "capture"
           ? el(
               "button",
               {
                 type: "button",
-                class: "small-btn",
+                class: "ghost small-btn",
                 onclick: () => services.logFrames(entry.record, rerender),
               },
               "Log frames",
             )
           : null,
-        el("button", { type: "button", class: "ghost small-btn", onclick: open }, "View"),
+        iconButton(services.icon("eye"), "View", open),
         ["capture", "develop", "digitize", "print"].includes(entry.kind)
-          ? el(
-              "button",
-              {
-                type: "button",
-                class: "ghost small-btn",
-                onclick: () => services.editSession(entry.kind, entry.record, rerender),
-              },
-              "Edit",
-            )
+          ? iconButton(services.icon("edit"), "Edit", () => services.editSession(entry.kind, entry.record, rerender))
           : null,
         ["develop", "digitize"].includes(entry.kind)
-          ? el(
-              "button",
-              {
-                type: "button",
-                class: "ghost small-btn",
-                onclick: () => services.duplicateSession(entry.kind, entry.record, rerender),
-              },
-              "Duplicate",
+          ? iconButton(services.icon("copy"), "Duplicate", () =>
+              services.duplicateSession(entry.kind, entry.record, rerender),
             )
           : null,
       ]),
@@ -685,13 +663,7 @@ export function renderSessionsView(
   const activeDevelopment = services.activeDevelopment();
   body.replaceChildren(
     el("div", { class: "view-head session-hero" }, [
-      el("div", { class: "session-hero-copy" }, [
-        el("div", {}, [
-          el("h2", {}, "Sessions"),
-          el("p", { class: "view-sub muted small" }, "Review shoots, processing, edits, and prints by date."),
-        ]),
-        pastWork,
-      ]),
+      el("div", { class: "session-hero-copy" }, [el("div", {}, [el("h2", {}, "Sessions")]), pastWork]),
       el("div", { class: "session-create-actions" }, [
         el("span", { class: "muted small" }, "Start now"),
         el(
@@ -784,13 +756,8 @@ export function renderSessionDetail(body: HTMLElement, entry: SessionEntry, serv
         el("button", { type: "button", class: "ghost", onclick: () => services.navigateSessions() }, "← All sessions"),
       ]),
       el("header", { class: "session-detail-head" }, [
-        el(
-          "span",
-          { class: `session-kind-mark large ${entry.kind}`, "aria-hidden": "true" },
-          KIND_LABELS[entry.kind].slice(0, 3),
-        ),
         el("div", { class: "session-detail-title" }, [
-          el("p", { class: "session-detail-time mono" }, readableValue(sessionTimestamp(entry), services)),
+          el("p", { class: "session-detail-time" }, readableValue(sessionTimestamp(entry), services)),
           el("h2", {}, `${KIND_LABELS[entry.kind]} session`),
           el("p", { class: "muted" }, subjectSummary(entry, services)),
         ]),

@@ -303,7 +303,7 @@ async function preparePage(page) {
 
 async function login(page) {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Log in with your atmosphere account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Hypo" })).toBeVisible();
   await page.getByRole("combobox").fill(HANDLE);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();

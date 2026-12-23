@@ -8,7 +8,7 @@ export interface LibraryShellServices {
   hasStore(): boolean;
   loadStore(): Promise<void>;
   matches(query: string, text: string | null): boolean;
-  renderOverview(body: HTMLElement): void;
+  renderOverview(body: HTMLElement, open: (id: string) => void): void;
   renderFilmReserve(body: HTMLElement): void;
   renderGear(body: HTMLElement, kinds: readonly string[]): void;
   renderWorkflowTemplates(body: HTMLElement): void;
@@ -128,17 +128,29 @@ export async function renderLibraryShell(
   const search = el("input", {
     type: "search",
     class: "search-input",
-    placeholder: "Filter…",
     "aria-label": "Filter library",
   });
+  const noMatches = el("p", { class: "muted small", role: "status", hidden: true });
   search.addEventListener("input", () => {
     const query = search.value.trim();
     for (const row of content.querySelectorAll(".gear-row"))
       row.classList.toggle("hidden", Boolean(query) && !services.matches(query, row.textContent));
+    noMatches.hidden = !query || Boolean(content.querySelector(".gear-row:not(.hidden)"));
+    noMatches.textContent = noMatches.hidden
+      ? ""
+      : "No matches in " + currentLabel + ". Clear the filter to see all items.";
   });
-  if (services.gearTabs[tab]) content.append(search);
+  if (services.gearTabs[tab])
+    content.append(
+      el("label", { class: "field library-search" }, [el("span", {}, "Filter library"), search]),
+      noMatches,
+    );
 
-  if (tab === "overview") services.renderOverview(content);
+  if (tab === "overview")
+    services.renderOverview(content, (id) => {
+      const target = items.find((item) => item.id === id);
+      if (target) select(target);
+    });
   else if (tab === "film") services.renderFilmReserve(content);
   else if (services.gearTabs[tab]) services.renderGear(content, services.gearTabs[tab]);
   else if (tab === "workflows") services.renderWorkflowTemplates(content);

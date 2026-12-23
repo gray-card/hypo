@@ -420,9 +420,24 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
 
 test("contact sheet and inspector fit the viewport", async ({ page }) => {
   await expect(page).toHaveScreenshot("gallery-contact-sheet.png");
+  const mobile = page.viewportSize().width < 720;
+  if (mobile) {
+    const current = page.locator('#bottom-nav [aria-current="page"]');
+    await expect(current).toHaveCSS("box-shadow", "none");
+    await expect(current).toHaveAccessibleName("Galleries");
+  }
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
   await settleInspectorCapture(page);
   await expect(page).toHaveScreenshot("gallery-photo-inspector.png");
+  const header = page.locator(".inspector-heading");
+  const heading = await header.getByRole("heading").boundingBox();
+  for (const name of ["Previous photo", "Next photo", "Back to photos"]) {
+    const button = header.getByRole("button", { name, exact: true });
+    await expect(button).toHaveAttribute("title", name);
+    const box = await button.boundingBox();
+    expect(Math.abs(box.y + box.height / 2 - heading.y - heading.height / 2)).toBeLessThan(1);
+    if (mobile) expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -463,7 +478,7 @@ for (const theme of ["dark", "light"]) {
     const galleryFrame = await frame();
     let standardFrame;
     const headingStyle = await visualStyle(page.locator(".gallery-title"));
-    const subtitleStyle = await visualStyle(page.locator(".gallery-header .view-sub"));
+    await expect(page.locator(".gallery-header .view-sub")).toContainText("save");
     const nav = page.locator('nav[aria-label="Primary"]:visible');
     for (const [section, title, view] of [
       ["setup", "Library", "#library-view"],
@@ -488,7 +503,7 @@ for (const theme of ["dark", "light"]) {
       expect(galleryFrame.width).toBeGreaterThanOrEqual(current.width);
       expect(galleryFrame.left + galleryFrame.width / 2).toBeCloseTo(current.left + current.width / 2, 0);
       expect(await visualStyle(heading)).toEqual(headingStyle);
-      expect(await visualStyle(page.locator(`${view} .view-sub`).first())).toEqual(subtitleStyle);
+      await expect(page.locator(`${view} .view-head .view-sub`)).toHaveCount(0);
       expect((await heading.boundingBox()).x).toBeCloseTo(current.left + current.gutter, 0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
@@ -626,6 +641,9 @@ test("photo captions, optional badges, and EXIF values keep aligned rows after e
   await expect(page.locator('#photos .photo-card[data-frame="2"] .badge')).toHaveText(["alt"]);
   await checkAlignment();
   await expect(page.locator("#gallery-coverage-summary")).toContainText("3 with alt text");
+  await page.getByRole("button", { name: "List view" }).click();
+  await page.locator('#photos .photo-card[data-frame="3"] .exif-readout').click();
+  await expect(fields.getByLabel("Alt text")).toHaveValue(/^Evening light/);
 });
 
 test("gallery covers are square and a single photo opens for editing on desktop", async ({ page }) => {
@@ -685,6 +703,7 @@ test("gallery covers are square and a single photo opens for editing on desktop"
   }
   await editor.getByRole("button", { name: "Back to photos" }).click();
   await page.getByRole("button", { name: "List view" }).click();
-  await card.locator(".exif-readout").click();
+  await expect(card.locator(".exif-readout")).toBeHidden();
+  await card.locator(".photo-caption").click();
   await expect(editor).toBeVisible();
 });

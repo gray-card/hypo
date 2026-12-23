@@ -67,7 +67,7 @@ export function openFrameLinker(
         chosen.set(exposureUri, selection || exposure?.value.photo);
         after?.();
       },
-      { saveLabel: "Done" },
+      { saveLabel: "Done", announceSave: false },
     );
     const addPhoto = (photo: LibraryRecord, index: number) => {
       const selected = selection === photo.uri;
@@ -264,7 +264,7 @@ export function openFrameLinker(
       toast(linked ? `Linked ${linked} frame${linked === 1 ? "" : "s"}` : "No changes", "ok");
       if (linked) onDone?.();
     },
-    { saveLabel: "Save links" },
+    { saveLabel: "Save links", announceSave: false },
   );
   if (galleryPhotos && rolls.length > 1) {
     const timed = new Set<string>();

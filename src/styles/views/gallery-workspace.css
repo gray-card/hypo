@@ -9,8 +9,37 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 .gallery-header .view-head {
   margin-bottom: 12px;
 }
-.gallery-title {
+#editor-view:has(.gallery-header) > .view-head {
+  position: absolute;
+}
+.gallery-header .gallery-title {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline-start: 48px;
   overflow-wrap: anywhere;
+}
+.gallery-header .view-sub {
+  margin-top: 2px;
+}
+.collapse-summary .short-title {
+  display: none;
+}
+.photo-counts h2.section {
+  margin: 0;
+}
+.photo-tools {
+  gap: 4px;
+}
+.photo-tools > button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.photo-tools .segmented {
+  margin-inline-start: 4px;
+}
+.photo-tools .segmented button:focus-visible {
+  outline-offset: -3px;
 }
 .gallery-tools {
   display: flex;
@@ -77,15 +106,15 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 .inspector-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 .inspector-heading h2 {
-  margin: 0;
+  margin: 0 auto 0 0;
 }
 .inspector-navigation {
-  margin: var(--space-3) 0 var(--section-gap);
+  display: flex;
+  gap: 4px;
 }
 .photo-fields > .status {
   display: block;
@@ -165,6 +194,9 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 #photos.reordering .reorder {
   display: flex;
 }
+#photos .reorder :is(.move-up, .move-down) .icon {
+  transform: rotate(90deg);
+}
 #photos.grid-mode.reordering .reorder {
   flex-direction: row;
   justify-content: flex-end;
@@ -189,6 +221,7 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   display: none;
 }
 @media (max-width: 899px) {
+  #editor-view:has(.has-inspector) > .view-head,
   #editor-body:has(.has-inspector) > .gallery-header,
   #editor-body:has(.has-inspector) > .section-head,
   #editor-body:has(.has-inspector) > #gallery-batch-tools {
@@ -205,6 +238,12 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   }
   .photo-inspector {
     scroll-margin-block-start: 72px;
+  }
+  .inspector-preview + .field textarea {
+    min-height: calc(4lh + 22px);
+  }
+  .photo-inspector .inspector-heading {
+    margin-top: -6px;
   }
 }
 @media (max-width: 420px) {
@@ -236,7 +275,38 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   }
   .gallery-tools > details,
   .gallery-tools > div {
-    flex-basis: 100%;
+    flex: 1 1 auto;
+  }
+  .gallery-tools .collapse-card:not([open]) {
+    padding-block: 0;
+  }
+  .gallery-tools .collapse-card:not([open]) > summary {
+    min-height: 44px;
+    margin-inline: calc(-1 * var(--panel-padding));
+    padding-inline: 12px;
+    gap: 4px;
+  }
+  .gallery-tools .collapse-card:not([open]) .full-title {
+    display: none;
+  }
+  .gallery-tools .collapse-card:not([open]) .short-title {
+    display: inline;
+  }
+  .gallery-tools .collapse-card:not([open]) > summary h2 {
+    font-size: var(--text-sm);
+  }
+  .photo-tools .segmented button {
+    padding: 0;
+  }
+  .photo-tools {
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+  }
+  .photo-counts {
+    flex: 1 1 84px;
+  }
+  #photos.grid-mode.reordering .photo-select {
+    top: 54px;
   }
 }
 
@@ -258,6 +328,12 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 }
 #photos .exif-readout > span {
   min-width: 0;
+}
+#photos .exif-readout .rd-dim {
+  visibility: hidden;
+}
+#photos:not(:has(.exif-readout span:not(.rd-dim))) .photo-readout {
+  display: none;
 }
 
 /* Keep complete values readable when a photo card is too narrow for two columns. */

@@ -58,6 +58,7 @@ import { distinctTerms, lookupGroundings, applyGroundings } from "../grounding.j
 import { locationField } from "./mapView.js";
 import { imageAlt, lazyThumb } from "./lazy.js";
 import { icon } from "./icons.js";
+import { iconButton } from "../../apps/web/src/views/icon-button.ts";
 import { scopeGalleryRule } from "../../apps/web/src/views/galleries/batch-scope.ts";
 import { createPhotoInspector } from "../../apps/web/src/views/galleries/photo-inspector.ts";
 import { createFilterStackControl } from "./filterStack.js";
@@ -213,14 +214,24 @@ export function initEditor(context: EditorContext): void {
   ctx = context;
 }
 
+const compactToolNames: Record<string, string> = {
+  "Gallery details": "Details",
+  "Shared gear": "Gear",
+  "Workflow builder": "Workflow",
+};
+
 // A .card that collapses to just its title. Native <details>, starts collapsed;
 // the whole header row is one tap target (mobile-first). Uses the global
 // .collapse-card styles.
 function collapseCard(title: string, children: Array<Node | string | null>): HTMLDetailsElement {
+  const short = compactToolNames[title];
+  const heading = short
+    ? [el("span", { class: "full-title" }, title), el("span", { class: "short-title" }, short)]
+    : title;
   return el("details", { class: "card collapse-card" }, [
     el("summary", { class: "collapse-summary" }, [
-      el("h2", { style: "margin:0" }, title),
-      el("span", { class: "reveal-caret", "aria-hidden": "true" }, "⌄"),
+      el("h2", { style: "margin:0", "aria-label": short ? title : undefined }, heading),
+      el("span", { class: "reveal-caret", "aria-hidden": "true" }, [icon("chevronDown", 15)]),
     ]),
     ...children,
   ]);
@@ -777,31 +788,17 @@ export async function openGallery(galleryUri: string): Promise<void> {
   };
   listSeg.addEventListener("click", () => setMode(false));
   gridSeg.addEventListener("click", () => setMode(true));
-  const reorder = el(
-    "button",
-    {
-      class: "ghost small-btn",
-      "aria-pressed": "false",
-      onclick: () => {
-        const enabled = photosWrap.classList.toggle("reordering");
-        reorder.setAttribute("aria-pressed", String(enabled));
-      },
-    },
-    "Reorder",
-  );
-  const selectAll = el(
-    "button",
-    {
-      class: "ghost small-btn",
-      onclick: () => {
-        photosWrap.querySelectorAll<HTMLInputElement>(".photo-select:not(:disabled)").forEach((checkbox) => {
-          checkbox.checked = true;
-          checkbox.dispatchEvent(new Event("change"));
-        });
-      },
-    },
-    "Select all",
-  );
+  const reorder = iconButton(icon("reorder"), "Reorder", () => {
+    const enabled = photosWrap.classList.toggle("reordering");
+    reorder.setAttribute("aria-pressed", String(enabled));
+  });
+  reorder.setAttribute("aria-pressed", "false");
+  const selectAll = iconButton(icon("selectAll"), "Select all", () => {
+    photosWrap.querySelectorAll<HTMLInputElement>(".photo-select:not(:disabled)").forEach((checkbox) => {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event("change"));
+    });
+  });
   const linkFrames = el(
     "button",
     {
@@ -820,9 +817,11 @@ export async function openGallery(galleryUri: string): Promise<void> {
   const hasFilmFrames = ctx.store.instance.exposure?.some(({ value }) => value.roll);
   body.append(
     el("div", { class: "row between section-head" }, [
-      el("h2", { class: "section" }, `Photos (${photos.length})`),
-      el("div", { class: "row wrap" }, [
-        el("span", { class: "mono muted small", id: "gallery-coverage-summary" }, galleryCoverageSummary()),
+      el("div", { class: "photo-counts" }, [
+        el("h2", { class: "section" }, `Photos (${photos.length})`),
+        el("span", { class: "muted small", id: "gallery-coverage-summary" }, galleryCoverageSummary()),
+      ]),
+      el("div", { class: "row wrap photo-tools" }, [
         hasFilmFrames && photos.some(({ photo }) => photo.value) ? linkFrames : null,
         selectAll,
         reorder,
@@ -846,6 +845,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
       control: card.querySelector<HTMLElement>("[data-grid-photo-control]")!,
       prepare: () => card._prepareEditor?.(),
     })),
+    icon,
   );
   const disposeTemplates = disposeEditorSignals;
   disposeEditorSignals = () => {
@@ -941,11 +941,7 @@ function buildGalleryHeader(): HTMLDivElement {
   return el("div", { class: "gallery-header" }, [
     el("div", { class: "view-head" }, [
       title,
-      el(
-        "p",
-        { class: "view-sub muted small" },
-        "Edits stay on this page until you save. Batch actions have a separate Apply and save step.",
-      ),
+      el("p", { class: "view-sub muted small" }, "Save changes to keep edits. Batch actions save separately."),
     ]),
     details,
   ]);
@@ -1809,13 +1805,15 @@ function sameGearAsAbove(card: PhotoCard): void {
 function reorderControl(): HTMLDivElement {
   return el("div", { class: "reorder" }, [
     el("button", { class: "drag-handle", type: "button", title: "Drag to reorder", "aria-label": "Drag to reorder" }, [
-      icon("dots", 16),
+      icon("grip", 18),
     ]),
-    el("button", { class: "ghost small-btn move-up", type: "button", title: "Move up", "aria-label": "Move up" }, "↑"),
+    el("button", { class: "ghost small-btn move-up", type: "button", title: "Move up", "aria-label": "Move up" }, [
+      icon("chevronLeft"),
+    ]),
     el(
       "button",
       { class: "ghost small-btn move-down", type: "button", title: "Move down", "aria-label": "Move down" },
-      "↓",
+      [icon("chevronRight")],
     ),
   ]);
 }
