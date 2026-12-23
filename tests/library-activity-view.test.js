@@ -146,6 +146,7 @@ describe("extracted library activity views", () => {
     const openWorkflowStageLogger = vi.fn();
     const skipWorkflowStage = vi.fn(async () => {});
     const services = createServices(store, {
+      managePhotoLinks: vi.fn(),
       workflowActions: () => [stage],
       openWorkflowStageLogger,
       skipWorkflowStage,
@@ -155,11 +156,18 @@ describe("extracted library activity views", () => {
     renderWorkflowsView(body, services, vi.fn());
     expect(body.textContent).toContain("Active workflows");
     expect(body.textContent).toContain("Roll 12 · 0/1 complete");
-    [...body.querySelectorAll("button")].find((button) => button.textContent === "Log Print").click();
+    body.querySelector('[aria-label="Linked photos"]').click();
+    expect(services.managePhotoLinks).toHaveBeenCalledWith(run.uri);
+    body.querySelector('[aria-label="Log Print"]').click();
     [...body.querySelectorAll("button")].find((button) => button.textContent === "Skip Print").click();
     expect(openWorkflowStageLogger).toHaveBeenCalledWith(run, stage, expect.any(Function));
     expect(skipWorkflowStage).toHaveBeenCalledWith(run, stage, expect.any(Function));
-    expect([...body.querySelectorAll("button")].some((button) => button.textContent === "Cancel")).toBe(true);
+    const menu = body.querySelector(".workflow-menu");
+    expect(menu.open).toBe(false);
+    menu.querySelector("summary").click();
+    expect(menu.textContent).toContain("Cancel workflow");
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(menu.open).toBe(false);
   });
 
   it("builds catalog, instance, chemistry-role, and shoot selectors from injected store data", () => {

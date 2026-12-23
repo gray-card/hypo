@@ -136,11 +136,11 @@ function runtimeBranches(connections, stageEntries) {
 }
 
 function stageRecordsForRun(store, run) {
-  const byUri = new Map((store?.workflowStages || []).map((stage) => [stage.uri, stage]));
+  const byUri = store?.byUri ? null : new Map((store?.workflowStages || []).map((stage) => [stage.uri, stage]));
   return (recordValue(run).stages || [])
     .slice()
     .sort((left, right) => left.position - right.position)
-    .map((link) => byUri.get(link.stage))
+    .map((link) => (byUri ? byUri.get(link.stage) : store.byUri.get(link.stage)?.item))
     .filter(Boolean);
 }
 

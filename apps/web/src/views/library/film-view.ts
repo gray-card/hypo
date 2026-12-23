@@ -313,26 +313,28 @@ function rollsCard(services: FilmViewServices): HTMLDivElement {
   let scope = "all";
   let visibleCount = ROLLS_PAGE_SIZE;
 
-  const activityTime = (roll: FilmRecord) => {
-    const at = latestRollActivity(roll.value, framesForRoll(services.getStore(), roll.uri))?.at;
+  const store = services.getStore();
+  const cameras = new Map(store.instance.camera?.map((item) => [item.uri, item]));
+  const backs = new Map(store.instance.filmBack?.map((item) => [item.uri, item]));
+  const stocks = new Map(
+    store.catalog.filmStock?.map((item) => [item.uri, services.catalogLabel("filmStock", item.value)]),
+  );
+  const activityTime = (roll: FilmRecord, frames: readonly FilmRecord[]) => {
+    const at = latestRollActivity(roll.value, frames)?.at;
     const timestamp = at ? Date.parse(at) : Number.NaN;
     return Number.isFinite(timestamp) ? timestamp : 0;
   };
-  const searchText = (roll: FilmRecord) => {
+  const searchText = (roll: FilmRecord, stock: string) => {
     const value = roll.value;
-    const camera = value.camera
-      ? (services.getStore().instance.camera || []).find((record) => record.uri === value.camera)
-      : undefined;
-    const filmBack = value.filmBack
-      ? (services.getStore().instance.filmBack || []).find((record) => record.uri === value.filmBack)
-      : undefined;
+    const camera = cameras.get(value.camera);
+    const filmBack = backs.get(value.filmBack);
     return [
       value.label,
       value.rollNumber,
       value.serialNumber,
       value.emulsionBatch,
       value.status,
-      stockLabel(services, value.stock),
+      stock,
       camera ? services.instanceLabel("camera", camera.value) : "",
       filmBack ? services.instanceLabel("filmBack", filmBack.value) : "",
       services.enumLabel(String(value.status || "")),
@@ -342,15 +344,15 @@ function rollsCard(services: FilmViewServices): HTMLDivElement {
       .toLowerCase();
   };
   const metadata = new Map(
-    rolls.map((roll) => [
-      roll,
-      {
-        activity: activityTime(roll),
-        frames: framesForRoll(services.getStore(), roll.uri).length,
-        stock: stockLabel(services, roll.value.stock),
-        search: searchText(roll),
-      },
-    ]),
+    rolls.map((roll) => {
+      const frames =
+        store.exposuresByRoll?.get(roll.uri) ?? (store.exposuresByRoll ? [] : framesForRoll(store, roll.uri));
+      const stock = stocks.get(roll.value.stock) ?? "Unknown film";
+      return [
+        roll,
+        { activity: activityTime(roll, frames), frames: frames.length, stock, search: searchText(roll, stock) },
+      ] as const;
+    }),
   );
   const scopeButtons = new Map<string, HTMLButtonElement>();
   const scopes = [

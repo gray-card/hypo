@@ -138,28 +138,29 @@
   border-color: #0053a6;
 }
 
-/* profile header: centered, no card */
+/* Public profile */
 .profile-header {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  text-align: center;
-  gap: 4px;
-  margin: 6px 0 18px;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin: 12px 0;
 }
 .profile-header .profile-avatar {
-  width: 72px;
-  height: 72px;
-  margin-bottom: 4px;
+  width: 48px;
+  height: 48px;
 }
 .profile-name {
   margin: 0;
 }
 .profile-header .profile-links {
-  justify-content: center;
-  margin-top: 10px;
+  margin-left: auto;
 }
-
+@media (max-width: 540px) {
+  .profile-header .profile-links {
+    margin-left: 0;
+  }
+}
 /* gallery teasers: mini contact-sheets that stay 3-across and shrink on mobile */
 .teaser-grid {
   display: grid;

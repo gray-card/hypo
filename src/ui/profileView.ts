@@ -2,17 +2,17 @@
 // reachable at /<handle> (e.g. hypo.graycard.app/alice.bsky.social) or via handle search.
 // No auth, no backend.
 
-import { el, $, showView, field, getVisionConfig, loadPhase } from "./dom.js";
+import { el, $, showView, getVisionConfig, loadPhase } from "./dom.js";
 import { NS, catalogLabel, instanceLabel } from "../graycard.js";
 import { recordStore } from "../grain.js";
 import { renderOn, type RecordStore } from "@hypo/store";
 import { resolveConcepts, ancestorsOf } from "../data/wikidata.js";
-import { catalogImageUrl } from "../data/catalogImage.js";
 import { buildSceneIndex, rankScenes, buildTextIndex, makeTokenizer, tokenize } from "../sceneSearch.js";
 import { loadCaptionIdf } from "../data/captionIdf.js";
 import { loadPhraseModel } from "../data/tokenizerModel.js";
 import { SPATIAL_SEED } from "../ontology.js";
 import { STAGE_LABELS } from "../workflow.js";
+import { cohort, dateHistogram, exposurePlots, type PlotOptions } from "./profilePlots.ts";
 import { enumLabel } from "./labels.js";
 import { loadSetup, publicBlobUrl, hasGraycard } from "../profile.js";
 import { buildPhotoIndex, emptyFilterState, filterIsEmpty, photoMatches } from "../profileFilter.js";
@@ -21,6 +21,7 @@ import { getMySetup } from "../publish.js";
 import { openPublishSetup } from "./publishUI.js";
 import { mountHeatmap } from "./mapView.js";
 import { icon } from "./icons.js";
+import { iconButton } from "../../apps/web/src/views/icon-button.ts";
 import { imageAlt } from "./lazy.js";
 import { routePath } from "../router.js";
 import type { PhotoFacetMetadata, PhotoFilterState, PhotoIndex, ProfileIndexInput } from "@hypo/domain";
@@ -81,6 +82,7 @@ interface SetupView {
   scenes: RecordView[];
   sceneNodes: RecordView[];
   sceneEdges: RecordView[];
+  loadScenes?: () => Promise<Pick<SetupView, "scenes" | "sceneNodes" | "sceneEdges">>;
   exif: RecordView[];
   galleryDefaults: RecordView[];
 }
@@ -120,16 +122,10 @@ interface HeatmapMap {
 interface HeatmapState {
   map?: HeatmapMap;
   mapUnavailable?: boolean;
+  disposed?: boolean;
   node?: HTMLDivElement;
   mountHeat?: () => void;
   refineOpen?: boolean;
-}
-
-interface ChipOption {
-  uri: string;
-  label: string;
-  thumb?: HTMLElement | null;
-  count?: number;
 }
 
 type SceneScore = Awaited<ReturnType<typeof rankScenes>>[number];
@@ -170,6 +166,7 @@ export function destroyProfileMap(): void {
   disposeProfileSignals();
   disposeProfileSignals = () => {};
   try {
+    if (liveHeatmap) liveHeatmap.disposed = true;
     liveHeatmap?.map?.remove();
   } catch {
     /* already gone */
@@ -195,53 +192,6 @@ export function renderProfileGearOn(
     }),
     render,
   );
-}
-
-const TYPE_OF_INSTANCE: Partial<Record<string, string>> = {
-  camera: "cameraType",
-  lens: "lensType",
-  scanner: "scannerType",
-  chemistry: "chemistryType",
-  filmRoll: "filmStock",
-};
-
-function bgThumb(): HTMLDivElement {
-  return el("div", { class: "type-thumb", "aria-hidden": "true" });
-}
-function setBg(thumb: HTMLElement, url: string | null | undefined): void {
-  if (url) {
-    thumb.style.backgroundImage = `url("${url}")`;
-    thumb.classList.add("has-img");
-  }
-}
-
-// A catalog type's picture: the type's own image (a link it carries, or a file
-// its owner uploaded and we read as a public blob), else a curated manufacturer
-// product shot, else the Wikidata stock image. `repo` is optional; without it an
-// uploaded file simply falls through to the shared sources.
-function typeThumb(kind: string, value: RecordValue, repo: RepoView | null = null): HTMLDivElement {
-  const t = bgThumb();
-  const blobUrl = repo ? (blob: unknown) => publicBlobUrl(repo.pds, repo.did, blob) : null;
-  catalogImageUrl(kind, value, { blobUrl })
-    .then((u) => setBg(t, u))
-    .catch(() => {});
-  return t;
-}
-function instThumb(repo: RepoView, store: StoreView, kind: string, value: RecordValue): HTMLDivElement {
-  const t = bgThumb();
-  if (value.image) {
-    setBg(t, publicBlobUrl(repo.pds, repo.did, value.image));
-    return t;
-  }
-  const tk = TYPE_OF_INSTANCE[kind];
-  const typeUri = kind === "filmRoll" ? value.stock : value.type;
-  const tv = typeUri ? store.byUri.get(typeUri)?.item?.value : null;
-  if (tk && tv) {
-    catalogImageUrl(tk, tv, { blobUrl: (blob: unknown) => publicBlobUrl(repo.pds, repo.did, blob) })
-      .then((u) => setBg(t, u))
-      .catch(() => {});
-  }
-  return t;
 }
 
 export function navigateProfile(handle: string): void {
@@ -546,21 +496,23 @@ function ownListingButton(repo: RepoView): HTMLButtonElement | null {
   return btn;
 }
 
-function headerBar(repo: RepoView, store: StoreView): HTMLDivElement {
+function headerBar(repo: RepoView, store: StoreView, share: HTMLButtonElement): HTMLDivElement {
   const nCam = (store.instance.camera || []).length,
     nLens = (store.instance.lens || []).length;
   const bits = [`${nCam} camera${nCam !== 1 ? "s" : ""}`, `${nLens} lens${nLens !== 1 ? "es" : ""}`];
   return el("div", { class: "profile-header" }, [
     repo.avatar ? el("img", { class: "profile-avatar", src: repo.avatar, alt: "" }) : null,
-    el("h2", { class: "profile-name" }, repo.displayName || `@${repo.handle}`),
-    el("div", { class: "mono muted small" }, `@${repo.handle}`),
+    el("div", {}, [
+      el("h2", { class: "profile-name" }, repo.displayName || "@" + repo.handle),
+      repo.displayName ? el("div", { class: "mono muted small" }, "@" + repo.handle) : null,
+    ]),
     el("div", { class: "muted small profile-summary" }, bits.join(" · ")),
     el("div", { class: "row profile-links" }, [
       ownListingButton(repo),
       el(
         "a",
         {
-          class: "linkbtn primary-link",
+          class: "profile-external",
           href: `https://grain.social/profile/${repo.handle}`,
           target: "_blank",
           rel: "noopener",
@@ -570,13 +522,14 @@ function headerBar(repo: RepoView, store: StoreView): HTMLDivElement {
       el(
         "a",
         {
-          class: "linkbtn bsky-link",
+          class: "profile-external",
           href: `https://bsky.app/profile/${repo.handle}`,
           target: "_blank",
           rel: "noopener",
         },
         "Bluesky ↗",
       ),
+      share,
     ]),
   ]);
 }
@@ -665,27 +618,20 @@ function sceneSearchCard(
   data: SetupView,
   photoByUri: Map<string, RecordView>,
   galleryOfPhoto: Map<string, string>,
-): HTMLDetailsElement | null {
+  matches: (uri: string) => boolean,
+  filter: (uris: Set<string> | null) => void,
+) {
   const buildIndex = buildSceneIndex as (input: {
     scenes: RecordView[];
     sceneNodes: RecordView[];
     sceneEdges: RecordView[];
   }) => ReturnType<typeof buildSceneIndex>;
-  const index = buildIndex({ scenes: data.scenes, sceneNodes: data.sceneNodes, sceneEdges: data.sceneEdges });
-  if (!index.photos.size) return null;
+  if (!data.photos.length) return null;
 
   // BM25 corpus + rerank descriptors: a photo's alt text + its gallery's
   // title/description, plus scene-node labels for the LLM reranker.
   const galleryVal = new Map((data.galleries || []).map((g) => [g.uri, g.value]));
   const nodeLabels = new Map<string, string>();
-  for (const rec of index.photos.values())
-    nodeLabels.set(
-      rec.photo,
-      rec.nodes
-        .map((node: { label?: string }) => node.label)
-        .filter(Boolean)
-        .join(" "),
-    );
   const textOf = (uri: string): string => {
     const p = photoByUri.get(uri);
     const galleryUri = galleryOfPhoto.get(uri);
@@ -693,7 +639,6 @@ function sceneSearchCard(
     return [p?.value?.alt, gv?.title, gv?.description].filter(Boolean).join(" ");
   };
   const descriptorOf = (uri: string): string => [textOf(uri), nodeLabels.get(uri)].filter(Boolean).join(" ");
-  const searchDocs = (data.photos || []).map((p) => ({ uri: p.uri, text: textOf(p.uri) }));
   let textIndex: TextIndex | undefined; // built on first query with the phrase tokenizer, so doc tokens match the df keys
   let tokenizer: Tokenizer | undefined; // phrase-aware tokenizer (base tokenizer if the phrase asset is unavailable)
 
@@ -714,7 +659,7 @@ function sceneSearchCard(
     class: "search-input",
     "aria-label": "Search this photographer's photos",
     enterkeyhint: "search",
-    placeholder: "e.g. dog · animal · person riding bicycle · car left of tree",
+    placeholder: "Search captions, galleries and scenes",
   });
   const presetSel = el(
     "select",
@@ -732,7 +677,6 @@ function sceneSearchCard(
     run();
   });
   const hintRow = el("div", { class: "row between search-hint-row" }, [
-    el("p", { class: "muted small", style: "margin:0" }, "Searches what's in each photo."),
     el("div", { class: "row", style: "gap:8px" }, [
       presetSel,
       el(
@@ -742,7 +686,7 @@ function sceneSearchCard(
       ),
     ]),
   ]);
-  const results = el("div", { class: "search-results" });
+  const results = el("div", { class: "search-results", "aria-live": "polite" });
   card.append(hintRow, input, results);
 
   const grainLink = (uri: string, _photo: RecordView | undefined): string => {
@@ -775,23 +719,45 @@ function sceneSearchCard(
       rows.slice(0, 60).map((r, index) => cell(r.uri, index)),
     );
 
-  const relationHint = [...new Set<string>([...index.relationForms, ...SPATIAL_SEED.map((seed) => seed.label)])].filter(
-    Boolean,
-  );
+  const prepareScenes = async () => {
+    const index = buildIndex(data.loadScenes ? await data.loadScenes() : data);
+    for (const rec of index.photos.values())
+      nodeLabels.set(
+        rec.photo,
+        rec.nodes
+          .map((node: { label?: string }) => node.label)
+          .filter(Boolean)
+          .join(" "),
+      );
+    const relationHint = [
+      ...new Set<string>([...index.relationForms, ...SPATIAL_SEED.map((seed) => seed.label)]),
+    ].filter(Boolean);
+    return { index, relationHint };
+  };
+  let pending: ReturnType<typeof prepareScenes> | undefined;
+  card.addEventListener("toggle", () => {
+    if (card.open) pending ??= prepareScenes();
+  });
   const cache = new Map<string, SceneScore[]>(); // `${preset}::${q}` -> scored rankScenes results
 
   let token = 0;
+  let refresh = () => {};
   async function run() {
     const q = input.value.trim();
     const mine = ++token;
     if (!q) {
+      refresh = () => {};
+      filter(null);
       results.replaceChildren();
       return;
     }
     const setStatus = (message: string): void => {
       if (mine === token) results.replaceChildren(el("p", { class: "muted small" }, message));
     };
+    refresh = () => {};
     setStatus("Searching…");
+    const { index, relationHint } = await (pending ??= prepareScenes());
+    if (mine !== token || !card.isConnected) return;
     if (captionIdf === undefined || tokenizer === undefined) {
       setStatus("Preparing search index…");
       if (captionIdf === undefined) {
@@ -811,6 +777,7 @@ function sceneSearchCard(
         }
         if (mine !== token) return;
         tokenizer = phrases ? makeTokenizer({ phrases }) : tokenize; // same code path built the df table
+        const searchDocs = data.photos.map((p) => ({ uri: p.uri, text: descriptorOf(p.uri) }));
         textIndex = buildTextIndex(searchDocs, tokenizer);
         // The corpus df table was tokenized WITH phrases; if the phrase asset is
         // missing we index/query with the base tokenizer, so the phrase-built IDF
@@ -820,34 +787,38 @@ function sceneSearchCard(
       }
     }
     const render = (scored: SceneScore[], busyMsg: string | null = null): void => {
-      const match = scored.filter((r) => r.band === "match");
-      const near = scored.filter((r) => r.band === "near");
-      if (!match.length && !near.length) {
-        results.replaceChildren(
-          (busyMsg ? el("p", { class: "muted small" }, busyMsg) : null) as unknown as Node,
-          el("p", { class: "muted small" }, "No photos match. Try a broader word, or a different relation."),
-        );
-        return;
-      }
-      const children: HTMLElement[] = [];
-      if (busyMsg) children.push(el("p", { class: "muted small search-busy" }, busyMsg));
-      if (match.length)
-        children.push(
-          el("div", { class: "muted small search-count" }, `${match.length} photo${match.length === 1 ? "" : "s"}`),
-          gridOf(match),
-        );
-      else children.push(el("p", { class: "muted small" }, "No strong matches, but some are close:"));
-      if (near.length) {
-        const box = el("details", { class: "collapse-card search-near" }, [
-          el("summary", { class: "collapse-summary" }, [
-            el("h3", { style: "margin:0; font-size:14px" }, `Closest matches · ${near.length}`),
-            el("span", { class: "reveal-caret", "aria-hidden": "true" }, "⌄"),
-          ]),
-          gridOf(near),
-        ]);
-        children.push(box);
-      }
-      results.replaceChildren(...children);
+      const hits = scored.filter((r) => r.band === "match" || r.band === "near");
+      refresh = () => {
+        const match = hits.filter((r) => r.band === "match" && matches(r.uri));
+        const near = hits.filter((r) => r.band === "near" && matches(r.uri));
+        if (!match.length && !near.length) {
+          results.replaceChildren(
+            ...(busyMsg ? [el("p", { class: "muted small" }, busyMsg)] : []),
+            el("p", { class: "muted small" }, "No photos match. Try a broader word, or a different relation."),
+          );
+          return;
+        }
+        const children: HTMLElement[] = [];
+        if (busyMsg) children.push(el("p", { class: "muted small search-busy" }, busyMsg));
+        if (match.length)
+          children.push(
+            el("div", { class: "muted small search-count" }, `${match.length} photo${match.length === 1 ? "" : "s"}`),
+            gridOf(match),
+          );
+        else children.push(el("p", { class: "muted small" }, "No strong matches, but some are close:"));
+        if (near.length) {
+          const box = el("details", { class: "collapse-card search-near" }, [
+            el("summary", { class: "collapse-summary" }, [
+              el("h3", { style: "margin:0; font-size:14px" }, `Closest matches · ${near.length}`),
+              el("span", { class: "reveal-caret", "aria-hidden": "true" }, "⌄"),
+            ]),
+            gridOf(near),
+          ]);
+          children.push(box);
+        }
+        results.replaceChildren(...children);
+      };
+      filter(new Set(hits.map((r) => r.uri)));
     };
 
     const key = `${preset}::${q}`;
@@ -906,7 +877,12 @@ function sceneSearchCard(
         onStage,
       });
     } catch {
-      scored = [];
+      if (mine === token) {
+        refresh = () => {};
+        filter(null);
+        setStatus("Search failed. Press Enter to retry.");
+      }
+      return;
     }
     if (mine !== token) return; // a newer query superseded this one
     cache.set(key, scored);
@@ -916,7 +892,9 @@ function sceneSearchCard(
   let debounce: ReturnType<typeof setTimeout> | undefined;
   input.addEventListener("input", () => {
     clearTimeout(debounce);
-    debounce = setTimeout(run, 320);
+    token++;
+    if (!input.value.trim()) void run();
+    else debounce = setTimeout(run, 320);
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -925,38 +903,17 @@ function sceneSearchCard(
       run();
     }
   });
-  return card;
-}
-
-// one facet's row of toggle chips. `options`: [{ uri, label, thumb?, count }].
-// `onClick(uri)` fully handles a click (the caller re-renders to reflect state).
-function chipFilter(
-  options: readonly ChipOption[],
-  selected: Set<string>,
-  onClick: (uri: string) => void,
-  { thumbs = false }: { thumbs?: boolean } = {},
-): HTMLDivElement {
-  const row = el("div", { class: "filter-chip-row" });
-  for (const o of options) {
-    const chip = el("button", { class: `filter-chip${selected.has(o.uri) ? " on" : ""}`, type: "button" }, [
-      thumbs && o.thumb ? o.thumb : null,
-      el("span", {}, o.label),
-      o.count ? el("span", { class: "chip-count" }, String(o.count)) : null, // hide 0 — gear also just showcases the setup
-    ]);
-    chip.addEventListener("click", () => onClick(o.uri));
-    row.append(chip);
-  }
-  return row;
-}
-
-// count photos matching a facet value, so chips can show how much they'd filter.
-function facetCount(index: PhotoIndex, key: keyof PhotoFacetMetadata, val: string): number {
-  let n = 0;
-  for (const m of index.meta.values()) {
-    const set = m[key];
-    if (set instanceof Set ? set.has(val) : m[key] === val) n += 1;
-  }
-  return n;
+  return {
+    card,
+    refresh: () => refresh(),
+    clear: () => {
+      token++;
+      clearTimeout(debounce);
+      input.value = "";
+      refresh = () => {};
+      results.replaceChildren();
+    },
+  };
 }
 
 export async function openProfile(handle: string): Promise<void> {
@@ -964,22 +921,16 @@ export async function openProfile(handle: string): Promise<void> {
   const revision = profileRevision;
   handle = handle.replace(/^@/, "");
   showView("profile-view");
-  requiredElement<HTMLElement>("#profile-search").replaceChildren(buildHandleSearch());
+  const handleSearch = buildHandleSearch();
+  requiredElement<HTMLElement>("#profile-search").replaceChildren(handleSearch);
   const body = requiredElement<HTMLElement>("#profile-body");
-  const phase = loadPhase(`Loading @${handle}'s graycard from their PDS…`);
-  body.replaceChildren(
-    ...Array.from({ length: 3 }, () =>
-      el("div", { class: "card" }, [
-        el("div", { class: "skeleton skeleton-title" }),
-        el("div", { class: "skeleton skeleton-line" }),
-      ]),
-    ),
-    phase.node,
-  );
+  const phase = loadPhase("Loading @" + handle + "’s photos and gear…", 120);
+  body.replaceChildren(phase.node);
+  body.setAttribute("aria-busy", "true");
   try {
-    const data = (await loadSetup(handle)) as unknown as SetupView;
+    const data = (await loadSetup(handle, { forProfile: true })) as unknown as SetupView;
     if (revision !== profileRevision) return;
-    const { repo, store, templates, galleries, photos, shoots } = data;
+    const { repo, store, templates, galleries, photos } = data;
     const index = buildPhotoIndex(data as unknown as ProfileIndexInput);
     const photoByUri = new Map<string, RecordView>(photos.map((photo) => [photo.uri, photo]));
     const state = emptyFilterState();
@@ -988,66 +939,179 @@ export async function openProfile(handle: string): Promise<void> {
     const headerMount = el("div", { "data-profile-section": "header" });
     body.append(headerMount);
 
-    const gearMount = el("div");
-    const filtersMount = el("div");
-    const galleriesMount = el("div");
-    const hasGear = () =>
-      Boolean(
-        store.instance.camera?.length ||
-        store.instance.lens?.length ||
-        store.catalog.filmStock?.length ||
-        photos.length,
-      );
+    const gearMount = el("div"),
+      filtersMount = el("div"),
+      workflows = el("div"),
+      galleriesMount = el("div");
+    const galleryOfPhoto = new Map<string, string>();
+    for (const [gallery, uris] of index.galleryPhotos)
+      for (const uri of uris) if (!galleryOfPhoto.has(uri)) galleryOfPhoto.set(uri, gallery);
+    if (galleries.length) for (const uri of index.meta.keys()) if (!galleryOfPhoto.has(uri)) index.meta.delete(uri);
     const locMapState: HeatmapState = {};
     liveHeatmap = locMapState;
-    const renderGear = () =>
-      gearMount.replaceChildren(hasGear() ? gearFilterCard(repo, store, index, state, shoots || [], rerender) : "");
-    const renderFilters = () =>
-      filtersMount.replaceChildren(advancedFiltersCard(index, state, rerender, locMapState) || "");
-    const renderGalleries = () =>
-      galleriesMount.replaceChildren(galleriesCard(repo, galleries, index, state, photoByUri));
-    function rerender() {
-      renderGear();
-      renderFilters();
-      renderGalleries();
+    const plot: PlotOptions = { mode: "Histograms", x: "aperture", y: "shutter", size: false };
+    let hits: Set<string> | null = null;
+    let filtered = index;
+    const search = sceneSearchCard(
+      repo,
+      data,
+      photoByUri,
+      galleryOfPhoto,
+      (uri) => photoMatches(index.meta.get(uri), state),
+      (uris) => {
+        if (revision !== profileRevision) return;
+        hits = uris;
+        filtered = uris ? { ...index, meta: new Map([...index.meta].filter(([uri]) => uris.has(uri))) } : index;
+        rerender();
+      },
+    );
+    const panels = new Map<string, HTMLElement>([
+      ["Gear", gearMount],
+      ["Refine", filtersMount],
+    ]);
+    if (templates.length) panels.set("Workflows", workflows);
+    if (search) panels.set("Search", search.card);
+    const storageKey = "hypo:profile-view:" + repo.did;
+    const params = new URLSearchParams(location.search);
+    let hidden = new Set<string>();
+    try {
+      hidden = new Set(
+        (params.get("hide") ?? localStorage.getItem(storageKey) ?? "").split(",").filter((key) => panels.has(key)),
+      );
+    } catch {
+      /* unavailable storage */
     }
-
-    // gear FIRST, then the additional (aperture/shutter/date/location) filters
-    body.append(gearMount);
-    body.append(filtersMount);
-    renderFilters();
-
-    // workflows (between gear and galleries)
-    if (templates.length) {
-      const ul = el("ul", { class: "gear-list" });
-      for (const t of templates) {
-        const kinds = (t.value.steps || [])
-          .map((step) => String(step.kind || "other"))
-          .map((kind) => STAGE_LABELS[kind] || kind)
-          .join(" → ");
-        ul.append(
-          el("li", { class: "gear-row" }, [
-            el("div", {}, [
-              el("strong", {}, t.value.name),
-              el("div", { class: "muted small" }, `${enumLabel(t.value.medium || "")} · ${kinds || "(no stages)"}`),
-            ]),
-          ]),
-        );
+    let only = params.get("view") === "galleries";
+    const customize = el("details", { class: "profile-options" }, [el("summary", {}, "Sections")]);
+    const toggle = el("button", { type: "button", class: "icon-btn" });
+    const reset = el(
+      "button",
+      {
+        type: "button",
+        class: "ghost small-btn",
+        onclick: () => {
+          Object.assign(state, emptyFilterState());
+          hits = null;
+          filtered = index;
+          search?.clear();
+          rerender();
+        },
+      },
+      "Clear filters",
+    );
+    const count = el("span", { role: "status", class: "muted small" });
+    const display = () => {
+      for (const [name, panel] of panels) panel.hidden = only || hidden.has(name);
+      customize.hidden = only;
+      toggle.title = only ? "Show setup" : "Galleries only";
+      toggle.setAttribute("aria-label", toggle.title);
+      toggle.replaceChildren(icon(only ? "layers" : "grid"));
+      if (!filtersMount.hidden && locMapState.refineOpen) requestAnimationFrame(() => locMapState.mountHeat?.());
+    };
+    toggle.onclick = () => {
+      only = !only;
+      display();
+      rerender();
+    };
+    for (const name of panels.keys()) {
+      const choice = el("button", {
+        type: "button",
+        onclick: () => {
+          toggleSet(hidden, name);
+          syncChoice();
+          display();
+          try {
+            localStorage.setItem(storageKey, [...hidden].join(","));
+          } catch {
+            /* private browsing */
+          }
+        },
+      });
+      const syncChoice = () => {
+        const visible = !hidden.has(name);
+        choice.setAttribute("aria-pressed", String(visible));
+        choice.replaceChildren(icon(visible ? "check" : "minus", 14), name);
+      };
+      syncChoice();
+      customize.append(choice);
+    }
+    const share = iconButton(icon("link"), "Copy layout link", async () => {
+      const url = new URL(location.pathname, location.origin);
+      url.searchParams.set("hide", [...hidden].join(","));
+      if (only) url.searchParams.set("view", "galleries");
+      else url.searchParams.delete("view");
+      try {
+        await navigator.clipboard.writeText(url.href);
+        share.replaceChildren(icon("check"));
+        share.title = "Link copied";
+        setTimeout(() => {
+          share.replaceChildren(icon("link"));
+          share.title = "Copy layout link";
+        }, 1800);
+      } catch {
+        window.prompt("Copy layout link", url.href);
       }
-      body.append(el("div", { class: "card" }, [el("h3", {}, "Workflows"), ul]));
+    });
+    body.append(
+      el("div", { class: "profile-tools" }, [toggle, customize, count, reset, handleSearch]),
+      ...panels.values(),
+      galleriesMount,
+    );
+    display();
+    const gearView = { expanded: new Set<string>(), active: "" };
+    const renderGear = () => gearMount.replaceChildren(gearFilterCard(store, filtered, state, rerender, gearView));
+    function rerender() {
+      const active = document.activeElement;
+      const focusKey = active?.getAttribute("data-focus") || active?.getAttribute("aria-label");
+      const expanded = workflows.querySelector("details")?.open;
+      locMapState.refineOpen = filtersMount.querySelector("details")?.open;
+      const scroll = [...body.querySelectorAll(".profile-bars")].map((node) => node.scrollLeft);
+      renderGear();
+      filtersMount.replaceChildren(advancedFiltersCard(filtered, state, rerender, locMapState, plot));
+      body.querySelectorAll(".profile-bars").forEach((node, i) => (node.scrollLeft = scroll[i] || 0));
+      if (templates.length) {
+        const list = collapsibleCard("Workflows", expanded);
+        const choices = el("div", { class: "profile-workflows" });
+        list.append(choices);
+        const totals = new Map<string, number>();
+        for (const m of cohort(filtered, state, { workflow: new Set() }))
+          for (const uri of m.workflows) totals.set(uri, (totals.get(uri) || 0) + 1);
+        for (const t of templates) {
+          const steps = (t.value.steps || [])
+            .map((step) => STAGE_LABELS[step.kind || "other"] || step.kind)
+            .join(" → ");
+          const name = t.value.name || "Untitled workflow";
+          choices.append(
+            optionRow(
+              t.uri,
+              name,
+              totals.get(t.uri) || 0,
+              state.workflow,
+              () => {
+                toggleSet(state.workflow, t.uri);
+                rerender();
+              },
+              steps || enumLabel(t.value.medium || ""),
+            ),
+          );
+        }
+        workflows.replaceChildren(list);
+      }
+      search?.refresh();
+      const filtering = !filterIsEmpty(state) || hits !== null;
+      reset.hidden = !filtering;
+      const n = cohort(filtered, state).length;
+      count.textContent = filtering ? n + (n === 1 ? " matching photo" : " matching photos") : "";
+      if (galleries.length)
+        galleriesMount.replaceChildren(galleriesCard(repo, galleries, index, state, photoByUri, hits, only));
+      if (focusKey && !active?.isConnected) {
+        const target = [...body.querySelectorAll<HTMLElement>("[data-focus],[aria-label]")].find(
+          (node) => (node.dataset.focus || node.getAttribute("aria-label")) === focusKey,
+        );
+        target?.focus({ preventScroll: true });
+      }
     }
-
-    // semantic scene search (collapsed) — after gear + refine, just before galleries.
-    const galleryOfPhoto = new Map<string, string>();
-    for (const [gUri, phs] of index.galleryPhotos)
-      for (const ph of phs) if (!galleryOfPhoto.has(ph)) galleryOfPhoto.set(ph, gUri);
-    const searchCard = sceneSearchCard(repo, data, photoByUri, galleryOfPhoto);
-    if (searchCard) body.append(searchCard);
-
-    // galleries LAST
-    body.append(galleriesMount);
-    if (galleries.length) renderGalleries();
-
+    rerender();
     const signals = recordStore(repo.did);
     signals.replaceRemote(NS.instance.camera, store.instance.camera || []);
     signals.replaceRemote(NS.instance.lens, store.instance.lens || []);
@@ -1068,7 +1132,7 @@ export async function openProfile(handle: string): Promise<void> {
       replaceKind("instance", "camera", cameras);
       replaceKind("instance", "lens", lenses);
       replaceKind("catalog", "filmStock", filmStocks);
-      headerMount.replaceChildren(headerBar(repo, store));
+      headerMount.replaceChildren(headerBar(repo, store, share));
       renderGear();
     });
 
@@ -1076,255 +1140,257 @@ export async function openProfile(handle: string): Promise<void> {
       body.append(el("p", { class: "muted" }, "No public graycard records yet."));
   } catch (error) {
     if (revision === profileRevision)
-      body.replaceChildren(el("p", { class: "error" }, `Couldn't load @${handle}: ${errorMessage(error)}`));
+      body.replaceChildren(
+        el("p", { class: "error", role: "alert" }, "Couldn’t load @" + handle + ". " + errorMessage(error)),
+        el("button", { type: "button", class: "ghost small-btn", onclick: () => openProfile(handle) }, "Try again"),
+      );
   } finally {
     phase.clear();
+    if (revision === profileRevision) body.removeAttribute("aria-busy");
   }
 }
 
-// the gear card doubles as the filter: multiselect gear chips + an advanced
-// reveal (aperture / shutter / date / location).
+function optionRow(
+  uri: string,
+  label: string,
+  count: number,
+  selected: Set<string>,
+  click: () => void,
+  info?: string,
+  mixed = false,
+) {
+  const pressed = selected.has(uri);
+  const photos = count === 1 ? "1 photo" : count + " photos";
+  return el(
+    "button",
+    {
+      type: "button",
+      class: "profile-option",
+      "data-focus": uri,
+      "aria-pressed": mixed ? "mixed" : String(pressed),
+      onclick: click,
+    },
+    [
+      el("span", { class: "option-label" }, [label, info ? el("small", { class: "muted" }, info) : null]),
+      mixed ? icon("minus", 14) : pressed ? icon("check", 14) : null,
+      el("span", { class: "option-total muted small", title: photos, "aria-label": photos }, String(count)),
+    ],
+  );
+}
+
 function gearFilterCard(
-  repo: RepoView,
   store: StoreView,
   index: PhotoIndex,
   state: PhotoFilterState,
-  shoots: RecordView[],
   rerender: () => void,
-): HTMLDivElement {
-  const card = el("div", { class: "card" }, [el("h3", {}, "Gear")]);
-  const opts = (
-    items: readonly RecordView[],
-    metaKey: keyof PhotoFacetMetadata,
-    labelFn: (item: RecordView) => string,
-    thumbFn?: (item: RecordView) => HTMLElement,
-  ): ChipOption[] =>
-    items
-      .map((it) => ({
-        uri: it.uri,
-        label: labelFn(it),
-        thumb: thumbFn ? thumbFn(it) : null,
-        count: facetCount(index, metaKey, it.uri),
-      }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  const simpleClick =
-    (set: Set<string>) =>
-    (uri: string): void => {
-      toggleSet(set, uri);
-      rerender();
-    };
-  const group = (title: string, options: ChipOption[], stateSet: Set<string>, onClick: (uri: string) => void): void => {
-    if (options.length)
-      card.append(el("h4", { class: "stat-h" }, title), chipFilter(options, stateSet, onClick, { thumbs: true }));
+  view: { expanded: Set<string>; active: string },
+) {
+  const { expanded } = view;
+  const card = el("div", { class: "profile-gear" });
+  const group = (title: string) => {
+    const rows = el("div");
+    card.append(el("section", { "aria-label": title }, [el("h4", {}, title), rows]));
+    return rows;
   };
-
-  // Camera / lens / filter each have an instance level, plus a model level that
-  // appears only when the user owns two-or-more copies of at least one model.
-  // Once a camera- or lens-model row appears, it includes every model represented
-  // in the user's setup; filter rows retain their duplicate-only options.
-  const KINDS = [
-    {
-      kind: "camera",
-      catKind: "cameraType",
-      title: "Cameras",
-      modelTitle: "Camera models",
-      inst: "cameras",
-      type: "cameraTypes",
-      sInst: "camera",
-      sType: "cameraType",
-    },
-    {
-      kind: "lens",
-      catKind: "lensType",
-      title: "Lenses",
-      modelTitle: "Lens models",
-      inst: "lenses",
-      type: "lensTypes",
-      sInst: "lens",
-      sType: "lensType",
-    },
-    {
-      kind: "filter",
-      catKind: "filterType",
-      title: "Filters",
-      modelTitle: "Filter models",
-      inst: "filters",
-      type: "filterTypes",
-      sInst: "filter",
-      sType: "filterType",
-    },
-  ] as const;
-  for (const K of KINDS) {
-    const instances = store.instance[K.kind] || [];
-    if (!instances.length) continue;
-    const byType = new Map<string, RecordView[]>();
-    for (const it of instances) {
-      const ty = it.value.type;
-      if (!ty) continue;
-      if (!byType.has(ty)) byType.set(ty, []);
-      byType.get(ty)?.push(it);
+  const totals = (rows: PhotoFacetMetadata[], key: keyof PhotoFacetMetadata) => {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      const set = row[key];
+      if (set instanceof Set) for (const uri of set) counts.set(uri, (counts.get(uri) || 0) + 1);
     }
-    const dupTypes = [...byType.keys()].filter((typeUri) => (byType.get(typeUri)?.length || 0) >= 2);
-    const dupSet = new Set(dupTypes);
-
-    // clicking a body toggles it, and keeps the model chip in sync (a model is
-    // "on" exactly when all of its duplicated bodies are selected). Single-copy
-    // camera models remain independent because a model can match EXIF-only
-    // photos while an instance filter is exact.
-    const instClick = (uri: string): void => {
-      toggleSet(state[K.sInst], uri);
-      const ty = instances.find((i) => i.uri === uri)?.value.type;
-      if (ty && dupSet.has(ty)) {
-        if ((byType.get(ty) || []).every((item) => state[K.sInst].has(item.uri))) state[K.sType].add(ty);
-        else state[K.sType].delete(ty);
+    return (uri: string) => counts.get(uri) || 0;
+  };
+  type Ranked = { count: number; label: string };
+  const byUsage = (a: Ranked, b: Ranked) => b.count - a.count || a.label.localeCompare(b.label);
+  for (const [kind, type, title, instances, types] of [
+    ["camera", "cameraType", "Cameras", "cameras", "cameraTypes"],
+    ["lens", "lensType", "Lenses", "lenses", "lensTypes"],
+    ["filter", "filterType", "Filters", "filters", "filterTypes"],
+  ] as const) {
+    const copies = store.instance[kind] || [];
+    const models = new Map((store.catalog[type] || []).map((item) => [item.uri, item]));
+    const byModel = new Map<string, RecordView[]>();
+    for (const copy of copies) {
+      const key = copy.value.type || copy.uri;
+      const group = byModel.get(key) || [];
+      group.push(copy);
+      byModel.set(key, group);
+    }
+    for (const m of index.meta.values())
+      for (const key of m[types]) if (models.has(key) && !byModel.has(key)) byModel.set(key, []);
+    if (!byModel.size) continue;
+    const rows = group(title);
+    const others = cohort(index, state, { [kind]: new Set<string>(), [type]: new Set<string>() });
+    const count = totals(others, instances),
+      modelCount = totals(others, types);
+    // Use the displayed counts. Model totals include photos attributed to a
+    // model without a known body and count a photo only once across copies.
+    const groups = [...byModel].map(([uri, items]) => {
+      const model = models.get(uri);
+      const nested = Boolean(model && items.length > 1);
+      const members = items
+        .map(({ uri, value }, i) => {
+          const nickname = String(value.nickname || "").trim() || String(value.label || "").trim();
+          const label = nested
+            ? nickname || String(value.serialNumber || "").trim() || "Copy " + (i + 1)
+            : instanceLabel(kind, { ...value, serialNumber: undefined }, store);
+          return { uri, label, count: count(uri) };
+        })
+        .sort(byUsage);
+      const parent = model && items.length !== 1;
+      return {
+        uri,
+        members,
+        parent,
+        nested,
+        label: parent ? catalogLabel(type, model.value) : members[0].label,
+        count: parent ? modelCount(uri) : members[0].count,
+      };
+    });
+    for (const { uri, members, parent, nested, label, count: total } of groups.sort(byUsage)) {
+      if (parent) {
+        const row = optionRow(
+          uri,
+          label,
+          total,
+          state[type],
+          () => {
+            toggleSet(state[type], uri);
+            for (const copy of members)
+              if (state[type].has(uri)) state[kind].add(copy.uri);
+              else state[kind].delete(copy.uri);
+            rerender();
+          },
+          undefined,
+          !state[type].has(uri) && members.some((copy) => state[kind].has(copy.uri)),
+        );
+        row.classList.add("profile-model");
+        rows.append(row);
       }
-      rerender();
-    };
-    // clicking a model selects/deselects the model AND all its bodies.
-    const modelClick = (ty: string): void => {
-      const on = !state[K.sType].has(ty);
-      if (on) state[K.sType].add(ty);
-      else state[K.sType].delete(ty);
-      for (const item of byType.get(ty) || []) {
-        if (on) state[K.sInst].add(item.uri);
-        else state[K.sInst].delete(item.uri);
+      for (const copy of members) {
+        const row = optionRow(copy.uri, copy.label, copy.count, state[kind], () => {
+          toggleSet(state[kind], copy.uri);
+          if (nested && members.every((item) => state[kind].has(item.uri))) state[type].add(uri);
+          else state[type].delete(uri);
+          rerender();
+        });
+        row.classList.add(nested ? "profile-copy" : "profile-model");
+        rows.append(row);
       }
-      rerender();
-    };
-
-    // A type precedes its instances: show the model group first when there are
-    // duplicated models to distinguish, then the individual bodies. Camera and
-    // lens options cover all owned models, including models with a single copy.
-    if (dupTypes.length) {
-      const modelTypes = K.kind === "filter" ? dupTypes : [...byType.keys()];
-      const typeItems = modelTypes
-        .map((ty) => (store.catalog[K.catKind] || []).find((t) => t.uri === ty))
-        .filter((item): item is RecordView => Boolean(item));
-      group(
-        K.modelTitle,
-        opts(
-          typeItems,
-          K.type,
-          (t) => catalogLabel(K.catKind, t.value),
-          (t) => typeThumb(K.catKind, t.value, repo),
+    }
+  }
+  const films = store.catalog.filmStock || [];
+  if (films.length) {
+    const rows = group("Film");
+    const count = totals(cohort(index, state, { film: new Set() }), "films");
+    const stocks = films.map((stock) => ({
+      stock,
+      label: catalogLabel("filmStock", stock.value),
+      count: count(stock.uri),
+    }));
+    for (const { stock, label, count: total } of stocks.sort(byUsage)) {
+      const process = stock.value.process;
+      const info = [
+        stock.value.iso ? "ISO " + stock.value.iso : null,
+        typeof process === "string" ? (process === "bw" ? "Black and white" : enumLabel(process)) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      rows.append(
+        optionRow(
+          stock.uri,
+          label,
+          total,
+          state.film,
+          () => {
+            toggleSet(state.film, stock.uri);
+            rerender();
+          },
+          info,
         ),
-        state[K.sType],
-        modelClick,
       );
     }
-    group(
-      K.title,
-      opts(
-        instances,
-        K.inst,
-        (it) => instanceLabel(K.kind, it.value, store),
-        (it) => instThumb(repo, store, K.kind, it.value),
-      ),
-      state[K.sInst],
-      instClick,
+  }
+  const sections = [...card.querySelectorAll("section")];
+  const categories = el("div", { class: "gear-categories", role: "group", "aria-label": "Equipment" });
+  const activate = (name: string) => {
+    view.active = name;
+    for (const section of sections) section.classList.toggle("current", section.getAttribute("aria-label") === name);
+    for (const button of categories.querySelectorAll("button"))
+      button.setAttribute("aria-pressed", String(button.dataset.category === name));
+  };
+  for (const section of sections) {
+    const name = section.querySelector("h4")!.textContent!;
+    const rows = [...section.querySelectorAll<HTMLElement>(".profile-option")];
+    const chosen = rows.some((row) => row.getAttribute("aria-pressed") !== "false");
+    categories.append(
+      el("button", { type: "button", "data-category": name, onclick: () => activate(name) }, [
+        name,
+        chosen ? icon("check", 14) : null,
+      ]),
+    );
+    if (rows.length <= 5) continue;
+    let cut = 4;
+    while (rows[cut]?.classList.contains("profile-copy")) cut++;
+    if (cut >= rows.length) continue;
+    const button = el("button", { type: "button", class: "gear-more" });
+    const sync = () => {
+      const open = expanded.has(name);
+      let hidden = 0;
+      let selectedModel = false;
+      for (const row of rows.slice(cut)) {
+        const checked = row.getAttribute("aria-pressed") !== "false";
+        if (!row.classList.contains("profile-copy")) selectedModel = checked;
+        row.hidden = !open && !checked && !selectedModel;
+        if (row.hidden) hidden++;
+      }
+      button.hidden = !open && !hidden;
+      button.setAttribute("aria-expanded", String(open));
+      const label = open ? "Show fewer" : "Show " + hidden + " more";
+      button.setAttribute("aria-label", label + " " + name.toLowerCase());
+      button.replaceChildren(label, icon("chevronDown", 13));
+    };
+    button.onclick = () => {
+      toggleSet(expanded, name);
+      sync();
+    };
+    sync();
+    section.append(button);
+  }
+  if (sections.length) {
+    card.prepend(categories);
+    activate(
+      sections.find((el) => el.getAttribute("aria-label") === view.active)?.getAttribute("aria-label") ||
+        sections[0].getAttribute("aria-label")!,
     );
   }
-
-  // film is filtered by stock (a roll is consumable inventory, not reusable gear,
-  // so per-roll chips would be noise on a public gallery).
-  group(
-    "Film",
-    opts(
-      store.catalog.filmStock || [],
-      "films",
-      (t) => catalogLabel("filmStock", t.value),
-      (t) => typeThumb("filmStock", t.value, repo),
-    ),
-    state.film,
-    simpleClick(state.film),
-  );
-
-  // shoots: unique sessions, no type distinction; only those that contain photos.
-  const shootOpts = (shoots || [])
-    .map((sh) => ({ uri: sh.uri, label: sh.value.label || "Shoot", count: facetCount(index, "shoots", sh.uri) }))
-    .filter((o) => o.count > 0); // shoots arrive newest-first (sorted in loadSetup)
-  if (shootOpts.length)
-    card.append(el("h4", { class: "stat-h" }, "Shoots"), chipFilter(shootOpts, state.shoot, simpleClick(state.shoot)));
-
   return card;
 }
 
-// the additional (non-gear) filters — aperture / shutter / date / location — in
-// their own card between gear and galleries. Returns null when there's nothing
-// but the date range to offer (kept minimal) — actually we always show at least
-// a date range, so it always returns a card.
 function advancedFiltersCard(
   index: PhotoIndex,
   state: PhotoFilterState,
   rerender: () => void,
   mapState: HeatmapState,
-): HTMLDetailsElement {
-  const simpleClick =
-    (set: Set<string>) =>
-    (uri: string): void => {
-      toggleSet(set, uri);
-      rerender();
-    };
-  const apertures = [...new Set([...index.meta.values()].flatMap((m) => [...m.apertures]))].sort(
-    (a, b) => parseFloat(a) - parseFloat(b),
-  );
-  const shutters = [...new Set([...index.meta.values()].flatMap((m) => [...m.shutters]))].sort(
-    (a, b) => shutterSeconds(b) - shutterSeconds(a),
-  );
-  const isos = [...new Set([...index.meta.values()].flatMap((m) => [...m.isos]))].sort(
-    (a, b) => parseInt(a, 10) - parseInt(b, 10),
-  );
-  const cells = locationCells(index);
-
-  // collapsed by default; open-state persists across re-renders (mapState survives
-  // them). The heatmap is built LAZILY on first open — a maplibre map created
-  // inside a display:none <details> fits to a 0-size box and opens mis-framed —
-  // and merely resized on later opens.
+  plot: PlotOptions,
+) {
+  const cells = locationCells(cohort(index, state, { cell: new Set() }));
   const card = collapsibleCard("Refine", mapState.refineOpen);
+  card.append(dateHistogram(index, state, rerender), exposurePlots(index, state, plot, rerender));
   card.addEventListener("toggle", () => {
+    if (!card.isConnected) return;
     mapState.refineOpen = card.open;
-    if (card.open)
-      requestAnimationFrame(() => {
-        if (mapState.map) mapState.map.resize();
-        else mapState.mountHeat?.();
-      });
+    if (card.open) requestAnimationFrame(() => mapState.mountHeat?.());
   });
-  if (apertures.length)
-    card.append(
-      el("h4", { class: "stat-h" }, "Aperture"),
-      chipFilter(
-        apertures.map((a) => ({ uri: a, label: `ƒ/${a}`, count: facetCount(index, "apertures", a) })),
-        state.aperture,
-        simpleClick(state.aperture),
-      ),
-    );
-  if (shutters.length)
-    card.append(
-      el("h4", { class: "stat-h" }, "Shutter"),
-      chipFilter(
-        shutters.map((s) => ({ uri: s, label: s, count: facetCount(index, "shutters", s) })),
-        state.shutter,
-        simpleClick(state.shutter),
-      ),
-    );
-  if (isos.length)
-    card.append(
-      el("h4", { class: "stat-h" }, "ISO"),
-      chipFilter(
-        isos.map((i) => ({ uri: i, label: `ISO ${i}`, count: facetCount(index, "isos", i) })),
-        state.iso,
-        simpleClick(state.iso),
-      ),
-    );
-
+  mapState.mountHeat = undefined;
   // location: a coarse density heatmap. The map instance persists in mapState so
   // toggling other filters doesn't tear it down; tapping a cell filters the gallery.
-  if (cells.length) {
+  if (cells.length || state.cell.size) {
     if (!mapState.node) mapState.node = el("div", { class: "map-canvas heat" });
     const selCount = [...state.cell].length;
     card.append(
       el("div", { class: "row between" }, [
-        el("h4", { class: "stat-h", style: "margin:0" }, "Location"),
+        el("h4", { style: "margin:0" }, "Location"),
         selCount
           ? el(
               "button",
@@ -1339,38 +1405,30 @@ function advancedFiltersCard(
             )
           : null,
       ]),
-      el("p", { class: "muted small" }, "Coarse ~5 km. Tap an area to filter; tap again to clear."),
+      el(
+        "p",
+        { class: "muted small" },
+        cells.length ? "Locations rounded to about 5 km." : "No locations in this selection.",
+      ),
       mapState.node,
     );
-    mapState.mountHeat = () =>
-      mountHeatmap(mapState.node!, mapState, cells, state.cell, (key: string) => {
+    mapState.mountHeat = () => {
+      if (!card.isConnected || !card.open || card.closest("[hidden]")) return;
+      void mountHeatmap(mapState.node!, mapState, cells, state.cell, (key: string) => {
         toggleSet(state.cell, key);
         rerender();
       }).catch(() => {});
-    if (card.open) requestAnimationFrame(mapState.mountHeat); // only build while visible
+    };
+    if (card.open) requestAnimationFrame(() => mapState.mountHeat?.()); // only build while visible
   }
 
-  const fromIn = el("input", { type: "date", class: "date-input", value: state.from || "" });
-  const toIn = el("input", { type: "date", class: "date-input", value: state.to || "" });
-  fromIn.addEventListener("change", () => {
-    state.from = fromIn.value || null;
-    rerender();
-  });
-  toIn.addEventListener("change", () => {
-    state.to = toIn.value || null;
-    rerender();
-  });
-  card.append(
-    el("h4", { class: "stat-h" }, "Date"),
-    el("div", { class: "row date-range" }, [field("From", fromIn), field("To", toIn)]),
-  );
   return card;
 }
 
 // aggregate indexed photos into coarse location cells for the heatmap.
-function locationCells(index: PhotoIndex): LocationCell[] {
+function locationCells(rows: PhotoFacetMetadata[]): LocationCell[] {
   const byCell = new Map<string, LocationCell>();
-  for (const m of index.meta.values()) {
+  for (const m of rows) {
     if (!m.cell) continue;
     const cell = byCell.get(m.cell) || {
       key: m.cell,
@@ -1385,18 +1443,7 @@ function locationCells(index: PhotoIndex): LocationCell[] {
   return [...byCell.values()];
 }
 
-// approximate seconds for a shutter string ("1/500", "2s", "B") for sorting.
-function shutterSeconds(s: string): number {
-  if (!s) return 0;
-  if (/^b$/i.test(s)) return 1e6;
-  if (s.includes("/")) {
-    const [a, b] = s.replace("s", "").split("/").map(Number);
-    return b ? a / b : 0;
-  }
-  return parseFloat(s) || 0;
-}
-
-// galleries: 3-up teasers (matching the filters), each linking to its grain
+// galleries: square teasers (matching the filters), each linking to its grain
 // gallery, with a slide-down to reveal the rest.
 function galleriesCard(
   repo: RepoView,
@@ -1404,31 +1451,23 @@ function galleriesCard(
   index: PhotoIndex,
   state: PhotoFilterState,
   photoByUri: Map<string, RecordView>,
+  hits: Set<string> | null,
+  showAll: boolean,
 ): HTMLDivElement {
-  const active = !filterIsEmpty(state);
+  const active = !filterIsEmpty(state) || hits !== null;
   const ranked = [...galleries]
     .map((g) => {
       const all = index.galleryPhotos.get(g.uri) || [];
-      const matched = active ? all.filter((ph) => photoMatches(index.meta.get(ph), state)) : all;
+      const matched = active
+        ? all.filter((ph) => (!hits || hits.has(ph)) && photoMatches(index.meta.get(ph), state))
+        : all;
       return { g, matched, all };
     })
     .filter((r) => (active ? r.matched.length > 0 : true))
     .sort((a, b) => (b.g.value.createdAt || "").localeCompare(a.g.value.createdAt || ""));
 
-  const card = el("div", { class: "card" }, [
-    el("div", { class: "row between" }, [
-      el("h3", {}, active ? `Galleries · ${ranked.length} match` : "Galleries"),
-      el(
-        "a",
-        {
-          class: "linkbtn small",
-          href: `https://grain.social/profile/${repo.handle}`,
-          target: "_blank",
-          rel: "noopener",
-        },
-        `All on Grain ↗`,
-      ),
-    ]),
+  const card = el("div", { class: "profile-galleries" }, [
+    el("h3", {}, active ? "Galleries · " + ranked.length + " match" : "Galleries"),
   ]);
   if (!ranked.length) {
     card.append(el("p", { class: "muted small" }, "No galleries match these filters."));
@@ -1442,7 +1481,7 @@ function galleriesCard(
     const url = p && publicBlobUrl(repo.pds, repo.did, p.value.photo);
     const sheet = el("div", { class: "teaser-sheet single", "aria-hidden": "true" });
     const cell = el("div", { class: "teaser-cell" });
-    if (url) cell.style.backgroundImage = `url("${url}")`;
+    if (url) cell.append(el("img", { src: url, alt: "", loading: "lazy", decoding: "async" }));
     sheet.append(cell);
     return el("a", { class: "teaser", href: grainGalleryUrl(repo, row.g.uri), target: "_blank", rel: "noopener" }, [
       sheet,
@@ -1457,16 +1496,21 @@ function galleriesCard(
     ]);
   };
 
-  const first = el("div", { class: "teaser-grid" }, ranked.slice(0, 3).map(teaser));
+  const previewCount = 4;
+  const first = el(
+    "div",
+    { class: "teaser-grid" },
+    ranked.slice(0, showAll ? ranked.length : previewCount).map(teaser),
+  );
   card.append(first);
-  if (ranked.length > 3) {
+  if (!showAll && ranked.length > previewCount) {
     // reveal the rest inline and drop the button — it has served its purpose.
     const moreBtn = el("button", { class: "reveal-summary show-more", type: "button" }, [
-      el("span", {}, `Show ${ranked.length - 3} more`),
+      el("span", {}, `Show ${ranked.length - previewCount} more`),
       el("span", { class: "reveal-caret", "aria-hidden": "true" }, "⌄"),
     ]);
     moreBtn.addEventListener("click", () => {
-      card.insertBefore(el("div", { class: "teaser-grid reveal" }, ranked.slice(3).map(teaser)), moreBtn);
+      card.insertBefore(el("div", { class: "teaser-grid reveal" }, ranked.slice(previewCount).map(teaser)), moreBtn);
       moreBtn.remove();
     });
     card.append(moreBtn);

@@ -93,6 +93,17 @@ select {
   margin: 12px 4px 4px;
   min-height: 1.2em;
 }
+.refresh-status:empty {
+  display: none;
+}
+.refresh-status:not(:empty) {
+  position: sticky;
+  top: 64px;
+  z-index: 3;
+  background: var(--bg);
+  padding: 6px 0;
+  margin: 0;
+}
 .busy-wait {
   margin: 8px 0;
 }

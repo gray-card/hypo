@@ -60,7 +60,7 @@ function beginFeatureLoad(view, target, message) {
   showView(view);
   const host = $(target);
   if (!host) return { clear() {} };
-  const phase = loadPhase(message);
+  const phase = loadPhase(message, 150);
   host.replaceChildren(phase.node);
   return phase;
 }

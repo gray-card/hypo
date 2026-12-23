@@ -113,13 +113,16 @@ interface ShootValue {
   places?: readonly PublicLocation[];
 }
 
-interface GalleryDefaultsValue {
+interface GalleryDefaultsValue extends CaptureValue {
+  workflowTemplate?: string | null;
   gallery?: string | null;
   location?: PublicLocation | null;
 }
 
 export interface ProfileIndexInput {
   store?: ProfileFilterStore;
+  workflowRuns?: readonly ValueRecord<{ template?: string | null }>[];
+  photoWorkflows?: readonly ValueRecord<{ photo: string; run: string }>[];
   captures?: readonly ValueRecord<CaptureValue>[];
   galleryItems?: readonly ValueRecord<GalleryItemValue>[];
   exif?: readonly ValueRecord<ExifValue>[];
@@ -136,6 +139,7 @@ export interface PhotoFacetMetadata {
   filterTypes: Set<string>;
   films: Set<string>;
   shoots: Set<string>;
+  workflows: Set<string>;
   apertures: Set<string>;
   shutters: Set<string>;
   isos: Set<string>;
@@ -267,6 +271,7 @@ function createPhotoMetadata(): PhotoFacetMetadata {
     filterTypes: new Set(),
     films: new Set(),
     shoots: new Set(),
+    workflows: new Set(),
     apertures: new Set(),
     shutters: new Set(),
     isos: new Set(),
@@ -289,6 +294,8 @@ type LocationSource = "exposure" | "capture" | "gallery" | "shoot";
 export function buildPhotoIndex({
   store,
   captures = [],
+  photoWorkflows = [],
+  workflowRuns = [],
   galleryItems = [],
   exif = [],
   shoots = [],
@@ -326,6 +333,11 @@ export function buildPhotoIndex({
     if (typeUri) typeSet.add(typeUri);
   };
 
+  const templates = new Map(workflowRuns.map((run) => [run.uri, run.value.template]));
+  for (const { value } of photoWorkflows) {
+    const template = templates.get(value.run);
+    if (template) ensure(value.photo).workflows.add(template);
+  }
   for (const capture of captures) {
     const value = capture.value;
     if (!value.photo) continue;
@@ -337,8 +349,6 @@ export function buildPhotoIndex({
       const stockUri = stockOfRoll(value.filmRoll);
       if (stockUri) {
         metadata.films.add(stockUri);
-        const iso = isoOfStock(stockUri);
-        if (iso != null) metadata.isos.add(String(iso));
       }
     }
     if (value.shoot) {
@@ -359,8 +369,6 @@ export function buildPhotoIndex({
       const stockUri = stockOfRoll(value.roll);
       if (stockUri) {
         metadata.films.add(stockUri);
-        const iso = isoOfStock(stockUri);
-        if (iso != null) metadata.isos.add(String(iso));
       }
     }
     if (value.shoot) {
@@ -370,7 +378,7 @@ export function buildPhotoIndex({
     if (value.aperture) metadata.apertures.add(value.aperture);
     if (value.shutterSpeed) metadata.shutters.add(value.shutterSpeed);
     if (value.shotAtIso != null) metadata.isos.add(String(value.shotAtIso));
-    const date = value.takenAt || value.createdAt;
+    const date = value.takenAt;
     if (date && (!metadata.date || date < metadata.date)) metadata.date = date;
     offerLocation(value.photo, value.location, "exposure");
   }
@@ -414,6 +422,28 @@ export function buildPhotoIndex({
     if (!galleryOfPhoto.has(item.value.item)) galleryOfPhoto.set(item.value.item, galleryUri);
   }
 
+  const shared = new Map(galleryDefaults.map(({ value }) => [value.gallery, value]));
+  for (const [photo, gallery] of galleryOfPhoto) {
+    const metadata = ensure(photo);
+    const defaults = shared.get(gallery);
+    if (defaults) {
+      if (defaults.camera && !metadata.cameraTypes.size && !metadata.cameras.size)
+        addGraycardGear(metadata, "camera", defaults.camera);
+      if (defaults.lens && !metadata.lensTypes.size && !metadata.lenses.size)
+        addGraycardGear(metadata, "lens", defaults.lens);
+      if (!metadata.filters.size) for (const uri of defaults.filters || []) addGraycardGear(metadata, "filter", uri);
+      const stock = defaults.filmRoll && stockOfRoll(defaults.filmRoll);
+      if (stock && !metadata.films.size) metadata.films.add(stock);
+      if (defaults.workflowTemplate && !metadata.workflows.size) metadata.workflows.add(defaults.workflowTemplate);
+    }
+  }
+  for (const metadata of meta.values()) {
+    if (!metadata.isos.size)
+      for (const stock of metadata.films) {
+        const iso = isoOfStock(stock);
+        if (iso != null) metadata.isos.add(String(iso));
+      }
+  }
   const galleryDefaultLocation = new Map<string, PublicLocation>();
   for (const defaults of galleryDefaults) {
     if (defaults.value.gallery && defaults.value.location) {
@@ -450,6 +480,7 @@ type FilterFacet =
   | "filter"
   | "filterType"
   | "film"
+  | "workflow"
   | "shoot"
   | "aperture"
   | "shutter"
@@ -464,6 +495,7 @@ const FILTER_FACETS: readonly FilterFacet[] = [
   "filter",
   "filterType",
   "film",
+  "workflow",
   "shoot",
   "aperture",
   "shutter",
@@ -492,6 +524,7 @@ const GEAR_PAIRS = [
 const SIMPLE_FACETS = [
   ["film", "films"],
   ["shoot", "shoots"],
+  ["workflow", "workflows"],
   ["aperture", "apertures"],
   ["shutter", "shutters"],
   ["iso", "isos"],

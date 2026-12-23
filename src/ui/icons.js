@@ -3,6 +3,9 @@ const NS = "http://www.w3.org/2000/svg";
 
 const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>',
+  histogram: '<path d="M3 3v18h18M7 17v-4m6 4V5m6 12V9" />',
+  link: '<path d="m10 13 4-4m-2 8-1.5 1.5a5 5 0 0 1-7-7L7 8a5 5 0 0 1 7 0M12 7l1.5-1.5a5 5 0 0 1 7 7L17 16a5 5 0 0 1-7 0"/>',
+  minus: '<path d="M5 12h14"/>',
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   x: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
   check: '<polyline points="4 12 9 17 20 6"/>',
@@ -19,6 +22,8 @@ const ICONS = {
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
   sun: '<circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="5" y1="5" x2="7" y2="7"/><line x1="17" y1="17" x2="19" y2="19"/><line x1="19" y1="5" x2="17" y2="7"/><line x1="7" y1="17" x2="5" y2="19"/>',
   moon: '<path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/>',
+  develop: '<path d="M9 3h6m-5 0v6L4 19a1.5 1.5 0 0 0 1.4 2h13.2a1.5 1.5 0 0 0 1.4-2L14 9V3M7 14h10"/>',
+  digitize: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M4 9l15-6M7 16.5h.1M16 16.5h1"/>',
   camera:
     '<path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.4"/>',
   image:

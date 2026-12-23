@@ -190,10 +190,6 @@
 .session-create-actions {
   align-items: center;
 }
-.session-create-actions > span {
-  margin-right: 4px;
-  font-weight: 600;
-}
 .session-detail-head h2 {
   margin: 0;
 }
@@ -244,7 +240,7 @@
   box-shadow: var(--shadow);
 }
 .session-action-popover button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   border: 0;
   border-radius: 5px;
@@ -462,9 +458,6 @@
   .session-action-menu > summary {
     width: 100%;
     text-align: center;
-  }
-  .session-create-actions > span {
-    flex-basis: 100%;
   }
 }
 .session-review-callout {

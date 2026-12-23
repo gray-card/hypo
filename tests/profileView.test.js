@@ -141,12 +141,14 @@ function withLenses(data, copiesByModel) {
 }
 
 function filterGroup(title) {
-  const heading = [...document.querySelectorAll("h4.stat-h")].find((candidate) => candidate.textContent === title);
+  const heading = [...document.querySelectorAll(".profile-gear h4")].find(
+    (candidate) => candidate.textContent === title,
+  );
   return heading?.nextElementSibling || null;
 }
 
-function chipLabels(group) {
-  return [...group.querySelectorAll(".filter-chip")].map((chip) => chip.querySelector("span")?.textContent);
+function modelLabels(group) {
+  return [...group.querySelectorAll(".profile-model")].map((chip) => chip.querySelector("span")?.textContent);
 }
 
 beforeEach(() => {
@@ -262,7 +264,46 @@ describe("profile view TypeScript compatibility facade", () => {
     await facade.openProfile("@gray.example");
 
     expect(filterGroup("Camera models")).toBeNull();
-    expect(chipLabels(filterGroup("Cameras"))).toEqual(["Nikon F2 · F2-1", "Nikon F3 · F3-1"]);
+    expect(modelLabels(filterGroup("Cameras"))).toEqual(["Nikon F2", "Nikon F3"]);
+  });
+
+  it("only uses serial numbers to distinguish unnamed copies of a model", async () => {
+    const data = withCameras(setupFixture(), { F2: 3, F3: 1 });
+    const [first, , third, single] = data.store.instance.camera;
+    first.value.nickname = "Travel";
+    delete third.value.serialNumber;
+    single.value.nickname = "Studio";
+    mocks.loadSetup.mockResolvedValue(data);
+    await facade.openProfile("@gray.example");
+    const cameras = filterGroup("Cameras");
+    expect(modelLabels(cameras)).toEqual(["Nikon F2", "Studio · Nikon F3"]);
+    expect([...cameras.querySelectorAll(".profile-copy .option-label")].map((el) => el.textContent)).toEqual([
+      "Copy 3",
+      "F2-2",
+      "Travel",
+    ]);
+    expect(cameras.textContent).not.toContain("F2-1");
+    expect(cameras.textContent).not.toContain("F3-1");
+  });
+
+  it("ranks models and their copies by matching photos and updates the order across filters", async () => {
+    const data = withLenses(withCameras(setupFixture(), { F2: 1, F3: 1, F4: 2 }), { Wide: 1, Zoom: 1 });
+    const [f2, , , f4] = data.store.instance.camera;
+    const [wide, zoom] = data.store.instance.lens;
+    data.store.instance.exposure = [
+      { uri: "e1", value: { photo: PHOTO, camera: f4.uri, lens: zoom.uri } },
+      { uri: "e2", value: { photo: PHOTO_WITHOUT_ALT, camera: f2.uri, lens: wide.uri } },
+    ];
+    data.photos.push({ uri: "third", value: {} });
+    data.exif = [{ value: { photo: "third", make: "Nikon", model: "F4", lensMake: "Nikon", lensModel: "Zoom" } }];
+    mocks.loadSetup.mockResolvedValue(data);
+    await facade.openProfile("@gray.example");
+    expect(modelLabels(filterGroup("Cameras"))).toEqual(["Nikon F4", "Nikon F2", "Nikon F3"]);
+    expect(filterGroup("Cameras").querySelector(".profile-copy .option-label").textContent).toBe("F4-2");
+    expect(modelLabels(filterGroup("Lenses"))).toEqual(["Nikon Zoom", "Nikon Wide"]);
+    document.querySelector('[data-focus="' + wide.uri + '"]').click();
+    expect(modelLabels(filterGroup("Cameras"))).toEqual(["Nikon F2", "Nikon F3", "Nikon F4"]);
+    expect(modelLabels(filterGroup("Lenses"))).toEqual(["Nikon Zoom", "Nikon Wide"]);
   });
 
   it("shows every owned camera model once any model has multiple copies", async () => {
@@ -270,7 +311,20 @@ describe("profile view TypeScript compatibility facade", () => {
 
     await facade.openProfile("@gray.example");
 
-    expect(chipLabels(filterGroup("Camera models"))).toEqual(["Nikon F2", "Nikon F3", "Nikon F4"]);
+    expect(modelLabels(filterGroup("Cameras"))).toEqual(["Nikon F2", "Nikon F3", "Nikon F4"]);
+    const cameras = () => filterGroup("Cameras");
+    const model = () => cameras().querySelector(".profile-model");
+    expect(cameras().querySelector("input")).toBeNull();
+    model().focus();
+    model().click();
+    expect(document.activeElement).toBe(model());
+    expect(cameras().querySelectorAll('.profile-copy[aria-pressed="true"]')).toHaveLength(2);
+    cameras().querySelector(".profile-copy").click();
+    expect(model().getAttribute("aria-pressed")).toBe("mixed");
+    model().click();
+    expect(model().getAttribute("aria-pressed")).toBe("true");
+    model().click();
+    expect(cameras().querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
   });
 
   it("shows every owned lens model once any lens model has multiple copies", async () => {
@@ -278,7 +332,115 @@ describe("profile view TypeScript compatibility facade", () => {
 
     await facade.openProfile("@gray.example");
 
-    expect(chipLabels(filterGroup("Lens models"))).toEqual(["Nikon Nikkor 105mm f/2.5", "Nikon Nikkor 50mm f/1.4"]);
+    expect(modelLabels(filterGroup("Lenses"))).toEqual(["Nikon Nikkor 105mm f/2.5", "Nikon Nikkor 50mm f/1.4"]);
+  });
+
+  it("retains shutter speed filters when switching between the chart and the list", async () => {
+    const data = setupFixture();
+    data.photos = Array.from({ length: 9 }, (_, i) => ({ uri: "photo-" + i, value: {} }));
+    data.exif = data.photos.map(({ uri }, i) => ({
+      value: { photo: uri, exposureTime: 1000 * (i + 1), iSO: (i + 1) * 100e6 },
+    }));
+    mocks.loadSetup.mockResolvedValue(data);
+    await facade.openProfile("gray.example");
+    const charts = () => document.querySelector(".profile-charts");
+    const isoWidth = () => charts().querySelector(".histogram-iso").style.getPropertyValue("--scale-width");
+    const before = parseFloat(isoWidth());
+    expect([...charts().querySelectorAll("h4")].map((h) => h.textContent)).toEqual([
+      "Aperture",
+      "ISO",
+      "Shutter speed",
+    ]);
+    const toggle = () => charts().querySelector('[data-focus="shutter-view"]');
+    toggle().click();
+    const entries = charts().querySelectorAll(".shutter-list button");
+    expect(entries.length).toBe(9);
+    const label = entries[0].getAttribute("aria-label");
+    entries[0].click();
+    expect(parseFloat(isoWidth())).toBeLessThan(before);
+    toggle().click();
+    const selected = charts().querySelector('.histogram-shutter .profile-bars [aria-pressed="true"]');
+    expect(selected.getAttribute("aria-label")).toBe(label);
+    expect(charts().querySelector(".shutter-selection").textContent).toContain("1/1000");
+    selected.click();
+    expect(parseFloat(isoWidth())).toBe(before);
+  });
+
+  it("links dates, chart axes, workflow, map and filtered galleries across layout changes", async () => {
+    const data = setupFixture();
+    data.galleries = [
+      { uri: "at://a/gallery/1", value: { title: "First" } },
+      { uri: "at://a/gallery/2", value: { title: "Second" } },
+    ];
+    data.galleryItems = data.photos.map(({ uri }, i) => ({ value: { gallery: data.galleries[i].uri, item: uri } }));
+    data.exif = data.photos.map(({ uri }, i) => ({
+      value: {
+        photo: uri,
+        dateTimeOriginal: "2025-01-0" + (i + 1) + "T12:00:00Z",
+        fNumber: (2 + 2 * i) * 1e6,
+        iSO: (100 + 100 * i) * 1e6,
+        exposureTime: 10000,
+      },
+    }));
+    data.templates = [{ uri: "template", value: { name: "Print", steps: [{ kind: "print" }] } }];
+    data.photoWorkflows = [{ value: { photo: PHOTO, run: "run" } }];
+    data.workflowRuns = [{ uri: "run", value: { template: "template" } }];
+    mocks.loadSetup.mockResolvedValue(data);
+    await facade.openProfile("gray.example");
+    const named = (label) => document.querySelector('[aria-label="' + label + '"]');
+    const change = (node, value) => {
+      node.value = value;
+      node.dispatchEvent(new Event("change"));
+    };
+    const shows = () => [...document.querySelectorAll(".teaser-title")].map((node) => node.textContent);
+    const refine = document.querySelector("#profile-body details.collapse-card");
+    refine.open = true;
+    refine.dispatchEvent(new Event("toggle"));
+    expect(shows()).toEqual(["First", "Second"]);
+    const start = named("Start date");
+    start.value = start.max;
+    start.dispatchEvent(new Event("input"));
+    start.dispatchEvent(new Event("change"));
+    expect(named("From").value).toBe("2025-01-02");
+    expect(shows()).toEqual(["Second"]);
+    expect(named("ISO 100, 1 photo")).toBeNull();
+    change(named("From"), "");
+    change(named("Exposure chart"), "Scatterplot");
+    expect(named("Point size").value).toBe("uniform");
+    change(named("Point size"), "iso");
+    change(named("X axis"), "iso");
+    expect(named("Point size").value).toBe("aperture");
+    expect(document.querySelectorAll(".profile-scatter button")).toHaveLength(2);
+    document.querySelector('[data-focus="template"]').click();
+    expect(shows()).toEqual(["First"]);
+    expect(named("Copy layout link").closest(".profile-links")).toBeTruthy();
+    named("Galleries only").click();
+    expect(document.querySelector(".profile-exposure").closest("[hidden]")).toBeTruthy();
+    expect(shows()).toEqual(["First"]);
+    named("Show setup").click();
+    expect(named("X axis").value).toBe("iso");
+  });
+
+  it("filters galleries using caption search even when no scene graphs exist", async () => {
+    const data = setupFixture();
+    data.loadScenes = vi.fn(async () => ({ scenes: [], sceneNodes: [], sceneEdges: [] }));
+    data.scenes = [];
+    data.sceneNodes = [];
+    data.galleries = [{ uri: "at://a/gallery/1", value: { title: "Cards" } }];
+    data.galleryItems = [{ value: { gallery: data.galleries[0].uri, item: PHOTO } }];
+    mocks.loadSetup.mockResolvedValue(data);
+    mocks.rankScenes.mockResolvedValue([]);
+    await facade.openProfile("gray.example");
+    expect(data.loadScenes).not.toHaveBeenCalled();
+    expect(document.querySelector(".teaser-title").textContent).toBe("Cards");
+    const input = document.querySelector("#profile-body input[type=search]");
+    input.value = "boat";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await vi.waitFor(() => expect(document.querySelector(".teaser")).toBeNull());
+    expect(data.loadScenes).toHaveBeenCalledOnce();
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    expect(document.querySelector(".teaser-title").textContent).toBe("Cards");
   });
 
   it("names photo search links from alt text with a numbered fallback", async () => {

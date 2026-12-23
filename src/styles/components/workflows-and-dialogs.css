@@ -118,6 +118,39 @@
 }
 .workflow-run-actions {
   justify-content: flex-end;
+  gap: 6px;
+}
+.workflow-menu {
+  position: relative;
+}
+.workflow-menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+.workflow-menu summary::-webkit-details-marker {
+  display: none;
+}
+.workflow-menu .session-action-popover {
+  width: max-content;
+}
+.workflow-menu .session-action-popover button.danger {
+  color: var(--danger);
+}
+.workflow-next,
+.session-create-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.workflow-next {
+  min-width: 7.5rem;
+}
+.workflow-run-actions .icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
 }
 
 .step-badge {
@@ -293,14 +326,23 @@
     align-items: stretch;
     flex-direction: column;
   }
-  .workflow-run-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-    width: 100%;
+  .workflow-run-row > .workflow-run-identity {
+    flex: 0 1 auto;
   }
-  .workflow-run-actions button {
+  .workflow-run-actions {
     width: 100%;
+    justify-content: flex-start;
+  }
+  .workflow-run-actions .workflow-menu {
+    margin-left: auto;
+  }
+  .workflow-run-actions button,
+  .workflow-run-actions .icon-btn {
     min-height: 44px;
+    min-width: 44px;
+  }
+  .workflow-run-actions .workflow-next {
+    flex: 1;
   }
   .photo-workflow-summary > summary {
     align-items: flex-start;
