@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPhotoInspector } from "../apps/web/src/views/galleries/photo-inspector.ts";
 import { scopeGalleryRule } from "../apps/web/src/views/galleries/batch-scope.ts";
 import { evaluateCondition } from "../src/batch.js";
+import { icon } from "../src/ui/icons.js";
 
 beforeEach(() => {
   document.body.replaceChildren();
@@ -30,7 +31,7 @@ function fixture() {
       '<textarea></textarea><details data-photo-section="exif"><summary>EXIF</summary><input /></details>';
     return { card, control, fields };
   });
-  const inspector = createPhotoInspector(photos, entries);
+  const inspector = createPhotoInspector(photos, entries, icon);
   workspace.append(inspector.node);
   return { ...inspector, photos, entries };
 }
@@ -96,7 +97,7 @@ describe("photo inspector navigation", () => {
 
   it("handles an empty gallery without opening an empty inspector", () => {
     const photos = document.createElement("div");
-    const { node, move } = createPhotoInspector(photos, []);
+    const { node, move } = createPhotoInspector(photos, [], icon);
     move(1);
     expect(node.hidden).toBe(true);
   });

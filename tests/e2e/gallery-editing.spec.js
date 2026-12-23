@@ -420,9 +420,24 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
 
 test("contact sheet and inspector fit the viewport", async ({ page }) => {
   await expect(page).toHaveScreenshot("gallery-contact-sheet.png");
+  const mobile = page.viewportSize().width < 720;
+  if (mobile) {
+    const current = page.locator('#bottom-nav [aria-current="page"]');
+    await expect(current).toHaveCSS("box-shadow", "none");
+    await expect(current).toHaveAccessibleName("Galleries");
+  }
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
   await settleInspectorCapture(page);
   await expect(page).toHaveScreenshot("gallery-photo-inspector.png");
+  const header = page.locator(".inspector-heading");
+  const heading = await header.getByRole("heading").boundingBox();
+  for (const name of ["Previous photo", "Next photo", "Back to photos"]) {
+    const button = header.getByRole("button", { name, exact: true });
+    await expect(button).toHaveAttribute("title", name);
+    const box = await button.boundingBox();
+    expect(Math.abs(box.y + box.height / 2 - heading.y - heading.height / 2)).toBeLessThan(1);
+    if (mobile) expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

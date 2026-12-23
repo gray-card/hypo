@@ -1,4 +1,5 @@
 import { el, field } from "@hypo/ui";
+import { iconButton } from "../icon-button.ts";
 import type { ActivityServices, LibraryRecord, LibraryStore, LibraryValue } from "../library/maintenance-types.ts";
 import { renderActiveWorkflowsView } from "../library/workflows-view.ts";
 import { openScanSetupEditor } from "../library/scan-setup.ts";
@@ -259,27 +260,13 @@ function sessionCard(entry: SessionEntry, services: SessionViewServices, rerende
               "Log frames",
             )
           : null,
-        el("button", { type: "button", class: "ghost small-btn", onclick: open }, "View"),
+        iconButton(services.icon("eye"), "View", open),
         ["capture", "develop", "digitize", "print"].includes(entry.kind)
-          ? el(
-              "button",
-              {
-                type: "button",
-                class: "ghost small-btn",
-                onclick: () => services.editSession(entry.kind, entry.record, rerender),
-              },
-              "Edit",
-            )
+          ? iconButton(services.icon("edit"), "Edit", () => services.editSession(entry.kind, entry.record, rerender))
           : null,
         ["develop", "digitize"].includes(entry.kind)
-          ? el(
-              "button",
-              {
-                type: "button",
-                class: "ghost small-btn",
-                onclick: () => services.duplicateSession(entry.kind, entry.record, rerender),
-              },
-              "Duplicate",
+          ? iconButton(services.icon("copy"), "Duplicate", () =>
+              services.duplicateSession(entry.kind, entry.record, rerender),
             )
           : null,
       ]),

@@ -306,6 +306,9 @@ export function createShell(options: ShellOptions) {
     }
     paintThemeIcon();
     $("#theme-toggle")?.addEventListener("click", toggleTheme);
+    document.querySelectorAll<HTMLButtonElement>("button[data-icon]").forEach((button) => {
+      button.replaceChildren(options.icon(button.dataset.icon!));
+    });
     $("#shortcuts-btn")?.append(options.icon("keyboard"));
     $("#shortcuts-btn")?.addEventListener("click", options.actions.openShortcuts);
     installKeyboardShortcuts();

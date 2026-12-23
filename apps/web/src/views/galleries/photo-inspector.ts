@@ -1,4 +1,5 @@
 import { el } from "@hypo/ui";
+import { iconButton } from "../icon-button.ts";
 
 export interface InspectorPhoto {
   card: HTMLElement;
@@ -8,14 +9,18 @@ export interface InspectorPhoto {
 }
 
 /** Keep each photo's live form mounted so navigation never discards a draft. */
-export function createPhotoInspector(photos: HTMLElement, entries: InspectorPhoto[]) {
+export function createPhotoInspector(
+  photos: HTMLElement,
+  entries: InspectorPhoto[],
+  icon: (name: string, size?: number) => Node,
+) {
   let active: InspectorPhoto | undefined;
   let returnPosition = { left: 0, top: 0 };
   const compact = () => window.matchMedia("(max-width: 899px)").matches;
   const title = el("h2", { id: "photo-inspector-title", tabindex: "-1" });
-  const previous = el("button", { class: "ghost small-btn", onclick: () => move(-1) }, "Previous photo");
-  const next = el("button", { class: "ghost small-btn", onclick: () => move(1) }, "Next photo");
-  const closeButton = el("button", { class: "ghost small-btn", onclick: () => close() }, "Back to photos");
+  const previous = iconButton(icon("chevronLeft", 20), "Previous photo", () => move(-1));
+  const next = iconButton(icon("chevronRight", 20), "Next photo", () => move(1));
+  const closeButton = iconButton(icon("x", 20), "Back to photos", () => close());
   const node = el(
     "aside",
     {
@@ -25,8 +30,11 @@ export function createPhotoInspector(photos: HTMLElement, entries: InspectorPhot
       hidden: true,
     },
     [
-      el("div", { class: "inspector-heading" }, [title, closeButton]),
-      el("div", { class: "row wrap inspector-navigation", "aria-label": "Photo navigation" }, [previous, next]),
+      el("div", { class: "inspector-heading" }, [
+        title,
+        el("div", { class: "inspector-navigation", role: "group", "aria-label": "Photo navigation" }, [previous, next]),
+        closeButton,
+      ]),
     ],
   );
   const byCard = new Map<Element, InspectorPhoto>(entries.map((entry) => [entry.card, entry]));

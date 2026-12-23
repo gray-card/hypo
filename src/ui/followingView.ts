@@ -1,5 +1,4 @@
 import { el } from "./dom.js";
-import { icon } from "./icons.js";
 import { collectionLabel, kindLabel } from "./labels.js";
 import { publicBlobUrl } from "../profile.js";
 import {
@@ -507,7 +506,6 @@ export async function openFollowing({
   const host = document.querySelector<HTMLElement>("#following-body");
   const refresh = document.querySelector<HTMLButtonElement>("#following-refresh");
   if (!host || !refresh) return;
-  refresh.replaceChildren(icon("refresh", 14), el("span", {}, "Refresh"));
   refresh.onclick = () => void openFollowing({ did, navigateProfile, forceRefresh: true });
   refresh.disabled = true;
   const cache = await openFollowingFeedCache();

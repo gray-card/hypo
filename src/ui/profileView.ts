@@ -364,10 +364,11 @@ async function discoverSetups(body: HTMLElement): Promise<void> {
     { class: "muted small discover-setups-head", style: "margin:0" },
     "Public setups shared by photographers across the atmosphere. Your own listing stays on your public profile.",
   );
-  const refreshBtn = el("button", { class: "ghost small-btn", type: "button", title: "Reload the setup index" }, [
-    icon("refresh", 14),
-    el("span", {}, "Refresh"),
-  ]);
+  const refreshBtn = el(
+    "button",
+    { class: "icon-btn", type: "button", title: "Reload the setup index", "aria-label": "Refresh" },
+    [icon("refresh")],
+  );
   const filterInput = el("input", {
     type: "search",
     class: "search-input discover-filter",

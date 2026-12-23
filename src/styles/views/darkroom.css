@@ -886,7 +886,7 @@ button.development-activity-row:focus-visible {
   border: none;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.01em;
   cursor: pointer;
   transition: color 0.15s var(--ease-spring, ease);
@@ -897,7 +897,10 @@ button.development-activity-row:focus-visible {
 }
 .bottom-nav .nav-item.active {
   color: var(--accent);
-  box-shadow: inset 0 3px var(--accent);
+  font-weight: 700;
+}
+.bottom-nav .nav-item.active .icon {
+  stroke-width: 2.4;
 }
 .bottom-nav .nav-item:active {
   background: var(--surface-2);

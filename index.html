@@ -104,7 +104,14 @@
           </div>
           <div class="row">
             <button id="new-gallery" class="small-btn" title="Upload a new gallery to grain.social">New gallery</button>
-            <button id="reload-galleries" class="ghost small-btn" title="Reload from your PDS">Reload</button>
+            <button
+              id="reload-galleries"
+              class="icon-btn"
+              type="button"
+              aria-label="Reload"
+              title="Reload from your PDS"
+              data-icon="refresh"
+            ></button>
           </div>
         </div>
         <p id="list-status" class="muted"></p>
@@ -126,7 +133,14 @@
             <h2>Library</h2>
           </div>
           <div class="row">
-            <button id="library-reload" class="ghost small-btn" title="Reload from your PDS">Reload</button>
+            <button
+              id="library-reload"
+              class="icon-btn"
+              type="button"
+              aria-label="Reload"
+              title="Reload from your PDS"
+              data-icon="refresh"
+            ></button>
           </div>
         </div>
         <div id="library-body"></div>
@@ -153,7 +167,14 @@
           <div class="following-title">
             <h2>Following</h2>
           </div>
-          <button id="following-refresh" class="ghost small-btn" type="button">Refresh</button>
+          <button
+            id="following-refresh"
+            class="icon-btn"
+            type="button"
+            aria-label="Refresh"
+            title="Refresh following feed"
+            data-icon="refresh"
+          ></button>
         </div>
         <p class="following-explainer muted small">
           Showing activity from your Grain and Bluesky follows. Hypo checks each account for updates in the background.
@@ -173,7 +194,14 @@
       <!-- gallery editor view -->
       <section id="editor-view" class="hidden">
         <div class="view-head">
-          <button id="back" class="ghost">&larr; Back to galleries</button>
+          <button
+            id="back"
+            class="icon-btn"
+            type="button"
+            aria-label="Back to galleries"
+            title="Back to galleries"
+            data-icon="arrowLeft"
+          ></button>
         </div>
         <div id="editor-hero" class="editor-hero hidden" aria-hidden="true"></div>
         <div id="editor-body"></div>
