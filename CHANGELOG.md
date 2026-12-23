@@ -2,6 +2,20 @@
 
 Notable changes to Hypo are recorded here.
 
+## 1.12.0
+
+### Minor Changes
+
+- 55ab78f: Start and finish digitization sessions, log past work, and review scanning settings in a wider form. Use capture dates and logged shot times to find matching shoots, rolls, frames, and photos before saving links.
+- 802ca72: Link individual images from Bluesky and other supported AT Protocol publications to rolls, shoots, and workflows. Review source metadata before saving it to Hypo.
+
+### Patch Changes
+
+- 55ab78f: Link frames from a gallery, a selection of photos, or a roll. Finishing digitization offers a shortcut for session rolls that still have unlinked frames.
+- 55ab78f: Browse galleries by square cover photo and open the editor from anywhere on a photo card. On desktop, a single photo opens alongside its editing fields. The fields scroll with the page.
+- 55ab78f: Open Rolls from the Materials section of the Library. The desktop and mobile navigation bars also show Rolls when your library contains at least one roll.
+- 130e845: Open a Library section from its inventory count, find gear removal under More, and read session details in chronological rows. Move between photos with the chevrons beside the photo number. The mobile gallery puts settings in one row and highlights the current tab with a heavier icon and label. Choosing a photo for a frame no longer announces a save before you confirm the links.
+
 ## 1.11.5
 
 ### Patch Changes
