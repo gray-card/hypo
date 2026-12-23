@@ -1,5 +1,11 @@
 # @hypo/lexicon
 
+## 1.8.0
+
+### Minor Changes
+
+- 802ca72: Link individual images from Bluesky and other supported AT Protocol publications to rolls, shoots, and workflows. Review source metadata before saving it to Hypo.
+
 ## 1.7.0
 
 ### Minor Changes
