@@ -7,7 +7,9 @@ const POST = "app.bsky.feed.post";
 const ZEENS = "app.zeens.post";
 
 async function appView(method, params) {
-  const response = await fetch(`${PUBLIC}/${method}?${new URLSearchParams(params)}`);
+  const response = await fetch(`${PUBLIC}/${method}?${new URLSearchParams(params)}`, {
+    signal: AbortSignal.timeout(15000),
+  });
   if (!response.ok) throw new Error("Bluesky could not load that publication. Try again.");
   return response.json();
 }
@@ -15,7 +17,8 @@ async function appView(method, params) {
 export function publicationRef(input) {
   const value = input.trim();
   const uri = /^at:\/\/([^/]+)\/(app\.bsky\.feed\.post|app\.zeens\.post|social\.grain\.photo)\/([\w.:-]+)$/.exec(value);
-  if (uri) return { actor: uri[1], collection: uri[2], rkey: uri[3] };
+  if (uri && /^(?:did:(?:web|plc):)?[a-zA-Z0-9.:%-]+$/.test(uri[1]))
+    return { actor: uri[1], collection: uri[2], rkey: uri[3] };
   try {
     const url = new URL(value);
     const post = /^\/profile\/([^/]+)\/post\/([\w.:-]+)\/?$/.exec(url.pathname);
@@ -27,12 +30,15 @@ export function publicationRef(input) {
 }
 
 function imageEntries(value, view) {
+  if (value.$type === "social.grain.photo") {
+    return [{ item: { image: value.photo, alt: value.alt }, index: 0, selector: "/photo" }];
+  }
   const embed = value.embed;
   const withMedia = embed?.$type === "app.bsky.embed.recordWithMedia";
   const media = withMedia ? embed.media : embed;
   const preview = withMedia ? view?.media : view;
   const path = withMedia ? "/embed/media" : "/embed";
-  if (media?.$type === "app.bsky.embed.images") {
+  if (media?.$type === "app.bsky.embed.images" && Array.isArray(media.images)) {
     return (media.images || []).map((item, index) => ({
       item,
       index,
@@ -40,37 +46,56 @@ function imageEntries(value, view) {
       preview: preview?.images?.[index]?.thumb,
     }));
   }
-  if (media?.$type === "app.bsky.embed.gallery") {
+  if (media?.$type === "app.bsky.embed.gallery" && Array.isArray(media.items)) {
     return (media.items || []).flatMap((item, index) =>
-      item.$type === "app.bsky.embed.gallery#image"
+      item?.$type === "app.bsky.embed.gallery#image"
         ? [{ item, index, selector: `${path}/items/${index}/image`, preview: preview?.items?.[index]?.thumbnail }]
         : [],
     );
   }
-  if (value.$type === "social.grain.photo") {
-    return [{ item: { image: value.photo, alt: value.alt }, index: 0, selector: "/photo" }];
-  }
   return [];
 }
 
-export function publicationImages({ uri, cid, record, value = record, embed }, pds) {
+export function publicationImages({ uri, cid, record, value = record, embed, author }, pds) {
   const owner = /^at:\/\/(did:[^/]+)\//.exec(uri)?.[1];
   if (!owner || !cid || !value) return [];
   const collection = uri.split("/")[3];
+  if (![POST, ZEENS, "social.grain.photo"].includes(collection) || (value.$type && value.$type !== collection))
+    return [];
   return imageEntries(value, embed).flatMap(({ item, index, selector, preview }) => {
-    const blob = blobCid(item.image);
+    const blob = blobCid(item?.image);
     if (!blob) return [];
     return [
       {
         target: { source: uri, revision: cid, selector, blobCid: blob, blobOwner: owner, adapter: `${collection}@1` },
         index,
+        author: author?.handle || owner,
         film: value["app.zeens.film"] === 1,
         alt: typeof item.alt === "string" ? item.alt : "",
         caption: typeof value.text === "string" ? value.text : "",
-        preview: preview?.startsWith("https://") ? preview : pds && publicBlobUrl(pds, owner, item.image),
+        preview:
+          typeof preview === "string" && preview.startsWith("https://")
+            ? preview
+            : pds && publicBlobUrl(pds, owner, item.image),
       },
     ];
   });
+}
+
+export function postImages(post) {
+  const quote =
+    post.embed?.$type === "app.bsky.embed.recordWithMedia#view"
+      ? post.embed.record?.record
+      : post.embed?.$type === "app.bsky.embed.record#view"
+        ? post.embed.record
+        : null;
+  const images = publicationImages(post);
+  if (quote?.$type === "app.bsky.embed.record#viewRecord") {
+    for (const image of publicationImages({ ...quote, embed: quote.embeds?.[0] })) {
+      images.push({ ...image, quoted: true });
+    }
+  }
+  return images;
 }
 
 async function readPublication(ref) {
@@ -81,21 +106,11 @@ async function readPublication(ref) {
     const response = await appView("app.bsky.feed.getPosts", { uris: uri });
     const post = response.posts?.find((entry) => entry.uri === uri);
     if (!post) return [];
-    const quote =
-      post.embed?.$type === "app.bsky.embed.recordWithMedia#view"
-        ? post.embed.record?.record
-        : post.embed?.$type === "app.bsky.embed.record#view"
-          ? post.embed.record
-          : null;
-    const quotedImages =
-      quote?.$type === "app.bsky.embed.record#viewRecord"
-        ? publicationImages({ ...quote, embed: quote.embeds?.[0] })
-        : [];
-    return [...publicationImages(post), ...quotedImages];
+    return postImages(post);
   }
   const pds = await resolvePds(did);
   const record = await new PublicRepoClient(pds).get({ repo: did, collection, rkey });
-  if (!record) return [];
+  if (record?.uri !== uri) return [];
   return publicationImages(record, pds);
 }
 
@@ -113,7 +128,7 @@ export async function browsePublications(actor, cursor) {
   const posts = new Map(
     (response.feed || []).filter(({ post }) => post.author?.did === actor).map(({ post }) => [post.uri, post]),
   );
-  return { images: [...posts.values()].flatMap((post) => publicationImages(post)), cursor: response.cursor };
+  return { images: [...posts.values()].flatMap(postImages), cursor: response.cursor };
 }
 
 function metadataFields(value, film = false) {
@@ -127,27 +142,47 @@ function metadataFields(value, film = false) {
   };
 }
 
+// Keep private paths, coordinates and free-form location fields out of imports.
+export function safePhotoValue(value) {
+  return !/(?:file:|(?:^|\s)(?:~?\/|[a-z]:\\)|\b(?:latitude|longitude|gps|lat|lng|lon|location)\b|[+-]?\d{1,3}\.\d+\s*[, ]\s*[+-]?\d{1,3}\.\d+)/i.test(
+    value,
+  );
+}
+
 export function publicationSuggestions(image, sidecars) {
+  const matching = sidecars.filter(({ value }) => value?.post === image.target.source);
+  const scan =
+    image.film ||
+    matching.some(({ value }) => value.$type === "app.zeens.postMeta" && value.film) ||
+    /(?:^|[|\n])\s*(?:film(?: stock)?\s*[:=]|🎞)/iu.test(image.caption);
+  const exifFields = (exif) => {
+    const fields = metadataFields(exif);
+    return scan ? { scanner: fields.camera } : fields;
+  };
   const suggestions = [];
   function add(fields, record, method, scope, excerpt) {
     for (const [field, raw] of Object.entries(fields)) {
       if (!["number", "string"].includes(typeof raw)) continue;
       const value = String(raw).trim();
-      if (value && value.length <= 256) suggestions.push({ field, value, record, method, scope, excerpt });
+      if (value && value.length <= 256 && safePhotoValue(value))
+        suggestions.push({
+          field,
+          value,
+          record,
+          method,
+          scope,
+          excerpt,
+          confidence: method === "caption" ? "Tentative" : "Structured",
+        });
     }
   }
-  for (const { uri, value } of sidecars) {
-    if (value.post !== image.target.source) continue;
+  for (const { uri, value } of matching) {
     if (value.$type === "blue.flashes.photo.exif" && value.imageIndex === image.index) {
-      add(metadataFields(value), uri, "flashes-exif", "Image position");
+      add(exifFields(value), uri, "flashes-exif", "Image position");
     }
     if (value.$type === "app.zeens.postMeta") {
       const exif = value.images?.[image.index]?.exif || (image.index === 0 ? value.exif : null);
-      if (exif) {
-        const fields = metadataFields(exif);
-        if (value.film || image.film) add({ scanner: fields.camera }, uri, "zeens-exif", "Image position");
-        else add(fields, uri, "zeens-exif", "Image position");
-      }
+      if (exif) add(exifFields(exif), uri, "zeens-exif", "Image position");
       if (value.film) add(metadataFields(value.film, true), uri, "zeens-film", "Entire post");
     }
   }
@@ -186,7 +221,10 @@ export async function loadPublicationSuggestions(image) {
   const repo = new PublicRepoClient(pds);
   const read = async (collection, key) => {
     try {
-      return await repo.get({ repo: actor, collection, rkey: key });
+      const record = await repo.get({ repo: actor, collection, rkey: key, signal: AbortSignal.timeout(15000) });
+      if (record?.uri !== `at://${actor}/${collection}/${key}` || record.value?.$type !== collection)
+        throw new Error("Metadata does not match its source.");
+      return record;
     } catch (error) {
       if (error.status !== 400 && error.status !== 404) throw error;
       return null;

@@ -14,6 +14,7 @@ Use these guides when the desired outcome is already known:
 - [Log completed development and scanning](./log-completed-processing.md)
 - [Plan film development and print exposures](./plan-darkroom-processing.md)
 - [Import `.frames` files](./import-frames-files.md)
+- [Link published photos](./link-published-photos.md)
 - [Record push and pull processing](./record-push-pull-processing.md)
 - [Write and apply batch rules](./write-batch-rules.md)
 - [Generate alt text and scene graphs](./generate-image-descriptions.md)

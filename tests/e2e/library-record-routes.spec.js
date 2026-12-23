@@ -502,7 +502,6 @@ test("batch .frames import links rolls, proposes shoots, and keeps coordinates p
 });
 
 test("links one Bluesky image and reviews its metadata without uploading to Grain", async ({ page, request }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
   const source = `at://${REPO}/app.bsky.feed.post/linked-photo`;
   const revision = "bafyreiazi3lcpaynnoyx62y6xgt7ky5bgcnhfzz2soay3mkcpdjy6ffexm";
@@ -559,7 +558,13 @@ test("links one Bluesky image and reviews its metadata without uploading to Grai
     page.waitForResponse((response) => response.url().includes("app.bsky.feed.getPosts")),
     picker.getByRole("button", { name: "Find photos" }).click(),
   ]);
-  await picker.getByRole("checkbox", { name: "Second negative" }).check();
+  const second = picker.getByRole("checkbox", { name: "Second negative" });
+  await second.focus();
+  await second.press("Space");
+  await expect(second).toBeChecked();
+  await page.screenshot({ path: test.info().outputPath("linked-photos.png") });
+  await expect(picker.getByText(REPO, { exact: true })).toHaveCount(2);
+  expect(await picker.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   await picker.getByRole("button", { name: "Link selected photos" }).click();
   await expect(picker).toBeHidden();
   const records = await listRecords(request, "app.graycard.photo.link");
@@ -602,9 +607,29 @@ test("links one Bluesky image and reviews its metadata without uploading to Grai
     "manual",
   ]);
 
+  await picker.getByRole("button", { name: "Review metadata" }).click();
+  await expect(review.getByRole("textbox", { name: "Developer" })).toHaveValue("HC-110");
+  await expect(review.getByText(/Conflicting values/)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("metadata-review.png") });
+  await review.getByRole("button", { name: "Cancel" }).click();
   posts = [];
   await picker.getByRole("button", { name: "Show image" }).click();
   await expect(picker.getByText("This image is unavailable at its source.")).toBeVisible();
+  await picker.getByRole("button", { name: "Relink", exact: true }).click();
+  const relink = page.getByRole("dialog", { name: "Relink photo", exact: true });
+  posts = [{ ...post, uri: source + "-replacement" }];
+  await relink.getByRole("textbox").fill(source + "-replacement");
+  await relink.getByRole("textbox").press("Enter");
+  await relink.getByRole("radio", { name: "First negative" }).check();
+  await relink.getByRole("button", { name: "Confirm replacement" }).click();
+  await expect(relink).toBeHidden();
+  const replaced = await listRecords(request, "app.graycard.photo.link");
+  expect(replaced).toHaveLength(1);
+  expect(replaced[0].value).toMatchObject({
+    target: { source: source + "-replacement", selector: "/embed/images/0/image" },
+    metadata: { developer: "HC-110" },
+    fieldProvenance: corrected[0].value.fieldProvenance,
+  });
   await picker.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "← All sessions", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search sessions" }).fill("HC-110");
@@ -618,4 +643,67 @@ test("links one Bluesky image and reviews its metadata without uploading to Grai
     .click();
   await expect(picker.getByRole("link", { name: "Open source" })).toHaveCount(0);
   expect(await listRecords(request, "app.graycard.photo.link")).toHaveLength(0);
+});
+
+test("reviews Zeens metadata, preserves Grain records, and finds the linked shoot by camera", async ({
+  page,
+  request,
+}) => {
+  const blob = {
+    $type: "blob",
+    ref: { $link: "bafyreierd2eq5owemvib74jdkeaddukq6du3lmjlxurvdmrmesr2xsoyhu" },
+    mimeType: "image/jpeg",
+    size: 42,
+  };
+  const createdAt = "2026-09-20T14:00:00.000Z";
+  const grain = { $type: "social.grain.photo", photo: blob, alt: "Previous photo", createdAt };
+  const grainUri = await createRecord(request, grain.$type, "previous", grain);
+  const capture = { $type: "app.graycard.photo.capture", photo: grainUri, createdAt };
+  await createRecord(request, capture.$type, "original", capture);
+  const original = await listRecords(request, capture.$type);
+  const post = {
+    $type: "app.zeens.post",
+    createdAt,
+    "app.zeens.v": 1,
+    embed: { $type: "app.bsky.embed.images", images: [{ image: blob, alt: "Zeens print" }] },
+  };
+  const source = await createRecord(request, post.$type, "print", post);
+  await createRecord(request, "app.zeens.postMeta", "print", {
+    $type: "app.zeens.postMeta",
+    post: source,
+    createdAt,
+    film: { camera: "Konica IIIA", stockName: "HP5" },
+    exif: { model: "Copy stand" },
+    locationLat: 515010000,
+    location: "Private location",
+  });
+  await page.route("https://plc.directory/" + REPO, (route) =>
+    route.fulfill({ json: { service: [{ id: "#atproto_pds", serviceEndpoint: PDS_ORIGIN }] } }),
+  );
+  await login(page);
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
+  await page.getByRole("button", { name: "View", exact: true }).first().click();
+  await page.getByRole("button", { name: "Linked photos", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Linked photos", exact: true });
+  await picker.getByRole("textbox").fill(source);
+  await picker.getByRole("textbox").press("Enter");
+  await picker.getByRole("checkbox", { name: "Zeens print" }).check();
+  await picker.getByRole("button", { name: "Link selected photos" }).click();
+  await expect(picker).toBeHidden();
+  await page.getByRole("button", { name: "Linked photos", exact: true }).click();
+  await picker.getByRole("button", { name: "Review metadata" }).click();
+  const review = page.getByRole("dialog", { name: "Review photo metadata" });
+  await expect(review.getByRole("textbox", { name: "Camera", exact: true })).toHaveValue("");
+  await expect(review.getByText(/Entire post · Zeens film metadata/).first()).toBeVisible();
+  await review.getByRole("button", { name: "Use Konica IIIA" }).click();
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(review).toBeHidden();
+  const [link] = await listRecords(request, "app.graycard.photo.link");
+  expect(link.value.metadata).toEqual({ camera: "Konica IIIA" });
+  expect(JSON.stringify(link)).not.toMatch(/515010000|Private location|Copy stand|HP5/);
+  expect(await listRecords(request, capture.$type)).toEqual(original);
+  await picker.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "← All sessions", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search sessions" }).fill("Konica IIIA");
+  await expect(page.getByRole("button", { name: /Capture .*Fixture photo walk/ })).toBeVisible();
 });

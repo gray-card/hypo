@@ -6,6 +6,7 @@ import {
   publicationSuggestions,
   lookupPublication,
   photoPublicationUrl,
+  safePhotoValue,
 } from "../externalPhotos.js";
 import "./photoLinks.css";
 
@@ -59,7 +60,10 @@ function reviewMetadata(link, image, services, refresh) {
       const assertedAt = new Date().toISOString();
       for (const [key, { input, suggested, originalValue }] of inputs) {
         const value = input.value.trim();
+        if (!safePhotoValue(value) && value !== originalValue)
+          throw new Error("Remove locations and local paths before saving public metadata.");
         const selected = suggested.get(value);
+        const source = selected || suggested.values().next().value;
         if (value === originalValue && !selected) continue;
         if (!value) {
           delete metadata[key];
@@ -68,12 +72,12 @@ function reviewMetadata(link, image, services, refresh) {
         const field = `/metadata/${key}`;
         const valueDigest = await digestProvenanceValue(value);
         metadata[key] = value;
-        const evidence = selected
+        const evidence = source
           ? [
               {
                 kind: "record",
-                record: selected.record,
-                digest: await suggestionDigest(selected),
+                record: source.record,
+                digest: await suggestionDigest(source),
               },
             ]
           : [];
@@ -84,19 +88,16 @@ function reviewMetadata(link, image, services, refresh) {
             source: selected ? "reconciled" : "manual",
             assertedAt,
             assertedBy: services.actor,
-            ...(selected ? { method: `${selected.method} (${selected.scope})`, evidence } : {}),
+            ...(source ? { method: `${source.method} (${source.scope})`, evidence } : {}),
           },
         };
         // Keep earlier assertions so an edit does not overwrite its upstream evidence.
+        const latest = [...fieldProvenance].reverse().find((entry) => entry.field === field);
         if (
-          !fieldProvenance.some(
-            (entry) =>
-              entry.field === field &&
-              entry.valueDigest === valueDigest &&
-              entry.provenance.source === candidate.provenance.source &&
-              entry.provenance.method === candidate.provenance.method &&
-              entry.provenance.evidence?.[0]?.digest === evidence[0]?.digest,
-          )
+          latest?.valueDigest !== valueDigest ||
+          latest.provenance.source !== candidate.provenance.source ||
+          latest.provenance.method !== candidate.provenance.method ||
+          latest.provenance.evidence?.[0]?.digest !== evidence[0]?.digest
         )
           fieldProvenance.push(candidate);
       }
@@ -119,6 +120,14 @@ function reviewMetadata(link, image, services, refresh) {
         const originalValue = link.value.metadata?.[key] || "";
         if (!suggestions.length && !originalValue) continue;
         const input = el("input", { type: "text", value: originalValue, maxlength: "256" });
+        const changed = el("p", { class: "muted small", role: "status" });
+        function showChange() {
+          changed.textContent =
+            input.value.trim() === originalValue
+              ? ""
+              : [originalValue || "Empty", input.value.trim() || "Remove value"].join(" → ");
+        }
+        input.addEventListener("input", showChange);
         const suggested = new Map();
         inputs.set(key, { input, originalValue, suggested });
         const effective =
@@ -128,12 +137,16 @@ function reviewMetadata(link, image, services, refresh) {
           });
         const upstream = [...(link.value.fieldProvenance || [])]
           .reverse()
-          .find((item) => item.field === `/metadata/${key}` && item.provenance.source === "reconciled");
+          .find((item) => item.field === `/metadata/${key}` && item.provenance.evidence?.[0]?.digest);
         const previousDigest = upstream?.provenance.evidence?.[0]?.digest;
         const sourceChanged = !result.incomplete && previousDigest && !sourceDigests.has(previousDigest);
         sections.push(
           el("section", { class: "linked-photo-review-field" }, [
             field(label, input),
+            changed,
+            new Set([originalValue, ...suggestions.map((item) => item.value)].filter(Boolean)).size > 1
+              ? el("p", { class: "small" }, "Conflicting values. Choose one or enter a correction.")
+              : null,
             effective?.state === "direct"
               ? el("p", { class: "muted small" }, effective.provenance.method || "Photographer entry")
               : null,
@@ -147,6 +160,8 @@ function reviewMetadata(link, image, services, refresh) {
             ...suggestions.map((candidate) =>
               el("div", { class: "linked-photo-suggestion" }, [
                 el("p", { class: "muted small" }, [
+                  candidate.confidence,
+                  " · ",
                   candidate.scope,
                   " · ",
                   SOURCE_LABELS[candidate.method] || candidate.method,
@@ -158,8 +173,10 @@ function reviewMetadata(link, image, services, refresh) {
                     type: "button",
                     class: "ghost small-btn",
                     onclick: () => {
+                      suggested.clear();
                       suggested.set(candidate.value, candidate);
                       input.value = candidate.value;
+                      showChange();
                       input.focus();
                     },
                   },
@@ -177,7 +194,12 @@ function reviewMetadata(link, image, services, refresh) {
     });
 }
 
-export function openPhotoLinks(subject, services) {
+function imageLabel(target) {
+  const position = target.selector.match(/\/(?:items|images)\/(\d+)\//);
+  return position ? "Image " + (Number(position[1]) + 1) : "Photo";
+}
+
+export function openPhotoLinks(subject, services, replacement = null) {
   const input = el("input", {
     type: "text",
     placeholder: "https://bsky.app/profile/…/post/…",
@@ -192,7 +214,7 @@ export function openPhotoLinks(subject, services) {
   let loading = false;
 
   function renderChoices() {
-    const saved = services.links(subject);
+    const saved = services.links(subject).filter((link) => link.uri !== replacement?.link.uri);
     const bySource = new Map();
     for (const { target } of loaded.values()) {
       if (!bySource.has(target.source)) bySource.set(target.source, []);
@@ -206,16 +228,23 @@ export function openPhotoLinks(subject, services) {
     );
     grid.replaceChildren(
       ...[...loaded].map(([key, image]) => {
-        const exists = linkedKeys.has(key);
-        const checkbox = el("input", { type: "checkbox", "aria-label": image.alt || `Image ${image.index + 1}` });
-        checkbox.checked = exists || selected.has(key);
+        const exists = linkedKeys.has(key) || (replacement && key === photoTargetKey(replacement.link.value.target));
+        const checkbox = el("input", {
+          type: replacement ? "radio" : "checkbox",
+          name: "publication-image",
+          "aria-label": image.alt || `Image ${image.index + 1}`,
+        });
+        if (exists) selected.delete(key);
+        checkbox.checked = (!replacement && exists) || selected.has(key);
         checkbox.disabled = exists;
         checkbox.addEventListener("change", () => {
+          if (replacement) selected.clear();
           if (checkbox.checked) selected.set(key, image);
           else selected.delete(key);
         });
         return el("label", { class: "linked-photo-choice" }, [
           thumbnail(image),
+          el("small", {}, [image.quoted ? "Quoted · " : "", image.author]),
           el("span", {}, [checkbox, exists ? "Linked" : `Image ${image.index + 1}`]),
         ]);
       }),
@@ -254,6 +283,8 @@ export function openPhotoLinks(subject, services) {
         return el("div", { class: "linked-photo-row" }, [
           preview,
           el("div", {}, [
+            el("strong", {}, imageLabel(target) + " · " + target.blobOwner),
+            " ",
             url
               ? el("a", { href: url, target: "_blank", rel: "noreferrer" }, "Open source")
               : el("span", { class: "muted small" }, "Unsupported photo source"),
@@ -291,6 +322,23 @@ export function openPhotoLinks(subject, services) {
                   },
                 },
                 "Review metadata",
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "ghost small-btn",
+                  onclick: () => {
+                    openPhotoLinks(subject, services, {
+                      link,
+                      refresh: async () => {
+                        await renderLinks();
+                        renderChoices();
+                      },
+                    });
+                  },
+                },
+                "Relink",
               ),
               el(
                 "button",
@@ -335,6 +383,16 @@ export function openPhotoLinks(subject, services) {
       if (mode !== "more") {
         for (const key of loaded.keys()) if (!selected.has(key)) loaded.delete(key);
       }
+      // A refreshed post may have reordered or replaced images. Discard stale
+      // selections from that publication before offering the current positions.
+      const sources = new Set(result.images.map((image) => image.target.source));
+      for (const [key, image] of loaded) {
+        if (sources.has(image.target.source)) {
+          loaded.delete(key);
+          if (selected.has(key) && !result.images.some((item) => photoTargetKey(item.target) === key))
+            selected.delete(key);
+        }
+      }
       for (const image of result.images) loaded.set(photoTargetKey(image.target), image);
       cursor = result.cursor;
       more.hidden = !cursor;
@@ -353,11 +411,19 @@ export function openPhotoLinks(subject, services) {
       void load("paste");
     }
   });
-  void renderLinks();
+  if (!replacement) void renderLinks();
   return openModal(
-    "Linked photos",
+    replacement ? "Relink photo" : "Linked photos",
     [
-      linked,
+      replacement
+        ? el(
+            "p",
+            {},
+            "Choose a replacement for " +
+              imageLabel(replacement.link.value.target) +
+              ". Your reviewed metadata will stay with this link.",
+          )
+        : linked,
       el("p", { class: "muted small" }, "Photo links are saved to your public Hypo records."),
       el("div", { class: "row wrap linked-photo-controls" }, [
         input,
@@ -370,6 +436,13 @@ export function openPhotoLinks(subject, services) {
     ],
     async () => {
       if (!selected.size) throw new Error("Choose at least one photo.");
+      if (replacement) {
+        const image = selected.values().next().value;
+        await services.relink(replacement.link, image.target);
+        await services.refresh();
+        await replacement.refresh();
+        return;
+      }
       try {
         for (const [key, { target }] of selected) {
           await services.save({ subject, target, createdAt: new Date().toISOString() });
@@ -381,6 +454,6 @@ export function openPhotoLinks(subject, services) {
         renderChoices();
       }
     },
-    { wide: true, saveLabel: "Link selected photos", cancelLabel: "Close" },
+    { wide: true, saveLabel: replacement ? "Confirm replacement" : "Link selected photos", cancelLabel: "Close" },
   );
 }

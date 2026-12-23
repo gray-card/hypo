@@ -27,6 +27,7 @@ const sidebars = {
         "how-to/log-completed-processing",
         "how-to/plan-darkroom-processing",
         "how-to/import-frames-files",
+        "how-to/link-published-photos",
         "how-to/record-push-pull-processing",
         "how-to/write-batch-rules",
         "how-to/generate-image-descriptions",

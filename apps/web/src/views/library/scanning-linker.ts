@@ -83,6 +83,17 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
               thumb,
               el("span", {}, `Frame ${exposure.value.frameNumber ?? "—"}`),
             ]),
+            services.managePhotoLinks
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "ghost small-btn",
+                    onclick: () => services.managePhotoLinks?.(exposure.uri),
+                  },
+                  "Linked photos",
+                )
+              : null,
             el(
               "button",
               {

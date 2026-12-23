@@ -54,3 +54,24 @@
 .linked-photo-suggestion p {
   margin-block: 0.2rem;
 }
+
+.linked-photo-row > div,
+.linked-photo-choice,
+.linked-photo-review-field {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.linked-photo-choice:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.linked-photo-choice small {
+  color: var(--muted);
+}
+
+.linked-photo-review-field + .linked-photo-review-field {
+  border-top: 1px solid var(--border);
+  margin-top: 0.75rem;
+}

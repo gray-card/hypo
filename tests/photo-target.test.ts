@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { photoLinkRecordKey, reconcilePhotoTarget } from "@hypo/domain";
-import { publicationImages, publicationRef, publicationSuggestions } from "../src/externalPhotos.js";
+import pins from "./fixtures/photo-source-schemas.json";
+import {
+  postImages,
+  safePhotoValue,
+  publicationImages,
+  publicationRef,
+  publicationSuggestions,
+} from "../src/externalPhotos.js";
 import fixture from "../fixtures/records/photo-link.json";
 
 const { target, subject } = fixture;
@@ -106,5 +113,120 @@ describe("external photo targets", () => {
     expect(publicationSuggestions(image, [{ uri: "at://example", value: { ...value, imageIndex: 1 } }])).toMatchObject([
       { field: "iso", value: "400", scope: "Image position" },
     ]);
+  });
+});
+
+describe("publication adapters", () => {
+  const blob = { ref: { $link: target.blobCid }, mimeType: "image/jpeg", size: 100 };
+  const embed = { $type: "app.bsky.embed.images", images: [{ image: blob }] };
+
+  it("keeps the DID and exact occurrence when a handle changes", async () => {
+    const post = { uri: target.source, cid: target.revision, record: { embed } };
+    const [before, after] = ["old.test", "new.test"].map(
+      (handle) => publicationImages({ ...post, author: { handle } })[0],
+    );
+    expect(before.target).toEqual(after.target);
+    expect(await photoLinkRecordKey(before.target, subject)).toEqual(await photoLinkRecordKey(after.target, subject));
+    expect(reconcilePhotoTarget(before.target, [{ ...after.target, blobCid: target.revision }])).toEqual({
+      state: "unavailable",
+    });
+  });
+
+  it("keeps the quoted author, record, preview, and selector distinct", () => {
+    const uri = "at://did:plc:second/app.bsky.feed.post/quoted";
+    const images = postImages({
+      uri: target.source,
+      cid: target.revision,
+      record: {
+        embed: { $type: "app.bsky.embed.recordWithMedia", media: embed },
+      },
+      embed: {
+        $type: "app.bsky.embed.recordWithMedia#view",
+        record: {
+          record: {
+            $type: "app.bsky.embed.record#viewRecord",
+            uri,
+            cid: target.revision,
+            value: { embed },
+            author: { handle: "second.test" },
+            embeds: [{ images: [{ thumb: "https://cdn.test/image" }] }],
+          },
+        },
+      },
+    });
+    expect(images).toMatchObject([
+      { target: { source: target.source, selector: "/embed/media/images/0/image" } },
+      {
+        quoted: true,
+        author: "second.test",
+        preview: "https://cdn.test/image",
+        target: { source: uri, blobOwner: "did:plc:second", selector: "/embed/images/0/image" },
+      },
+    ]);
+  });
+
+  it("maps standalone Zeens images and first-image EXIF using the pinned sidecar schema", () => {
+    const source = target.source.replace("app.bsky.feed.post", "app.zeens.post");
+    const value = {
+      $type: "app.zeens.post",
+      "app.zeens.v": 1,
+      createdAt: fixture.createdAt,
+      embed: { ...embed, images: [{ image: blob }, { image: blob }] },
+    };
+    const metadata = {
+      $type: "app.zeens.postMeta",
+      post: source,
+      createdAt: fixture.createdAt,
+      exif: { make: "Nikon", model: "Z6", aperture: "f/2", shutter: "1/250s" },
+      locationLat: 1234,
+      images: [{}, { exif: { lens: "50mm", iso: 800 }, location: "private" }],
+    };
+    for (const record of [value, metadata]) {
+      const pin = pins[record.$type as keyof typeof pins];
+      expect(pin.cid).toMatch(/^bafy/);
+      for (const key of Object.keys(record).filter((key) => key !== "$type"))
+        expect(Object.keys(pin.fields.main)).toContain(key);
+    }
+    const images = publicationImages({ uri: source, cid: target.revision, value }, "https://repo.test");
+    const sidecars = [{ uri: source.replace("post/", "postMeta/"), value: metadata }];
+    expect(images[0].preview).toContain(target.blobCid);
+    expect(publicationSuggestions(images[0], sidecars).map((s) => s.value)).toEqual(["Nikon Z6", "f/2", "1/250s"]);
+    expect(publicationSuggestions(images[1], sidecars).map((s) => s.value)).toEqual(["50mm", "800"]);
+  });
+
+  it("distinguishes Flashes decimal EXIF from film capture data and excludes private caption details", () => {
+    const image = {
+      target,
+      index: 1,
+      caption: "Film: Delta 100 | Lens: /Users/me/private.jpg | Camera: X GPS 51.1, 0.2",
+    };
+    const value = {
+      $type: "blue.flashes.photo.exif",
+      post: target.source,
+      createdAt: fixture.createdAt,
+      imageIndex: 1,
+      make: "Fuji",
+      model: "X",
+      fNumber: "5.6",
+      exposureTime: "0.01",
+    };
+    expect(pins["blue.flashes.photo.exif"].fields.main).toMatchObject({
+      fNumber: "string",
+      exposureTime: "string",
+      imageIndex: "integer",
+    });
+    const sidecars = [{ uri: target.source.replace("app.bsky.feed.post", "blue.flashes.photo.exif") + "-1", value }];
+    expect(publicationSuggestions(image, sidecars)).toMatchObject([
+      { field: "scanner", value: "Fuji X" },
+      { field: "filmStock", value: "Delta 100", confidence: "Tentative", scope: "Entire post" },
+    ]);
+    expect(publicationSuggestions({ ...image, caption: "" }, sidecars).map((s) => s.value)).toEqual([
+      "Fuji X",
+      "5.6",
+      "0.01",
+    ]);
+    expect(safePhotoValue("file:///Users/private.jpg")).toBe(false);
+    expect(safePhotoValue("51.501, -0.127")).toBe(false);
+    expect(safePhotoValue("50mm f/1.4")).toBe(true);
   });
 });

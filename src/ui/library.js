@@ -3,6 +3,7 @@ import { photoLinkRecordKey } from "@hypo/domain";
 import {
   NS,
   loadStore,
+  prepareRecordWrite,
   saveRecord,
   deleteRecord,
   catalogLabel,
@@ -15,6 +16,7 @@ import {
   matchGear,
   saveWorkflowTemplate,
 } from "../graycard.js";
+import { validateSchemaRecordForWrite } from "../schemaRuntime.js";
 import { splitRollFromStockpile } from "../filmReserve.js";
 import { el, toast, isAdvanced, autocomplete, openModal, showView } from "./dom.js";
 import { locationField } from "./mapView.js";
@@ -400,7 +402,7 @@ async function managePhotoLinks(subject) {
   const collection = NS.photo.link;
   const links = () => context.store.recordsByCollection[collection] || [];
   const reload = async () => {
-    context.store = await loadStore(context.agent, context.did);
+    context.store = await loadStore(context.agent, context.did, { refreshCollections: [collection] });
   };
   openPhotoLinks(subject, {
     actor: context.did,
@@ -420,6 +422,39 @@ async function managePhotoLinks(subject) {
         }
         throw error;
       }
+    },
+    relink: async (link, target) => {
+      const client = repoClient(context.agent);
+      const repo = context.did;
+      const rkey = await photoLinkRecordKey(target, subject);
+      // Changing the occurrence changes the deterministic key. Create and
+      // delete under one repo commit so neither half can succeed alone.
+      const latest = await client.getLatestCommit({ did: repo });
+      const current = await client.get({ repo, collection, rkey: link.rkey });
+      if (current.cid !== link.cid) throw new Error("This link changed. Refresh the library before relinking.");
+      const value = await prepareRecordWrite(
+        collection,
+        {
+          ...link.value,
+          target,
+          updatedAt: new Date().toISOString(),
+        },
+        link,
+      );
+      await client.applyWrites({
+        repo,
+        swapCommit: latest.cid,
+        validate: false,
+        writes: [
+          {
+            $type: "com.atproto.repo.applyWrites#create",
+            collection,
+            rkey,
+            value: validateSchemaRecordForWrite(collection, value),
+          },
+          { $type: "com.atproto.repo.applyWrites#delete", collection, rkey: link.rkey },
+        ],
+      });
     },
     remove: (link) => deleteRecord(context.agent, context.did, link.uri, link.cid),
   });
