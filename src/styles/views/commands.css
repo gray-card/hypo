@@ -11,13 +11,6 @@
   align-items: center;
   gap: 7px;
 }
-button.primary-glow,
-.modal-actions button:not(.ghost):not(.danger-solid) {
-  box-shadow: none;
-}
-button:not(.ghost):not(.danger-solid):not(.tab-btn):hover {
-  box-shadow: none;
-}
 
 /* command palette */
 .palette-overlay {

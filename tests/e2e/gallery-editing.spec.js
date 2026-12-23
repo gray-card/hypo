@@ -626,6 +626,9 @@ test("photo captions, optional badges, and EXIF values keep aligned rows after e
   await expect(page.locator('#photos .photo-card[data-frame="2"] .badge')).toHaveText(["alt"]);
   await checkAlignment();
   await expect(page.locator("#gallery-coverage-summary")).toContainText("3 with alt text");
+  await page.getByRole("button", { name: "List view" }).click();
+  await page.locator('#photos .photo-card[data-frame="3"] .exif-readout').click();
+  await expect(fields.getByLabel("Alt text")).toHaveValue(/^Evening light/);
 });
 
 test("gallery covers are square and a single photo opens for editing on desktop", async ({ page }) => {
@@ -685,6 +688,7 @@ test("gallery covers are square and a single photo opens for editing on desktop"
   }
   await editor.getByRole("button", { name: "Back to photos" }).click();
   await page.getByRole("button", { name: "List view" }).click();
-  await card.locator(".exif-readout").click();
+  await expect(card.locator(".exif-readout")).toBeHidden();
+  await card.locator(".photo-caption").click();
   await expect(editor).toBeVisible();
 });
