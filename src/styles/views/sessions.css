@@ -194,9 +194,6 @@
   margin-right: 4px;
   font-weight: 600;
 }
-.session-link-frames {
-  margin-left: auto;
-}
 .session-detail-head h2 {
   margin: 0;
 }
@@ -508,8 +505,7 @@
     width: 100%;
     text-align: center;
   }
-  .session-create-actions > span,
-  .session-create-actions > .session-link-frames {
+  .session-create-actions > span {
     flex-basis: 100%;
   }
 }

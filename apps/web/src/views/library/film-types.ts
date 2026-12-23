@@ -58,6 +58,7 @@ export interface FilmViewServices {
   openCompletedDevelopment?(roll: FilmRecord, onDone: () => void): void;
   editDevelopment?(session: FilmRecord, onDone: () => void): void;
   openScanSession?(roll: FilmRecord, onDone: () => void): void;
+  linkFrames?(roll: FilmRecord, onDone: () => void): void;
   instanceSelect(kind: string, value?: string): HTMLSelectElement;
   instanceThumb(kind: "filmStockpile" | "filmRoll", value: FilmValue): Node;
   instanceLabel(kind: string, value: FilmValue): string;

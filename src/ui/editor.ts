@@ -68,6 +68,7 @@ import {
   getStore as getLibraryStore,
   readLibraryStore,
   reloadLibraryStore,
+  linkGalleryFrames,
   refreshStore,
   openAddGear,
 } from "./library.js";
@@ -801,11 +802,28 @@ export async function openGallery(galleryUri: string): Promise<void> {
     },
     "Select all",
   );
+  const linkFrames = el(
+    "button",
+    {
+      type: "button",
+      class: "ghost small-btn",
+      onclick: () => {
+        if (!requireSavedDrafts("linking frames")) return;
+        const scope = ctx.detail.photos.filter(
+          ({ photo }) => photo.value && (!selected.size || selected.has(photo.uri)),
+        );
+        linkGalleryFrames(scope, () => openGallery(galleryUri));
+      },
+    },
+    "Link frames",
+  );
+  const hasFilmFrames = ctx.store.instance.exposure?.some(({ value }) => value.roll);
   body.append(
     el("div", { class: "row between section-head" }, [
       el("h2", { class: "section" }, `Photos (${photos.length})`),
-      el("div", { class: "row" }, [
+      el("div", { class: "row wrap" }, [
         el("span", { class: "mono muted small", id: "gallery-coverage-summary" }, galleryCoverageSummary()),
+        hasFilmFrames && photos.some(({ photo }) => photo.value) ? linkFrames : null,
         selectAll,
         reorder,
         el("div", { class: "segmented", role: "group", "aria-label": "Photo layout" }, [listSeg, gridSeg]),
@@ -840,6 +858,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
   rules.hidden = true;
   const batchTools = el("div", { id: "gallery-batch-tools" }, [rules]);
   selectionChanged = () => {
+    linkFrames.textContent = selected.size ? `Link frames (${selected.size})` : "Link frames";
     rules.hidden = selected.size === 0;
     rules.open = false;
     rules.querySelector(".batch-preview")!.textContent = "Preview batch changes.";

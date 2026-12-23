@@ -34,7 +34,6 @@ export interface SessionViewServices extends ActivityServices {
   startDevelopment(onDone: () => void): unknown;
   startDigitization(onDone: () => void): unknown;
   finishDigitization(record: LibraryRecord, onDone: () => void): unknown;
-  linkFrames(onDone: () => void): unknown;
 }
 
 const KIND_LABELS: Readonly<Record<SessionKind, string>> = {
@@ -709,11 +708,6 @@ export function renderSessionsView(
           "button",
           { type: "button", class: "ghost small-btn", onclick: () => services.startDigitization(render) },
           "Digitize",
-        ),
-        el(
-          "button",
-          { type: "button", class: "ghost small-btn session-link-frames", onclick: () => services.linkFrames(render) },
-          "Link frames to photos",
         ),
       ]),
     ]),

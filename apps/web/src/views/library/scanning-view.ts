@@ -380,6 +380,12 @@ export function openScanSession(
       }
       if (!inProgress) await services.advanceWorkflowStage?.("digitize", rollUris, sessionUri);
       await services.reloadStore();
+      const justFinished = existing && !value.finishedAt && value.startedAt && finishedAt;
+      const pendingRolls = justFinished
+        ? rollUris.filter((uri) =>
+            services.getStore().instance.exposure?.some(({ value }) => value.roll === uri && !value.photo),
+          )
+        : [];
       toast(
         starting
           ? "Digitization started"
@@ -389,6 +395,13 @@ export function openScanSession(
               ? "Updated digitization session"
               : "Logged digitization session",
         "ok",
+        pendingRolls.length ? 12000 : 2800,
+        pendingRolls.length
+          ? {
+              label: "Link frames",
+              fn: () => openFrameLinker(onDone, services, { rollUris: pendingRolls, unlinkedOnly: true }),
+            }
+          : null,
       );
       onDone?.();
     },

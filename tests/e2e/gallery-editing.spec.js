@@ -67,7 +67,7 @@ test.beforeEach(async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "Photos (3)" })).toBeVisible();
 });
 
-test("photo dates narrow rolls and shoots and a chosen frame links only on save", async ({ page, request }) => {
+async function seedTimedRoll(page, request) {
   const create = async (collection, rkey, value) => {
     const response = await request.post(PDS + "/xrpc/com.atproto.repo.createRecord", {
       data: {
@@ -104,6 +104,43 @@ test("photo dates narrow rolls and shoots and a chosen frame links only on save"
       await create("app.graycard.instance.exposure", "shot", { roll, shoot, takenAt: when, frameNumber: 7 });
   }
   await page.reload();
+  return photo;
+}
+
+test("gallery frame linking respects the selection and saves only reviewed links", async ({ page, request }) => {
+  await expect(page.getByRole("button", { name: "Link frames" })).toHaveCount(0);
+  const photo = await seedTimedRoll(page, request);
+  const linker = page.getByRole("dialog", { name: "Link frames to photos" });
+  await page.getByRole("button", { name: "Link frames", exact: true }).click();
+  await expect(linker).toContainText("Roll 08");
+  await expect(linker).toContainText("3 photos in gallery order");
+  await linker.getByRole("button", { name: "Match by time" }).click();
+  await expect(linker).toContainText("1 pending link");
+  await linker.getByRole("button", { name: "Cancel" }).click();
+  const exposure = "app.graycard.instance.exposure";
+  expect((await record(request, exposure, "shot")).photo).toBeUndefined();
+
+  await page.locator("#photos .photo-select").first().check();
+  await page.getByRole("button", { name: "Link frames (1)" }).click();
+  await linker.getByRole("button", { name: "Link photo" }).click();
+  const picker = page.getByRole("dialog", { name: "Pick the scanned photo" });
+  await expect(picker.locator(".photo-pick")).toHaveCount(1);
+  await picker.getByRole("button", { name: "First frame" }).click();
+  await picker.getByRole("button", { name: "Done" }).click();
+  await linker.getByRole("button", { name: "Save links" }).click();
+  await expect(linker).toBeHidden();
+  expect((await record(request, exposure, "shot")).photo).toBe(photo);
+  await page.goto("/roll/roll-08");
+  const rollDialog = page.getByRole("dialog", { name: /Roll ·/ });
+  await expect(rollDialog).toContainText("First frame");
+  await rollDialog.getByRole("button", { name: "Link frames to photos" }).click();
+  await expect(linker).toContainText("Roll 08");
+  await expect(linker.getByRole("combobox")).toHaveCount(0);
+  await expect(linker.getByRole("button", { name: "Change" })).toBeEnabled();
+});
+
+test("photo dates narrow rolls and shoots and a chosen frame links only on save", async ({ page, request }) => {
+  const photo = await seedTimedRoll(page, request);
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
   const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
   await fields.locator('[data-photo-section="gear"] > summary').click();

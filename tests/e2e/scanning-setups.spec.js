@@ -17,6 +17,23 @@ test.beforeEach(async ({ request }) => {
 });
 
 test("start a digitization, resume after reload and finish the same session", async ({ page, request }) => {
+  const create = async (collection, rkey, value) => {
+    const response = await request.post(`${PDS_ORIGIN}/xrpc/com.atproto.repo.createRecord`, {
+      data: {
+        repo: REPO,
+        collection,
+        rkey,
+        record: { $type: collection, createdAt: "2026-01-01T00:00:00Z", ...value },
+      },
+    });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).uri;
+  };
+  const stock = await create("app.graycard.catalog.filmStock", "stock", { brand: "Kodak", name: "Tri-X 400" });
+  for (const label of ["Winter", "Summer"]) {
+    const roll = await create("app.graycard.instance.filmRoll", label, { label, stock, status: "developed" });
+    await create("app.graycard.instance.exposure", label, { roll, frameNumber: 7 });
+  }
   await page.route("https://public.api.bsky.app/**", (route) =>
     route.fulfill({ json: { did: REPO, handle: "alice.test" } }),
   );
@@ -25,9 +42,11 @@ test("start a digitization, resume after reload and finish the same session", as
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="sessions"]').click();
+  await expect(page.getByRole("button", { name: /Link frames/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Digitize", exact: true }).click();
   const start = page.getByRole("dialog", { name: "Start digitization" });
   await start.getByLabel("Method").selectOption("file-import");
+  await start.getByRole("checkbox", { name: /Winter/ }).check();
   await start.getByText("Process details", { exact: true }).click();
   await start.getByRole("textbox", { name: "Software" }).fill("Fixture importer");
   await expect(start.getByLabel("Finished")).toHaveCount(0);
@@ -39,6 +58,7 @@ test("start a digitization, resume after reload and finish the same session", as
   }
   await start.getByRole("button", { name: "Start digitization" }).click();
   await expect(page.getByText("Digitization in progress")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Link frames/ })).toHaveCount(0);
   const collection = "app.graycard.process.digitizeSession";
   const [active] = await listRecords(request, collection);
   expect(active.value.startedAt).toBeTruthy();
@@ -50,6 +70,11 @@ test("start a digitization, resume after reload and finish the same session", as
   await finish.getByRole("button", { name: "Finish digitization" }).click();
   await expect(finish).toBeHidden();
   await expect(page.getByText("Digitization in progress")).toHaveCount(0);
+  await page.getByRole("button", { name: "Link frames", exact: true }).click();
+  const linker = page.getByRole("dialog", { name: "Link frames to photos" });
+  await expect(linker).toContainText("Winter");
+  await expect(linker).not.toContainText("Summer");
+  await expect(linker).toContainText("Frame 7");
   const saved = await listRecords(request, collection);
   expect(saved).toHaveLength(1);
   expect(saved[0].uri).toBe(active.uri);

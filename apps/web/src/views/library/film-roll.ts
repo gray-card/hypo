@@ -220,19 +220,15 @@ function rollPhotoList(
   const node = el("div", { class: "frame-list" });
   let photosByUri: Map<string, FilmRecord> | null = null;
   const render = async () => {
-    const exposed = new Set(
-      framesForRoll(services.getStore(), roll.uri)
-        .map((exposure) => exposure.value.photo as string | undefined)
-        .filter(Boolean),
-    );
-    const captures = services.getStore().photoCaptureByPhoto || new Map<string, FilmRecord>();
-    const linked = [...captures.entries()]
-      .filter(([uri, capture]) => capture.value.filmRoll === roll.uri && !exposed.has(uri))
-      .sort(
-        (left, right) =>
-          (left[1].value.frameIndex ?? Number.POSITIVE_INFINITY) -
-          (right[1].value.frameIndex ?? Number.POSITIVE_INFINITY),
-      );
+    const store = services.getStore();
+    const byPhoto = new Map<string, number | undefined>();
+    for (const [uri, capture] of store.photoCaptureByPhoto || []) {
+      if (capture.value.filmRoll === roll.uri) byPhoto.set(uri, capture.value.frameIndex);
+    }
+    for (const { value } of framesForRoll(store, roll.uri)) {
+      if (value.photo) byPhoto.set(value.photo, value.frameNumber ?? byPhoto.get(value.photo));
+    }
+    const linked = [...byPhoto].sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity));
     if (!linked.length) {
       node.replaceChildren(el("p", { class: "muted small" }, "No photos tagged to this roll yet."));
       return;
@@ -245,8 +241,7 @@ function rollPhotoList(
       }
     }
     node.replaceChildren();
-    for (const [uri, capture] of linked) {
-      const frameNumber = capture.value.frameIndex;
+    for (const [uri, frameNumber] of linked) {
       const photo = photosByUri.get(uri);
       const thumb = lazyThumbnail(() => (photo ? services.blobUrl(photo.value.photo) : Promise.resolve(null)), {
         className: "roll-photo-thumb",
@@ -457,20 +452,16 @@ export function openRollDetail(
         )
       : null,
   ]);
+  const refreshFrames = () => {
+    frames.render();
+    void rollPhotos.render();
+  };
   const addFrameButton = el(
     "button",
     {
       class: "ghost small-btn",
       type: "button",
-      onclick: () =>
-        openAddFrame(
-          roll,
-          () => {
-            frames.render();
-            void rollPhotos.render();
-          },
-          services,
-        ),
+      onclick: () => openAddFrame(roll, refreshFrames, services),
     },
     [services.icon("plus", 14), el("span", {}, "Add frame")],
   );
@@ -507,9 +498,20 @@ export function openRollDetail(
       processing.node,
       el("h3", { class: "modal-sub" }, "Lifecycle dates (optional)"),
       ...ROLL_LIFECYCLE_DATES.map(([key]) => lifecycleDates[key].wrap),
-      el("h3", { class: "modal-sub" }, "Frames"),
+      el("div", { class: "row between wrap roll-processing-head" }, [
+        el("h3", { class: "modal-sub" }, "Frames"),
+        el("div", { class: "row wrap roll-processing-actions" }, [
+          addFrameButton,
+          services.linkFrames
+            ? el(
+                "button",
+                { type: "button", class: "ghost small-btn", onclick: () => services.linkFrames?.(roll, refreshFrames) },
+                "Link frames to photos",
+              )
+            : null,
+        ]),
+      ]),
       frames.node,
-      el("div", { class: "row" }, [addFrameButton]),
       el("h3", { class: "modal-sub" }, "Photos on this roll"),
       services.managePhotoLinks
         ? el(

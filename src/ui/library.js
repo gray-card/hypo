@@ -502,6 +502,7 @@ function filmViewServices(render = renderLibrary) {
       openManualDevelopment(onDone, activityServices(), { selectedRolls: [roll.uri] }),
     editDevelopment: (session, onDone) => openDevelopmentSession(session, onDone, activityServices()),
     openScanSession: (roll, onDone) => openScanSession(onDone, activityServices(), { selectedRoll: roll.uri }),
+    linkFrames: (roll, onDone) => openFrameLinker(onDone, activityServices(), { rollUris: [roll.uri] }),
     instanceSelect,
     instanceThumb,
     instanceLabel: (kind, value, options = {}) => instanceLabel(kind, value, ctx.store, options),
@@ -800,6 +801,10 @@ function activityServices() {
   };
 }
 
+export function linkGalleryFrames(galleryPhotos, onDone) {
+  return openFrameLinker(onDone, activityServices(), { galleryPhotos });
+}
+
 function sessionViewServices() {
   const services = activityServices();
   const refresh = async (onDone) => {
@@ -840,7 +845,6 @@ function sessionViewServices() {
         ...(services.activeDevelopment() ? {} : { allowResume: false }),
         onDone: () => refresh(onDone),
       }),
-    linkFrames: (onDone) => openFrameLinker(() => refresh(onDone), services),
   };
 }
 

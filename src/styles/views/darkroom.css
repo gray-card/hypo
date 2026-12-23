@@ -239,8 +239,6 @@
   text-overflow: ellipsis;
 }
 .framelink-list {
-  max-height: 320px;
-  overflow: auto;
   margin-top: 8px;
 }
 .framelink-thumb {
