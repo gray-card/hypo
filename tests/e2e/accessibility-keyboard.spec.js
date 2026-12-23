@@ -152,7 +152,7 @@ async function preparePage(page) {
 
 async function openLogin(page) {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Log in with your atmosphere account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Hypo" })).toBeVisible();
 }
 
 async function login(page) {

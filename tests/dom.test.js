@@ -102,6 +102,13 @@ describe("toast", () => {
 });
 
 describe("openModal", () => {
+  it("can confirm a draft without announcing a record save", async () => {
+    const { modal } = openModal("Review", [], () => {}, { saveLabel: "Done", announceSave: false });
+    modal.querySelector("button").click();
+    await vi.waitFor(() => expect(modal.isConnected).toBe(false));
+    expect(document.querySelector(".toast")).toBeNull();
+  });
+
   it("renders title + body and runs onSave on save", async () => {
     const onSave = vi.fn(async () => {});
     openModal("Edit", [el("p", {}, "body")], onSave);

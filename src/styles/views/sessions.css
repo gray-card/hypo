@@ -321,13 +321,13 @@
   padding-top: 8px;
 }
 .session-day-name {
-  color: var(--accent);
+  color: var(--text);
   font: 650 13px/1.2 var(--font-sans);
 }
 .session-day-date {
   margin-top: 3px;
   color: var(--muted);
-  font: 500 11px/1.45 var(--font-mono);
+  font: 500 var(--text-sm)/1.45 var(--font-sans);
 }
 .session-day-list {
   position: relative;
@@ -335,30 +335,20 @@
   flex-direction: column;
   gap: 8px;
 }
-.session-day-list::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 -10px;
-  width: 1px;
-  background: var(--border);
-}
 .session-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 .session-card:hover,
 .session-card:focus-within {
-  border-color: color-mix(in oklab, var(--accent) 54%, var(--border));
+  background: var(--surface);
 }
 .session-card-main {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
+  display: block;
+  font-weight: 400;
   min-width: 0;
   padding: 13px 14px;
   border: 0;
@@ -368,34 +358,6 @@
 }
 .session-card-main:hover {
   background: transparent;
-}
-.session-kind-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  min-height: 30px;
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  color: var(--muted);
-  font: 700 10px/1 var(--font-mono);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-.session-kind-mark.develop,
-.session-kind-mark.print {
-  border-color: color-mix(in oklab, var(--accent) 54%, var(--border));
-  color: var(--accent);
-}
-.session-kind-mark.digitize,
-.session-kind-mark.render {
-  border-color: color-mix(in oklab, var(--ok) 44%, var(--border));
-  color: var(--ok);
-}
-.session-kind-mark.large {
-  width: 58px;
-  min-height: 58px;
-  font-size: 12px;
 }
 .session-card-copy {
   display: flex;
@@ -411,7 +373,8 @@
   max-width: 100%;
   align-self: flex-end;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
@@ -421,26 +384,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.session-subjects.missing {
-  color: var(--danger);
-}
 .session-chips {
   margin-top: 5px;
 }
 .session-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 21px;
-  padding: 2px 7px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
   color: var(--muted);
-  font-size: 10.5px;
-  line-height: 1.2;
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+.session-chip + .session-chip::before {
+  content: "·";
+  margin-inline-end: 7px;
 }
 .session-chip.review {
-  border-color: color-mix(in oklab, var(--danger) 42%, var(--border));
-  color: color-mix(in oklab, var(--danger) 82%, var(--text));
+  color: var(--text);
+}
+.session-detail-head .session-actions {
+  flex-wrap: wrap;
 }
 .session-card-aside {
   display: flex;
@@ -471,7 +431,7 @@
 }
 .session-detail-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 14px 0 22px;
@@ -480,15 +440,13 @@
 .session-detail-time {
   margin: 0 0 3px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 .session-detail-title > p:last-child {
   margin: 5px 0 0;
 }
 @media (max-width: 640px) {
-  .session-hero-copy .view-sub {
-    display: none;
-  }
   .session-action-popover {
     max-width: calc(100vw - 40px);
   }
@@ -600,15 +558,12 @@
     align-items: baseline;
     gap: 7px;
   }
-  .session-day-list::before {
-    display: none;
-  }
   .session-card {
     grid-template-columns: 1fr;
   }
   .session-card-aside {
     min-width: 0;
-    padding: 0 0 12px 66px;
+    padding: 0 0 12px 14px;
   }
   .session-subjects,
   .session-process {
@@ -616,7 +571,7 @@
   }
   .session-detail-head {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .session-detail-head > .session-actions {
     grid-column: 1 / -1;
@@ -634,15 +589,6 @@
 @media (max-width: 460px) {
   .session-date-fields {
     grid-template-columns: 1fr;
-  }
-  .session-card-main {
-    grid-template-columns: 1fr;
-  }
-  .session-kind-mark:not(.large) {
-    width: auto;
-    min-height: 23px;
-    justify-self: start;
-    padding-inline: 7px;
   }
   .session-card-aside {
     padding-left: 12px;

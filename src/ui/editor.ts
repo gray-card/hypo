@@ -941,11 +941,7 @@ function buildGalleryHeader(): HTMLDivElement {
   return el("div", { class: "gallery-header" }, [
     el("div", { class: "view-head" }, [
       title,
-      el(
-        "p",
-        { class: "view-sub muted small" },
-        "Edits stay on this page until you save. Batch actions have a separate Apply and save step.",
-      ),
+      el("p", { class: "view-sub muted small" }, "Save changes to keep edits. Batch actions save separately."),
     ]),
     details,
   ]);

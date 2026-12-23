@@ -53,8 +53,7 @@
   bottom: 0;
   z-index: 35;
   padding: 12px var(--page-gutter) calc(12px + env(safe-area-inset-bottom));
-  background: color-mix(in oklch, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--bg);
   border-top: 1px solid var(--border);
 }
 .save-bar[hidden] {
@@ -93,14 +92,13 @@
 .modal-actions {
   position: sticky;
   z-index: 4;
-  bottom: -22px;
-  margin: 18px -22px -22px;
-  padding: 14px 22px;
+  bottom: calc(-1 * var(--panel-padding));
+  margin: 18px calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding));
+  padding: 14px var(--panel-padding);
   align-items: stretch;
   flex-wrap: wrap;
   border-top: 1px solid var(--border);
-  background: color-mix(in oklab, var(--surface) 94%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--surface);
 }
 .modal-actions > button {
   display: inline-flex;
@@ -136,8 +134,8 @@
     --panel-padding: 16px;
   }
   .topbar {
-    padding: 12px 16px;
-    padding-top: max(12px, env(safe-area-inset-top));
+    padding: 5px var(--page-gutter);
+    padding-top: max(5px, env(safe-area-inset-top));
   }
   .brand-mark {
     font-size: 19px;
@@ -147,9 +145,6 @@
   }
   main {
     padding: var(--page-top-space) var(--page-gutter) 104px;
-  }
-  .card {
-    border-radius: 12px;
   }
   h2,
   .view-title {
@@ -275,15 +270,13 @@ input.invalid:focus {
   margin-top: 7px;
 }
 .badge {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid color-mix(in oklch, var(--accent) 30%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+.badge + .badge::before {
+  content: "·";
+  margin-inline-end: 5px;
 }
 
 /* wikidata/commons type thumbnails */

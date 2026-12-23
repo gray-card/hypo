@@ -27,7 +27,6 @@
   padding: 8px 10px 6px;
   color: var(--muted);
   font-size: 12px;
-  font-family: var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -75,42 +74,6 @@
     top: 60px;
     width: 264px;
     border-radius: var(--radius);
-  }
-}
-
-/* dark mode: account menu matches nav safelight treatment */
-:root[data-theme="dark"] .avatar-btn:hover,
-:root[data-theme="dark"] .avatar-btn[aria-expanded="true"] {
-  background: oklch(0.75 0.155 58 / 0.09);
-  border-color: oklch(0.75 0.155 58 / 0.42);
-  box-shadow: 0 0 22px -4px oklch(0.75 0.155 58 / 0.45);
-}
-:root[data-theme="dark"] .account-menu {
-  background: oklch(0.185 0.007 60 / 0.88);
-  border-color: oklch(0.75 0.155 58 / 0.2);
-  box-shadow:
-    var(--shadow),
-    0 0 36px -10px oklch(0.75 0.155 58 / 0.38);
-}
-:root[data-theme="dark"] .menu-item:hover {
-  background: oklch(0.75 0.155 58 / 0.08);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .avatar-btn:hover,
-  :root:not([data-theme]) .avatar-btn[aria-expanded="true"] {
-    background: oklch(0.75 0.155 58 / 0.09);
-    border-color: oklch(0.75 0.155 58 / 0.42);
-    box-shadow: 0 0 22px -4px oklch(0.75 0.155 58 / 0.45);
-  }
-  :root:not([data-theme]) .account-menu {
-    background: oklch(0.185 0.007 60 / 0.88);
-    border-color: oklch(0.75 0.155 58 / 0.2);
-    box-shadow:
-      var(--shadow),
-      0 0 36px -10px oklch(0.75 0.155 58 / 0.38);
-  }
-  :root:not([data-theme]) .menu-item:hover {
-    background: oklch(0.75 0.155 58 / 0.08);
   }
 }
 

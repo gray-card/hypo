@@ -4,12 +4,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 26px;
+  padding: 0 var(--page-gutter);
+  min-height: 60px;
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  background: color-mix(in oklch, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--bg);
   z-index: 40;
 }
 
@@ -35,25 +35,7 @@
   margin-left: 1px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 9px 1px var(--accent);
   vertical-align: baseline;
-  animation: pulse 3.4s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .safelight {
-    animation: none;
-  }
 }
 
 .brand-sub {
@@ -75,7 +57,7 @@
   align-items: center;
   gap: 10px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
@@ -122,6 +104,15 @@ h2,
   font-size: var(--text-lg);
   margin: 0 0 10px;
 }
+.view-head :is(h1, h2),
+.login-card h2,
+.session-detail-title h2 {
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+  margin: 0;
+  font-weight: 550;
+}
+
 h2.section {
   margin: 30px 0 12px;
 }
@@ -134,12 +125,12 @@ h3 {
   color: var(--muted);
 }
 .small {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
   letter-spacing: 0;
 }
@@ -162,13 +153,13 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 14px 0;
+  margin: 12px 0;
 }
 
 .field > span,
 .exif-field > span {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: 0;
   color: var(--muted);
@@ -176,7 +167,7 @@ h3 {
 
 .field > .field-error {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.35;
@@ -193,11 +184,11 @@ input,
 textarea,
 select {
   box-sizing: border-box;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  border: 1px solid var(--input-border);
   color: var(--text);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 9px 11px;
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.25;
@@ -271,7 +262,7 @@ button:hover {
   background: var(--accent-press);
 }
 button:active {
-  transform: translateY(1px);
+  background-color: var(--accent-press);
 }
 button:disabled {
   opacity: 0.5;
@@ -302,7 +293,8 @@ button.danger:hover {
 
 .small-btn {
   padding: 5px 11px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
+  min-height: 32px;
 }
 /* small buttons that pair an icon with a label (Load, Open, Log, …) need the
    icon and text laid out as a centered flex row with a gap; otherwise the icon
@@ -316,15 +308,15 @@ button.danger:hover {
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   color: var(--muted);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 15px;
 }
@@ -337,7 +329,7 @@ button.danger:hover {
 /* ---------- status ---------- */
 .status {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .status.ok {
@@ -349,4 +341,19 @@ button.danger:hover {
 }
 .error {
   font-size: 13px;
+}
+
+@media (max-width: 719px), (pointer: coarse) {
+  button.small-btn,
+  .icon-btn,
+  .topbar-actions .avatar-btn,
+  .library-navigation button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }

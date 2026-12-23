@@ -463,7 +463,7 @@ for (const theme of ["dark", "light"]) {
     const galleryFrame = await frame();
     let standardFrame;
     const headingStyle = await visualStyle(page.locator(".gallery-title"));
-    const subtitleStyle = await visualStyle(page.locator(".gallery-header .view-sub"));
+    await expect(page.locator(".gallery-header .view-sub")).toContainText("save");
     const nav = page.locator('nav[aria-label="Primary"]:visible');
     for (const [section, title, view] of [
       ["setup", "Library", "#library-view"],
@@ -488,7 +488,7 @@ for (const theme of ["dark", "light"]) {
       expect(galleryFrame.width).toBeGreaterThanOrEqual(current.width);
       expect(galleryFrame.left + galleryFrame.width / 2).toBeCloseTo(current.left + current.width / 2, 0);
       expect(await visualStyle(heading)).toEqual(headingStyle);
-      expect(await visualStyle(page.locator(`${view} .view-sub`).first())).toEqual(subtitleStyle);
+      await expect(page.locator(`${view} .view-head .view-sub`)).toHaveCount(0);
       expect((await heading.boundingBox()).x).toBeCloseTo(current.left + current.gutter, 0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }

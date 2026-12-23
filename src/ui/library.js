@@ -856,8 +856,8 @@ export function chemistrySelect(value = "", { roles } = {}) {
   return createChemistrySelect(value, roles, activityServices());
 }
 
-function renderOverviewTab(body) {
-  renderLibraryOverview(body, activityServices());
+function renderOverviewTab(body, open) {
+  renderLibraryOverview(body, activityServices(), open);
 }
 
 function renderWorkflowTemplatesTab(body) {

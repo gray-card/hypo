@@ -259,6 +259,12 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 #photos .exif-readout > span {
   min-width: 0;
 }
+#photos .exif-readout .rd-dim {
+  visibility: hidden;
+}
+#photos:not(:has(.exif-readout span:not(.rd-dim))) .photo-readout {
+  display: none;
+}
 
 /* Keep complete values readable when a photo card is too narrow for two columns. */
 @container (max-width: 180px) {

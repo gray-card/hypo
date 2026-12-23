@@ -129,7 +129,7 @@ export function createShell(options: ShellOptions) {
           type: "button",
           onclick: () => options.showView("login-view"),
         },
-        "Log in",
+        "Sign in",
       ),
     );
   };

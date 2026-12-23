@@ -2,28 +2,12 @@ import { el } from "@hypo/ui";
 import type { ActivityServices } from "./maintenance-types.ts";
 import { chemistryRoleChips } from "./chemistry-role-chips.ts";
 
-export function countUp(node: HTMLElement, target: number): void {
-  if (target <= 0 || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-    node.textContent = String(target);
-    return;
-  }
-  const start = performance.now();
-  const duration = 620;
-  const tick = (now: number) => {
-    const elapsed = Math.min(1, (now - start) / duration);
-    node.textContent = String(Math.round(target * (1 - Math.pow(1 - elapsed, 3))));
-    if (elapsed < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
-
 function metric(label: string, value: number, onOpen?: () => unknown): HTMLElement {
-  const number = el("div", { class: "metric-num" }, "0");
-  requestAnimationFrame(() => countUp(number, value));
+  const number = el("span", { class: "metric-num" }, String(value));
   return el(
     onOpen ? "button" : "div",
     { class: `metric${onOpen ? " metric-link" : ""}`, type: onOpen ? "button" : undefined, onclick: onOpen },
-    [number, el("div", { class: "metric-label muted small" }, label)],
+    [el("span", { class: "metric-label" }, label), number],
   );
 }
 
@@ -117,24 +101,36 @@ export function renderChemistryStatus(body: HTMLElement, services: ActivityServi
   );
 }
 
-export function renderLibraryOverview(body: HTMLElement, services: ActivityServices): void {
+export function renderLibraryOverview(body: HTMLElement, services: ActivityServices, open: (id: string) => void): void {
   const store = services.getStore();
   const instanceCount = (kind: string) => (store.instance[kind] || []).length;
   const typeCount = (kind: string) => (store.catalog[kind] || []).length;
+  const inventory: [string, string, number][] = [
+    ["cameras", "Cameras", instanceCount("camera")],
+    ["lenses", "Lenses", instanceCount("lens")],
+    ["filters", "Filters", instanceCount("filter")],
+    ["rolls", "Film rolls", instanceCount("filmRoll")],
+    ["film", "Film stocks", typeCount("filmStock")],
+    ["chemistry", "Chemistry", instanceCount("chemistry")],
+    ["scanning", "Scanners", instanceCount("scanner")],
+    ["labs", "Labs", instanceCount("labAccount")],
+    ["storage", "Storage locations", instanceCount("storageLocation")],
+  ];
+  const populated = inventory.filter(([, , count]) => count > 0);
   body.append(
-    el("div", { class: "card" }, [
+    el("section", { class: "library-inventory" }, [
       el("h2", {}, "Library at a glance"),
-      el("p", { class: "muted small" }, "The materials, equipment, and services available for your next session."),
-      el("div", { class: "metric-grid" }, [
-        metric("Cameras", instanceCount("camera")),
-        metric("Lenses", instanceCount("lens")),
-        metric("Film rolls", instanceCount("filmRoll")),
-        metric("Film stocks", typeCount("filmStock")),
-        metric("Chemistry", instanceCount("chemistry")),
-        metric("Scanners", instanceCount("scanner")),
-        metric("Labs", instanceCount("labAccount")),
-        metric("Storage locations", instanceCount("storageLocation")),
-      ]),
+      populated.length
+        ? el(
+            "div",
+            { class: "metric-grid" },
+            populated.map(([id, label, count]) => metric(label, count, () => open(id))),
+          )
+        : el(
+            "p",
+            { class: "muted" },
+            "Your library is empty. Choose Cameras or Lenses to add your first piece of equipment.",
+          ),
     ]),
   );
   renderChemistryStatus(body, services);
@@ -150,8 +146,7 @@ export function renderLibraryOverview(body: HTMLElement, services: ActivityServi
   const maximum = Math.max(...rowData.map(([, count]) => count));
   const chart = el("div", { class: "bar-chart" });
   for (const [label, count] of rowData) {
-    const fill = el("div", { class: "bar-fill", style: "width:0%" });
-    requestAnimationFrame(() => (fill.style.width = `${Math.round((count / maximum) * 100)}%`));
+    const fill = el("div", { class: "bar-fill", style: "width:" + Math.round((count / maximum) * 100) + "%" });
     chart.append(
       el("div", { class: "bar-row" }, [
         el("span", { class: "bar-label mono small" }, services.enumLabel(label)),
@@ -195,8 +190,7 @@ export function renderInsightsView(body: HTMLElement, services: ActivityServices
     const maximum = Math.max(...rowData.map(([, count]) => count));
     const chart = el("div", { class: "bar-chart" });
     for (const [label, count] of rowData) {
-      const fill = el("div", { class: "bar-fill", style: "width:0%" });
-      requestAnimationFrame(() => (fill.style.width = `${Math.round((count / maximum) * 100)}%`));
+      const fill = el("div", { class: "bar-fill", style: `width:${Math.round((count / maximum) * 100)}%` });
       chart.append(
         el("div", { class: "bar-row" }, [
           el("span", { class: "bar-label mono small" }, label),

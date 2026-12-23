@@ -405,6 +405,6 @@ export function openScanSession(
       );
       onDone?.();
     },
-    { saveLabel, wide: true },
+    { saveLabel, wide: true, announceSave: false },
   );
 }

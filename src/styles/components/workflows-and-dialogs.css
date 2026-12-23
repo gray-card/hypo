@@ -402,14 +402,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: calc(100dvh - 140px);
+  padding-block: clamp(36px, 12vh, 124px);
 }
 .login-card {
   width: 100%;
-  max-width: 460px;
+  max-width: 450px;
 }
 .login-card .login-learn {
   margin-top: 14px;
+}
+.login-card > label {
+  display: block;
+  font-weight: 550;
+  margin-top: 24px;
+}
+.login-card .error:empty {
+  margin: 0;
+}
+body:has(#login-view:not(.hidden)) .topbar .login-btn {
+  display: none;
 }
 
 /* topbar "Log in" button shown in place of the avatar when signed out. */
@@ -420,9 +431,10 @@
 form#login-form {
   display: flex;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 6px;
 }
 form#login-form .handle-wrap {
+  min-width: 0;
   flex: 1;
   position: relative;
 }

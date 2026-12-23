@@ -1,34 +1,41 @@
 /* ============================================================
    Insights, bulk selection, grid view, light-mode pass
    ============================================================ */
+.library-inventory {
+  margin-bottom: var(--space-5);
+}
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 12px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  column-gap: var(--space-5);
 }
 .metric {
-  background: var(--surface-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  padding: 14px;
-}
-.metric-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 11px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
-  text-align: left;
+  font-size: 15px;
+  font-weight: 450;
+}
+.metric-link .metric-label {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--border-strong);
 }
 .metric-link:hover,
 .metric-link:focus-visible {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--surface);
+  color: var(--accent);
 }
 .metric-num {
-  font-size: 26px;
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.metric-label {
-  margin-top: 2px;
 }
 
 .photo-select {

@@ -74,7 +74,7 @@ export function renderGearTabView(
                 : el("span", {}, services.instanceLabel(kind, item.value)),
               processChip(item.value, services),
             ]),
-            el("span", { class: "row" }, [
+            el("div", { class: "row gear-actions" }, [
               services.isAdvanced()
                 ? el(
                     "button",
@@ -106,30 +106,33 @@ export function renderGearTabView(
                     "Service",
                   )
                 : null,
-              el(
-                "button",
-                {
-                  class: "ghost small-btn danger",
-                  title: "Remove",
-                  "aria-label": "Remove",
-                  onclick: async () => {
-                    if (!(await confirmModal(`Remove this ${services.kindLabel(kind).toLowerCase()}?`))) return;
-                    const snapshot = item.value;
-                    await services.deleteRecord(item.uri);
-                    await services.reloadStore();
-                    actions.render();
-                    toast("Removed", "ok", 6000, {
-                      label: "Undo",
-                      fn: async () => {
-                        await services.saveRecord(services.collections.instance[kind], snapshot, null);
-                        await services.reloadStore();
-                        actions.render();
-                      },
-                    });
+              el("details", {}, [
+                el("summary", { "aria-label": "More actions for " + services.instanceLabel(kind, item.value) }, "More"),
+                el(
+                  "button",
+                  {
+                    class: "ghost small-btn danger",
+                    title: "Remove",
+                    "aria-label": "Remove",
+                    onclick: async () => {
+                      if (!(await confirmModal(`Remove this ${services.kindLabel(kind).toLowerCase()}?`))) return;
+                      const snapshot = item.value;
+                      await services.deleteRecord(item.uri);
+                      await services.reloadStore();
+                      actions.render();
+                      toast("Removed", "ok", 6000, {
+                        label: "Undo",
+                        fn: async () => {
+                          await services.saveRecord(services.collections.instance[kind], snapshot, null);
+                          await services.reloadStore();
+                          actions.render();
+                        },
+                      });
+                    },
                   },
-                },
-                [services.icon("trash", 15)],
-              ),
+                  "Remove",
+                ),
+              ]),
             ]),
           ]),
         );

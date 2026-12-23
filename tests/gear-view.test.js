@@ -107,7 +107,11 @@ describe("extracted Gear view boundaries", () => {
     const body = document.createElement("div");
     document.body.append(body);
     renderGearTabView(body, ["camera"], deps, actions);
-    body.querySelector('[aria-label="Remove"]').click();
+    const more = body.querySelector(".gear-actions details");
+    expect(more.open).toBe(false);
+    more.querySelector("summary").click();
+    expect(more.open).toBe(true);
+    more.querySelector('[aria-label="Remove"]').click();
     document.querySelector(".danger-solid").click();
     await vi.waitFor(() => expect(deps.deleteRecord).toHaveBeenCalledWith(camera.uri));
     expect(deps.reloadStore).toHaveBeenCalledTimes(1);
