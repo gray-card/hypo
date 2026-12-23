@@ -1,5 +1,6 @@
 import { el, field, openModal, toast } from "@hypo/ui";
 import { createInstanceSelect } from "./maintenance-selectors.ts";
+import { captureTime, shotDistance, suggestFrameLinks } from "../capture-time.ts";
 import type { ActivityServices, LibraryRecord } from "./maintenance-types.ts";
 
 export function openFrameLinker(onDone: (() => void) | undefined, services: ActivityServices) {
@@ -9,6 +10,7 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
   ]);
   let photos: readonly LibraryRecord[] = [];
   let photosLoaded = false;
+  let dates: ReadonlyMap<string, string> = new Map();
   const chosen = new Map<string, string | undefined>();
   const exposuresForRoll = (rollUri: string) =>
     [...(services.getStore().instance.exposure || [])]
@@ -17,14 +19,29 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
 
   const pickPhoto = (exposureUri: string, after?: () => void) => {
     const grid = el("div", { class: "photo-pick-grid" });
-    openModal("Pick the scanned photo", [grid], async () => after?.(), { saveLabel: "Done" });
-    for (const [index, photo] of photos.slice(0, 80).entries()) {
+    const exposure = services.getStore().instance.exposure?.find((item) => item.uri === exposureUri);
+    const time = captureTime(exposure?.value.takenAt);
+    const matches = photos
+      .map((photo, index) => ({ photo, index, delta: shotDistance(captureTime(dates.get(photo.uri)), time) }))
+      .filter(({ delta }) => Number.isFinite(delta))
+      .sort((a, b) => a.delta - b.delta);
+    const more = el("button", { type: "button", class: "ghost small-btn" }, "Show all photos");
+    const note = el(
+      "p",
+      { class: "muted small" },
+      matches.length
+        ? "Photos taken within five minutes of the logged shot, nearest first."
+        : "All photos, newest first.",
+    );
+    openModal("Pick the scanned photo", [note, grid, more], async () => after?.(), { saveLabel: "Done" });
+    const addPhoto = (photo: LibraryRecord, index: number) => {
       const selected = chosen.get(exposureUri) === photo.uri;
       const cell = el("button", {
         class: `photo-pick${selected ? " chosen" : ""}`,
         type: "button",
         "aria-label": photo.value.alt?.trim() || `Photo ${index + 1}`,
         "aria-pressed": String(selected),
+        title: dates.get(photo.uri) || photo.value.alt || "",
       });
       cell.addEventListener("click", () => {
         chosen.set(exposureUri, chosen.get(exposureUri) === photo.uri ? undefined : photo.uri);
@@ -44,7 +61,26 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
           if (url) cell.style.backgroundImage = `url(${url})`;
         })
         .catch(() => {});
-    }
+    };
+    const all = photos.map((photo, index) => ({ photo, index }));
+    let choices = matches.length ? matches : all;
+    let shown = 0;
+    const paint = () => {
+      for (const { photo, index } of choices.slice(shown, shown + 80)) addPhoto(photo, index);
+      shown = Math.min(shown + 80, choices.length);
+      more.hidden = shown >= photos.length;
+      more.textContent = shown < choices.length ? "Show more photos" : "Show all photos";
+    };
+    more.onclick = () => {
+      if (shown === choices.length) {
+        choices = all;
+        shown = 0;
+        grid.replaceChildren();
+        note.textContent = "All photos, newest first.";
+      }
+      paint();
+    };
+    paint();
   };
 
   const renderRows = (rollUri: string) => {
@@ -107,6 +143,26 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
         }),
       );
     };
+    const timeLinks = suggestFrameLinks(exposures, dates);
+    const timeMatch = el(
+      "button",
+      {
+        type: "button",
+        class: "ghost small-btn",
+        onclick: () => {
+          const used = new Set(chosen.values());
+          let count = 0;
+          for (const [shot, photo] of timeLinks) {
+            if (chosen.get(shot) || used.has(photo)) continue;
+            chosen.set(shot, photo);
+            count++;
+          }
+          paint();
+          toast(count ? `Review ${count} suggested links before saving.` : "No new unambiguous matches.");
+        },
+      },
+      "Match by time",
+    );
     const autoMatch = el(
       "button",
       {
@@ -115,7 +171,7 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
         disabled: !photosLoaded,
         onclick: () => {
           exposures.forEach((exposure, index) => {
-            if (photos[index]) chosen.set(exposure.uri, photos[index].uri);
+            if (photos[index] && !chosen.get(exposure.uri)) chosen.set(exposure.uri, photos[index].uri);
           });
           paint();
         },
@@ -123,8 +179,9 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
       "Auto-match in order",
     );
     list.replaceChildren(
-      el("div", { class: "row between" }, [
+      el("div", { class: "row between wrap" }, [
         el("span", { class: "muted small" }, `${exposures.length} frame${exposures.length === 1 ? "" : "s"}`),
+        timeLinks.size ? timeMatch : null,
         autoMatch,
       ]),
       rows,
@@ -157,9 +214,15 @@ export function openFrameLinker(onDone: (() => void) | undefined, services: Acti
     },
     { saveLabel: "Save links" },
   );
-  void services
-    .capturePhotos()
-    .then((records) => {
+  void Promise.all([services.capturePhotos(), services.captureDates?.().catch(() => new Map<string, string>())])
+    .then(([records, captureDates]) => {
+      if (captureDates)
+        dates = new Map(
+          records.flatMap(({ uri }) => {
+            const date = captureDates.get(uri);
+            return date ? [[uri, date] as const] : [];
+          }),
+        );
       photos = records || [];
       photosLoaded = true;
       if (rollSelect.value) renderRows(rollSelect.value);

@@ -20,7 +20,7 @@ import { validateSchemaRecordForWrite } from "../schemaRuntime.js";
 import { splitRollFromStockpile } from "../filmReserve.js";
 import { el, toast, isAdvanced, autocomplete, openModal, showView } from "./dom.js";
 import { locationField } from "./mapView.js";
-import { blobUrl, flushRecordOperation, getPhotos, recordStore } from "../grain.js";
+import { blobUrl, COLLECTIONS, flushRecordOperation, getPhotos, listRecords, recordStore } from "../grain.js";
 import {
   STAGE_LABELS,
   STAGE_PROCESS_KIND,
@@ -155,6 +155,7 @@ const LIBRARY_NAVIGATION = [
   {
     label: "Materials",
     items: [
+      { id: "rolls", label: "Rolls", navigate: () => ctx.navigateRolls() },
       { id: "film", label: "Film reserve" },
       { id: "chemistry", label: "Chemistry" },
     ],
@@ -788,6 +789,10 @@ function activityServices() {
       onDone?.();
     },
     capturePhotos: () => getPhotos(ctx.agent, ctx.did),
+    captureDates: async () => {
+      const exif = await listRecords(ctx.agent, ctx.did, COLLECTIONS.exif, { refresh: true });
+      return new Map(exif.map(({ value }) => [value.photo, value.dateTimeOriginal]));
+    },
     blobUrl: (blob) => blobUrl(ctx.agent, ctx.did, blob),
     computeLintFindings: () => computeLintFindings(ctx.store),
     reserveQuantity,
@@ -828,6 +833,8 @@ function sessionViewServices() {
       return openScanSession(done, services);
     },
     logFrames: (record, onDone) => openShootLogger(record, shootServices(), () => refresh(onDone)),
+    startDigitization: (onDone) => openScanSession(onDone, services, { mode: "start" }),
+    finishDigitization: (record, onDone) => openScanSession(onDone, services, { mode: "finish", existing: record }),
     startDevelopment: (onDone) =>
       services.openDevelopmentTimer({
         ...(services.activeDevelopment() ? {} : { allowResume: false }),

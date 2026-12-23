@@ -1,5 +1,5 @@
 import { $, el, loadPhase } from "@hypo/ui";
-import type { LibraryNavigationGroup } from "./maintenance-types.ts";
+import type { LibraryNavigationGroup, LibraryNavigationItem } from "./maintenance-types.ts";
 
 export interface LibraryShellServices {
   readonly navigationGroups: readonly LibraryNavigationGroup[];
@@ -51,7 +51,7 @@ function navigationItems(groups: readonly LibraryNavigationGroup[]) {
 function libraryNavigation(
   groups: readonly LibraryNavigationGroup[],
   activeTab: string,
-  select: (tab: string) => void,
+  select: (item: LibraryNavigationItem) => void,
   className: string,
 ): HTMLElement {
   return el(
@@ -67,7 +67,7 @@ function libraryNavigation(
               type: "button",
               class: `library-navigation-item${activeTab === item.id ? " active" : ""}`,
               "aria-current": activeTab === item.id ? "page" : undefined,
-              onclick: () => select(item.id),
+              onclick: () => select(item),
             },
             item.label,
           ),
@@ -93,7 +93,7 @@ export async function renderLibraryShell(
     }
   }
   const items = navigationItems(services.navigationGroups);
-  const knownTabs = new Set(items.map((item) => item.id));
+  const knownTabs = new Set(items.filter((item) => !item.navigate).map((item) => item.id));
   let tab = LEGACY_TABS[body.dataset.tab || ""] || body.dataset.tab || services.defaultTab;
   if (!knownTabs.has(tab)) tab = services.defaultTab;
   body.dataset.tab = tab;
@@ -108,9 +108,10 @@ export async function renderLibraryShell(
   const currentLabel = items.find((item) => item.id === tab)?.label || "Library";
   if (mobileLabel.textContent !== currentLabel) mobileLabel.textContent = currentLabel;
 
-  const select = (next: string) => {
+  const select = (item: LibraryNavigationItem) => {
     mobileNavigation.open = false;
-    body.dataset.tab = next;
+    if (item.navigate) return item.navigate();
+    body.dataset.tab = item.id;
     void renderLibraryShell(body, services);
   };
   const desktopNavigation = libraryNavigation(services.navigationGroups, tab, select, "library-navigation");

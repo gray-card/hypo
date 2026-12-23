@@ -652,6 +652,36 @@ describe("extracted library activity views", () => {
     expect(services.saveRecord.mock.calls[0][1]).not.toHaveProperty("startedAt");
   });
 
+  it("offers the nearest EXIF matches first and keeps older and undated photos available", async () => {
+    const roll = item("at://roll", { label: "Roll 1" });
+    const exposure = item("at://exposure", { roll: roll.uri, frameNumber: 1, takenAt: "2026-02-07T15:00:00Z" });
+    const photos = Array.from({ length: 82 }, (_, i) => item("at://photo/" + i, { alt: "Photo " + i, photo: {} }));
+    const store = emptyStore({ instance: { filmRoll: [roll], exposure: [exposure] } });
+    const services = createServices(store, {
+      capturePhotos: async () => photos,
+      captureDates: async () =>
+        new Map([
+          [photos[0].uri, "2026-02-07T15:04:30Z"],
+          [photos[81].uri, "2026-02-07T15:00:00Z"],
+        ]),
+    });
+    openFrameLinker(undefined, services);
+    const select = document.querySelector(".modal select");
+    select.value = roll.uri;
+    select.dispatchEvent(new Event("change"));
+    const button = (text) =>
+      [...document.querySelectorAll(".modal button")].find((b) => b.textContent === text && !b.disabled);
+    await vi.waitFor(() => expect(button("Link photo")).toBeTruthy());
+    button("Link photo").click();
+    const choices = () => [...document.querySelectorAll(".photo-pick")].map((b) => b.getAttribute("aria-label"));
+    expect(choices()).toEqual(["Photo 81", "Photo 0"]);
+    button("Show all photos").click();
+    expect(choices()).toHaveLength(80);
+    button("Show more photos").click();
+    expect(choices()).toHaveLength(82);
+    expect(services.saveRecord).not.toHaveBeenCalled();
+  });
+
   it("auto-links frame records to loaded photos through injected persistence", async () => {
     const roll = item("at://roll", { label: "Roll 1" });
     const exposure = item("at://exposure", { roll: roll.uri, frameNumber: 1 });

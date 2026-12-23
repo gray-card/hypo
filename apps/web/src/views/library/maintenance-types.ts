@@ -82,6 +82,7 @@ export interface ActivityServices {
   skipWorkflowStage?(run: LibraryRecord, stage: LibraryRecord, onDone: () => void): Promise<void>;
   cancelWorkflowRun?(run: LibraryRecord, onDone: () => void): Promise<void>;
   capturePhotos(): Promise<readonly LibraryRecord[]>;
+  captureDates?(): Promise<ReadonlyMap<string, string>>;
   blobUrl(blob: unknown): Promise<string | null | undefined>;
   computeLintFindings(): readonly LintFinding[];
   reserveQuantity(value: LibraryValue): number;
@@ -91,6 +92,7 @@ export interface ActivityServices {
 export interface LibraryNavigationItem {
   readonly id: string;
   readonly label: string;
+  readonly navigate?: () => void;
 }
 
 export interface LibraryNavigationGroup {

@@ -94,7 +94,14 @@ async function loadViewModule(loader, { view, target, message }) {
 let libraryContextDid = null;
 function initializeLibrary(module) {
   if (agent && did && libraryContextDid !== did) {
-    module.initLibrary({ agent, did, ...libraryRecordHistory, navigateSessions, navigateSession });
+    module.initLibrary({
+      agent,
+      did,
+      ...libraryRecordHistory,
+      navigateRolls: () => navigateSection("rolls"),
+      navigateSessions,
+      navigateSession,
+    });
     libraryContextDid = did;
   }
   return module;
@@ -379,6 +386,42 @@ const SECTIONS = {
   discover: { view: "profile-view", icon: "compass", load: () => openProfileSearch() },
 };
 let activeSection = null;
+let hasRolls = false;
+let stopWatchingRolls = () => {};
+
+function watchRolls(session) {
+  stopWatchingRolls();
+  hasRolls = false;
+  shell.updateNavigation(activeSection, hasRolls);
+  if (!session) return;
+
+  let disposed = false;
+  let unsubscribe;
+  stopWatchingRolls = () => {
+    disposed = true;
+    unsubscribe?.();
+  };
+  const route = router.current().name;
+  void Promise.all([loadGrain(), loadGraycard()])
+    .then(([grain, { NS }]) => {
+      if (disposed) return;
+      const collection = NS.instance.filmRoll;
+      unsubscribe = grain
+        .recordStore(session.did)
+        .collection(collection)
+        .subscribe((rolls) => {
+          hasRolls = rolls.size > 0;
+          shell.updateNavigation(activeSection, hasRolls);
+        });
+      // These entry routes skip the Library load that normally populates the store.
+      if (["galleries", "following", "discover", "profile", "profileSection", "meter"].includes(route)) {
+        return grain.listRecords(session.agent, session.did, collection, { refresh: true });
+      }
+    })
+    .catch(() => {
+      // Rolls remains reachable from the Library if the initial read fails.
+    });
+}
 
 const shell = createShell({
   icon,
@@ -432,9 +475,13 @@ const appBootstrap = createAppBootstrap({
   setSession: (session) => {
     agent = session.agent;
     did = session.did;
+    watchRolls(session);
   },
   showAuthenticated: (nextDid) => shell.showAuthenticated(nextDid),
-  showLoggedOut: () => shell.showLoggedOut(),
+  showLoggedOut: () => {
+    watchRolls(null);
+    shell.showLoggedOut();
+  },
   loadOutbox: loadOutboxModule,
   loadOnboarding: loadOnboardingModule,
   libraryFeature,
@@ -481,12 +528,7 @@ const sessionController = createSessionController({
 
 function setActiveSection(name) {
   activeSection = name;
-  document.querySelectorAll("[data-section]").forEach((b) => {
-    const on = b.dataset.section === name;
-    b.classList.toggle("active", on);
-    if (on) b.setAttribute("aria-current", "page");
-    else b.removeAttribute("aria-current");
-  });
+  shell.updateNavigation(name, hasRolls);
 }
 
 async function goSection(name, { refresh = true, reuse = false } = {}) {

@@ -221,6 +221,17 @@ export function createShell(options: ShellOptions) {
     }
   };
 
+  const updateNavigation = (section: string | null, hasRolls: boolean) => {
+    const current = section === "rolls" && !hasRolls ? "setup" : section;
+    document.querySelectorAll<HTMLElement>("[data-section]").forEach((button) => {
+      if (button.dataset.section === "rolls") button.classList.toggle("hidden", !hasRolls);
+      const active = button.dataset.section === current;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  };
+
   const installNavigation = (sections: Record<string, SectionDefinition>) => {
     document.querySelectorAll<HTMLElement>("#bottom-nav .nav-item[data-section]").forEach((button) => {
       const iconName = sections[button.dataset.section || ""]?.icon;
@@ -312,5 +323,6 @@ export function createShell(options: ShellOptions) {
     showLoggedOut,
     themePreference,
     toggleTheme,
+    updateNavigation,
   };
 }

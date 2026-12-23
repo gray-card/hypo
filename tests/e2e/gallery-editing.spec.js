@@ -67,6 +67,75 @@ test.beforeEach(async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "Photos (3)" })).toBeVisible();
 });
 
+test("photo dates narrow rolls and shoots and a chosen frame links only on save", async ({ page, request }) => {
+  const create = async (collection, rkey, value) => {
+    const response = await request.post(PDS + "/xrpc/com.atproto.repo.createRecord", {
+      data: {
+        repo: REPO,
+        collection,
+        rkey,
+        record: { $type: collection, createdAt: "2026-01-01T00:00:00.000Z", ...value },
+      },
+    });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).uri;
+  };
+  const photo = `at://${REPO}/${PHOTO}/photo-1`;
+  const stock = await create("app.graycard.catalog.filmStock", "test", { brand: "Kodak", name: "Tri-X 400" });
+  const when = "2026-01-08T12:01:00.000Z";
+  await create("social.grain.photo.exif", "timed", { photo, dateTimeOriginal: when });
+  for (const day of ["08", "12"]) {
+    const start = "2026-01-" + day + "T12:00:00.000Z";
+    const end = "2026-01-" + day + "T14:00:00.000Z";
+    const roll = await create("app.graycard.instance.filmRoll", "roll-" + day, {
+      stock,
+      status: "exposed",
+      label: "Roll " + day,
+      loadedAt: start,
+      exposedAt: end,
+    });
+    const shoot = await create("app.graycard.session.capture", "shoot-" + day, {
+      label: "Shoot " + day,
+      startedAt: start,
+      endedAt: end,
+      rolls: [roll],
+    });
+    if (day === "08")
+      await create("app.graycard.instance.exposure", "shot", { roll, shoot, takenAt: when, frameNumber: 7 });
+  }
+  await page.reload();
+  await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
+  const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
+  await fields.locator('[data-photo-section="gear"] > summary').click();
+  const roll = fields.getByRole("combobox", { name: "Film roll", exact: true });
+  const shoot = fields.getByRole("combobox", { name: "Shoot", exact: true });
+  await expect(roll.locator("option")).toHaveCount(2);
+  await expect(shoot.locator("option")).toHaveCount(2);
+  await fields.getByRole("button", { name: "Show all rolls" }).click();
+  await fields.getByRole("button", { name: "Show all shoots" }).click();
+  await expect(roll.locator("option")).toHaveCount(3);
+  await expect(shoot.locator("option")).toHaveCount(4);
+  await expect(shoot.locator('option[value$="/shoot-12"]')).toHaveCount(1);
+  await fields.getByLabel("Shots within 5 minutes").selectOption({ index: 1 });
+  await fields.getByRole("button", { name: "Use shot and link on save" }).click();
+  await expect(roll).toHaveValue(/roll-08$/);
+  await expect(shoot).toHaveValue(/shoot-08$/);
+  await expect(fields.getByLabel("Frame # on roll")).toHaveValue("7");
+  const exposure = "app.graycard.instance.exposure";
+  expect((await record(request, exposure, "shot")).photo).toBeUndefined();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect.poll(async () => (await record(request, exposure, "shot")).photo).toBe(photo);
+  const list = await request.get(PDS + "/xrpc/com.atproto.repo.listRecords", {
+    params: { repo: REPO, collection: "app.graycard.photo.capture" },
+  });
+  expect((await list.json()).records[0].value).toMatchObject({
+    photo,
+    frameIndex: 7,
+    filmRoll: expect.stringMatching(/roll-08$/),
+    shoot: expect.stringMatching(/shoot-08$/),
+  });
+});
+
 test("gallery fields do not write on blur; Save changes persists the draft", async ({ page, request }) => {
   const writes = [];
   page.on("request", (req) => {
@@ -365,7 +434,14 @@ for (const theme of ["dark", "light"]) {
       ["sessions", "Sessions", "#sessions-view"],
       ["galleries", "Your galleries", "#list-view"],
     ]) {
-      await nav.locator(`[data-section="${section}"]`).click();
+      if (section === "rolls") {
+        await expect(page.locator("#library-body .library-content")).toBeVisible();
+        const menu = page.locator(".library-navigation-mobile summary");
+        if (await menu.isVisible()) await menu.click();
+        await page.locator("#library-body").getByRole("button", { name: "Rolls", exact: true }).click();
+      } else {
+        await nav.locator(`[data-section="${section}"]`).click();
+      }
       const heading = page.getByRole("heading", { name: title, exact: true, level: 2 });
       await expect(heading).toBeVisible();
       const current = await frame();

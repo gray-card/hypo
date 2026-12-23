@@ -9,6 +9,7 @@ import { createScanAssemblyEditor, openScanSetupEditor, scanSetupSnapshot } from
 const FILM_ROLL_COLLECTION = "app.graycard.instance.filmRoll";
 
 export interface ScanSessionOptions {
+  readonly mode?: "start" | "finish";
   readonly selectedRoll?: string;
   readonly selectedRolls?: readonly string[];
   readonly existing?: LibraryRecord | null;
@@ -92,6 +93,8 @@ export function openScanSession(
   options: ScanSessionOptions = {},
 ) {
   const existing = options.existing || null;
+  const starting = options.mode === "start";
+  const finishing = options.mode === "finish" && Boolean(existing);
   const workflowRolls = options.selectedRolls || (options.selectedRoll ? [options.selectedRoll] : []);
   const value = existing?.value || options.initial || services.workflowDefaults?.("digitize", workflowRolls) || {};
   const selectedRolls =
@@ -168,7 +171,7 @@ export function openScanSession(
   const softwareInput = el("input", {
     type: "text",
     value: value.software || "",
-    placeholder: "e.g. SilverFast, VueScan, Negative Lab Pro",
+    placeholder: "e.g. VueScan or SilverFast",
   });
   const driverInput = el("input", { type: "text", value: value.driver || "", placeholder: "Optional driver" });
   const dpiInput = el("input", {
@@ -206,10 +209,11 @@ export function openScanSession(
   const timing = dateTimeRange({
     startLabel: "Started",
     endLabel: "Finished",
-    startValue: existing ? String(value.startedAt || "") : "",
-    endValue: existing ? String(value.finishedAt || "") : new Date().toISOString(),
+    startValue: starting ? new Date().toISOString() : existing ? String(value.startedAt || "") : "",
+    endValue: starting ? "" : existing ? String(value.finishedAt || "") : new Date().toISOString(),
     chronologyMessage: "Finished time must be later than start time.",
   });
+  const originalStart = timing.start.input.value;
   const unknownTime = el("input", { type: "checkbox" });
   unknownTime.checked = Boolean(existing && !value.startedAt && !value.finishedAt);
   const updateTimeState = () => {
@@ -218,29 +222,55 @@ export function openScanSession(
   unknownTime.addEventListener("change", updateTimeState);
   updateTimeState();
   const notesInput = el("textarea", { rows: "3", placeholder: "Optional scan notes" }, value.notes || "");
+  const title = starting
+    ? "Start digitization"
+    : finishing
+      ? "Finish digitization"
+      : existing
+        ? "Edit digitization session"
+        : options.initial
+          ? "Repeat digitization setup"
+          : "Log digitization session";
+  const saveLabel = starting
+    ? "Start digitization"
+    : finishing
+      ? "Finish digitization"
+      : existing
+        ? "Save changes"
+        : "Log digitization";
   return openModal(
-    existing ? "Edit digitization session" : options.initial ? "Repeat digitization setup" : "Log digitization session",
+    title,
     [
       el(
         "p",
         { class: "muted small" },
-        "Link every roll in the batch, then record the shared scanner or camera-copy setup. Process details remain optional.",
+        starting
+          ? "Choose a method and any rolls. You can add details when you finish the session."
+          : finishing
+            ? "Saving records the finish time and completes this digitization."
+            : "Choose any rolls that were digitized together. Process details are optional.",
       ),
       el("h3", { class: "modal-sub" }, "Essentials"),
-      rollSearch,
-      selectionSummary,
-      rollList.node,
+      rolls.length ? rollSearch : null,
+      rolls.length ? selectionSummary : null,
+      rolls.length ? rollList.node : null,
       field("Method", methodSelect),
-      timing.node,
-      el("label", { class: "row small", style: "gap:8px" }, [unknownTime, el("span", {}, "Exact time is unknown")]),
-      el("details", { class: "process-disclosure", open: Boolean(options.initial || existing) }, [
+      starting || finishing ? timing.start.wrap : timing.node,
+      starting || finishing
+        ? null
+        : el("label", { class: "row small", style: "gap:8px" }, [unknownTime, el("span", {}, "Exact time is unknown")]),
+      el("details", { class: "process-disclosure scan-details", open: Boolean(options.initial || existing) }, [
         el("summary", {}, "Process details"),
+        field("Reusable scanning setup", setupSelect),
+        el("h3", {}, "Equipment"),
         el("div", { class: "process-entry-grid" }, [
-          field("Reusable scanning setup", setupSelect),
           field("Scanner", scannerSelect),
+          field("Scan profile", profileSelect),
           field("Camera (copy stand)", cameraSelect),
           field("Lens (copy stand)", lensSelect),
-          field("Scan profile", profileSelect),
+        ]),
+        el("h3", {}, "Software and output"),
+        el("div", { class: "process-entry-grid" }, [
           field("Software", softwareInput),
           field("Driver", driverInput),
           field("Resolution (dpi)", dpiInput),
@@ -260,14 +290,21 @@ export function openScanSession(
     async () => {
       const now = new Date().toISOString();
       const interval = unknownTime.checked ? {} : timing.read();
-      const startedAt = interval.start;
-      const finishedAt = interval.end;
+      const startedAt =
+        interval.start && existing && originalStart === timing.start.input.value ? value.startedAt : interval.start;
+      if ((starting || finishing) && !startedAt) throw new Error("Enter a start time.");
+      if ((starting || finishing) && startedAt && Date.parse(startedAt) > Date.parse(now)) {
+        throw new Error("The start time is in the future.");
+      }
+      const finishedAt = finishing ? now : interval.end;
+      const inProgress = Boolean(startedAt && !finishedAt);
       const record: LibraryValue = {
         method: methodSelect.value,
         createdAt: existing ? value.createdAt || now : now,
         provenance: value.provenance || { source: "manual", assertedAt: now },
       };
       if (Array.isArray(value.fieldProvenance)) record.fieldProvenance = value.fieldProvenance;
+      if (existing && value.photos) record.photos = value.photos;
       if (existing) record.updatedAt = now;
       if (startedAt) record.startedAt = startedAt;
       if (finishedAt) record.finishedAt = finishedAt;
@@ -311,7 +348,9 @@ export function openScanSession(
         ...(services.getStore().digitizeSessions || []).filter((candidate) => candidate.uri !== existing?.uri),
         { uri: existing?.uri || "pending:digitization", value: record },
       ];
-      const affectedRolls = new Set([...(existing?.value.filmRolls || []), ...rollUris]);
+      const affectedRolls = new Set(
+        inProgress && !existing?.value.finishedAt ? [] : [...(existing?.value.filmRolls || []), ...rollUris],
+      );
       const rollUpdates = (services.getStore().instance.filmRoll || [])
         .filter((roll) => affectedRolls.has(roll.uri))
         .map((roll) => {
@@ -339,11 +378,20 @@ export function openScanSession(
       for (const { roll, next } of rollUpdates) {
         await services.saveRecord(services.collections.filmRoll, next, roll);
       }
-      await services.advanceWorkflowStage?.("digitize", rollUris, sessionUri);
+      if (!inProgress) await services.advanceWorkflowStage?.("digitize", rollUris, sessionUri);
       await services.reloadStore();
-      toast(existing ? "Updated digitization session" : "Logged digitization session", "ok");
+      toast(
+        starting
+          ? "Digitization started"
+          : finishing
+            ? "Digitization finished"
+            : existing
+              ? "Updated digitization session"
+              : "Logged digitization session",
+        "ok",
+      );
       onDone?.();
     },
-    { saveLabel: existing ? "Save changes" : "Log digitization" },
+    { saveLabel, wide: true },
   );
 }

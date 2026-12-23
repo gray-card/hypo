@@ -126,10 +126,10 @@ export function renderLibraryOverview(body: HTMLElement, services: ActivityServi
       el("h2", {}, "Library at a glance"),
       el("p", { class: "muted small" }, "The materials, equipment, and services available for your next session."),
       el("div", { class: "metric-grid" }, [
-        metric("Film rolls", instanceCount("filmRoll")),
-        metric("Film stocks", typeCount("filmStock")),
         metric("Cameras", instanceCount("camera")),
         metric("Lenses", instanceCount("lens")),
+        metric("Film rolls", instanceCount("filmRoll")),
+        metric("Film stocks", typeCount("filmStock")),
         metric("Chemistry", instanceCount("chemistry")),
         metric("Scanners", instanceCount("scanner")),
         metric("Labs", instanceCount("labAccount")),

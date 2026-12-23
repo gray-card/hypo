@@ -98,6 +98,22 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 .photo-fields .exif-grid .field {
   margin-block: 0;
 }
+.capture-options:not([hidden]),
+.capture-links:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: -6px 0 14px;
+}
+.capture-links .field {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.capture-options[hidden],
+.capture-links:empty {
+  display: none;
+}
 .inspector-preview {
   display: none;
   width: 100%;

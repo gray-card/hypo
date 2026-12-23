@@ -16,6 +16,50 @@ test.beforeEach(async ({ request }) => {
   expect(response.ok()).toBe(true);
 });
 
+test("start a digitization, resume after reload and finish the same session", async ({ page, request }) => {
+  await page.route("https://public.api.bsky.app/**", (route) =>
+    route.fulfill({ json: { did: REPO, handle: "alice.test" } }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="sessions"]').click();
+  await page.getByRole("button", { name: "Digitize", exact: true }).click();
+  const start = page.getByRole("dialog", { name: "Start digitization" });
+  await start.getByLabel("Method").selectOption("file-import");
+  await start.getByText("Process details", { exact: true }).click();
+  await start.getByRole("textbox", { name: "Software" }).fill("Fixture importer");
+  await expect(start.getByLabel("Finished")).toHaveCount(0);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const input = await start.getByRole("textbox", { name: "Software" }).boundingBox();
+    expect(input.width).toBeGreaterThan(225);
+    expect(await start.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  }
+  await start.getByRole("button", { name: "Start digitization" }).click();
+  await expect(page.getByText("Digitization in progress")).toBeVisible();
+  const collection = "app.graycard.process.digitizeSession";
+  const [active] = await listRecords(request, collection);
+  expect(active.value.startedAt).toBeTruthy();
+  expect(active.value.finishedAt).toBeUndefined();
+  await page.reload();
+  await page.getByRole("button", { name: "Finish digitization" }).click();
+  const finish = page.getByRole("dialog", { name: "Finish digitization" });
+  await expect(finish.getByRole("textbox", { name: "Software" })).toHaveValue("Fixture importer");
+  await finish.getByRole("button", { name: "Finish digitization" }).click();
+  await expect(finish).toBeHidden();
+  await expect(page.getByText("Digitization in progress")).toHaveCount(0);
+  const saved = await listRecords(request, collection);
+  expect(saved).toHaveLength(1);
+  expect(saved[0].uri).toBe(active.uri);
+  expect(saved[0].value).toMatchObject({
+    method: "file-import",
+    startedAt: active.value.startedAt,
+    finishedAt: expect.any(String),
+  });
+});
+
 test("a saved camera-scanning assembly is linked to owned gear and snapshotted in its session", async ({
   page,
   request,
