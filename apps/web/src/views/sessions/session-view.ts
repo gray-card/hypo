@@ -640,7 +640,7 @@ export function renderSessionsView(
 
   for (const input of [query, from, to, reviewOnly]) input.addEventListener("input", render);
   const pastWork = el("details", { class: "session-action-menu" }, [
-    el("summary", { class: "ghost small-btn" }, "Log past work"),
+    el("summary", { class: "ghost small-btn" }, [services.icon("clock", 16), "Log past work"]),
     el("div", { class: "session-action-popover" }, [
       el(
         "button",
@@ -665,22 +665,18 @@ export function renderSessionsView(
     el("div", { class: "view-head session-hero" }, [
       el("div", { class: "session-hero-copy" }, [el("div", {}, [el("h2", {}, "Sessions")]), pastWork]),
       el("div", { class: "session-create-actions" }, [
-        el("span", { class: "muted small" }, "Start now"),
-        el(
-          "button",
-          { type: "button", class: "small-btn", onclick: () => services.createSession("capture", render) },
+        el("button", { type: "button", class: "small-btn", onclick: () => services.createSession("capture", render) }, [
+          services.icon("camera", 16),
           "New shoot",
-        ),
-        el(
-          "button",
-          { type: "button", class: "ghost small-btn", onclick: () => services.startDevelopment(render) },
+        ]),
+        el("button", { type: "button", class: "ghost small-btn", onclick: () => services.startDevelopment(render) }, [
+          services.icon("develop", 16),
           activeDevelopment ? `Resume development (${activeDevelopment.film || "active"})` : "Develop film",
-        ),
-        el(
-          "button",
-          { type: "button", class: "ghost small-btn", onclick: () => services.startDigitization(render) },
+        ]),
+        el("button", { type: "button", class: "ghost small-btn", onclick: () => services.startDigitization(render) }, [
+          services.icon("digitize", 16),
           "Digitize",
-        ),
+        ]),
       ]),
     ]),
     activeWork,

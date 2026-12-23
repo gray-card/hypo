@@ -1,3 +1,4 @@
+import { iconButton } from "../icon-button.ts";
 import { confirmModal, createOrderedStepEditor, el, field, inputField, openModal, toast } from "@hypo/ui";
 import {
   applyTemplateDefaults,
@@ -720,8 +721,8 @@ export function renderActiveWorkflowsView(body: HTMLElement, services: ActivityS
   );
   if (activeRuns.length) {
     const runList = el("ul", { class: "gear-list workflow-run-list" });
+    const stagesByUri = new Map((services.getStore().workflowStages || []).map((stage) => [stage.uri, stage]));
     for (const run of activeRuns) {
-      const stagesByUri = new Map((services.getStore().workflowStages || []).map((stage) => [stage.uri, stage]));
       const stages = (run.value.stages || [])
         .slice()
         .sort((left: LibraryValue, right: LibraryValue) => left.position - right.position)
@@ -738,23 +739,56 @@ export function renderActiveWorkflowsView(body: HTMLElement, services: ActivityS
         subjectRecord?.value?.label ||
         subjectRecord?.value?.nickname ||
         (subject?.kind ? services.enumLabel(subject.kind) : "Unlabelled subject");
+      const status = run.value.status || "planned";
+      const progress = [subjectLabel, done + "/" + stages.length + " complete"];
+      if (status !== "in-progress") progress.push(services.enumLabel(status));
+      const more = el("details", { class: "workflow-menu" });
+      const trigger = el(
+        "summary",
+        { class: "icon-btn", title: "More actions", "aria-label": "More actions for " + subjectLabel },
+        [services.icon("dots")],
+      );
+      const close = () => {
+        more.open = false;
+        trigger.focus();
+      };
+      more.append(
+        trigger,
+        el("div", { class: "session-action-popover" }, [
+          el(
+            "button",
+            {
+              type: "button",
+              class: "danger",
+              onclick: async () => {
+                close();
+                if (
+                  await confirmModal(
+                    'Cancel workflow "' + (run.value.templateName || "Workflow") + '" for ' + subjectLabel + "?",
+                  )
+                )
+                  await services.cancelWorkflowRun?.(run, render);
+              },
+            },
+            "Cancel workflow",
+          ),
+        ]),
+      );
+      more.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") close();
+      });
+      more.addEventListener("focusout", (event) => {
+        if (event.relatedTarget && !more.contains(event.relatedTarget as Node)) more.open = false;
+      });
       runList.append(
         el("li", { class: "gear-row row between workflow-run-row" }, [
           el("div", { class: "workflow-run-identity" }, [
             el("strong", {}, run.value.templateName || run.value.label || "Workflow"),
-            el(
-              "div",
-              { class: "muted small" },
-              `${subjectLabel} · ${done}/${stages.length} complete · ${services.enumLabel(run.value.status || "planned")}`,
-            ),
+            el("div", { class: "muted small" }, progress.join(" · ")),
           ]),
           el("div", { class: "row wrap workflow-run-actions" }, [
             services.managePhotoLinks
-              ? el(
-                  "button",
-                  { type: "button", class: "ghost small-btn", onclick: () => services.managePhotoLinks?.(run.uri) },
-                  "Linked photos",
-                )
+              ? iconButton(services.icon("image"), "Linked photos", () => services.managePhotoLinks?.(run.uri))
               : null,
             ...actions.flatMap((stage) => {
               const variant =
@@ -763,15 +797,20 @@ export function renderActiveWorkflowsView(body: HTMLElement, services: ActivityS
                   ?.replace(/Stage$/, "") || "other";
               const kind = variant === "other" ? String(stage.value.kind || "other") : variant;
               const label = services.stageLabels[kind] || kind;
+              const action = (stage.value.status === "in-progress" ? "Continue " : "Log ") + label;
+              const glyph =
+                kind === "capture" ? "camera" : ["develop", "digitize", "edit"].includes(kind) ? kind : "plus";
               return [
                 el(
                   "button",
                   {
                     type: "button",
-                    class: "ghost small-btn primary-btn",
+                    class: "ghost small-btn workflow-next",
+                    "aria-label": action,
+                    title: action,
                     onclick: () => services.openWorkflowStageLogger?.(run, stage, render),
                   },
-                  `${stage.value.status === "in-progress" ? "Continue" : "Log"} ${label}`,
+                  [services.icon(glyph, 16), label],
                 ),
                 stage.value.optional
                   ? el(
@@ -786,33 +825,12 @@ export function renderActiveWorkflowsView(body: HTMLElement, services: ActivityS
                   : null,
               ];
             }),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "ghost small-btn danger",
-                onclick: async () => {
-                  if (!(await confirmModal(`Cancel workflow "${run.value.templateName || "Workflow"}"?`))) return;
-                  await services.cancelWorkflowRun?.(run, render);
-                },
-              },
-              "Cancel",
-            ),
+            more,
           ]),
         ]),
       );
     }
-    body.append(
-      el("div", { class: "card" }, [
-        el("h2", {}, "Active workflows"),
-        el(
-          "p",
-          { class: "muted small" },
-          "Log the next real step here. Completing one step unlocks every branch whose inputs are ready.",
-        ),
-        runList,
-      ]),
-    );
+    body.append(el("div", { class: "card" }, [el("h2", {}, "Active workflows"), runList]));
   }
 }
 

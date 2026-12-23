@@ -160,16 +160,6 @@ test("a rich workflow can be authored, launched, advanced, and used on mobile", 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator("#bottom-nav")).toBeVisible();
   await expect(page.locator("#primary-nav")).toBeHidden();
-  const mobileLayout = await activeRun.evaluate((row) => ({
-    clientWidth: row.clientWidth,
-    scrollWidth: row.scrollWidth,
-    actionHeights: [...row.querySelectorAll(".workflow-run-actions button")].map(
-      (button) => button.getBoundingClientRect().height,
-    ),
-  }));
-  expect(mobileLayout.scrollWidth).toBeLessThanOrEqual(mobileLayout.clientWidth + 1);
-  expect(mobileLayout.actionHeights.length).toBeGreaterThan(0);
-  expect(mobileLayout.actionHeights.every((height) => height >= 44)).toBe(true);
   // Mobile WebKit can retain a smaller visual viewport after the layout viewport
   // resizes. The fixed navigation must sit at the bottom of the visible area.
   const bottomNav = await page.locator("#bottom-nav").evaluate((navigation) => {
@@ -183,4 +173,26 @@ test("a rich workflow can be authored, launched, advanced, and used on mobile", 
   });
   expect(bottomNav.top).toBeGreaterThanOrEqual(bottomNav.viewportBottom - 64);
   expect(bottomNav.bottom).toBeCloseTo(bottomNav.viewportBottom, 0);
+
+  const menu = activeRun.locator(".workflow-menu summary");
+  const cancel = activeRun.getByRole("button", { name: "Cancel workflow" });
+  await expect(cancel).toBeHidden();
+  await menu.click();
+  await expect(cancel).toBeVisible();
+  const mobileLayout = await activeRun.evaluate((row) => ({
+    clientWidth: row.clientWidth,
+    scrollWidth: row.scrollWidth,
+    gap:
+      row.querySelector(".workflow-run-actions").getBoundingClientRect().top -
+      row.querySelector(".workflow-run-identity").getBoundingClientRect().bottom,
+    actionHeights: [...row.querySelectorAll(".workflow-run-actions button, .workflow-menu summary")].map(
+      (button) => button.getBoundingClientRect().height,
+    ),
+  }));
+  expect(mobileLayout.scrollWidth).toBeLessThanOrEqual(mobileLayout.clientWidth + 1);
+  expect(mobileLayout.gap).toBeLessThan(24);
+  await menu.press("Escape");
+  await expect(cancel).toBeHidden();
+  expect(mobileLayout.actionHeights.length).toBeGreaterThan(0);
+  for (const height of mobileLayout.actionHeights) expect(height).toBeGreaterThanOrEqual(44);
 });
