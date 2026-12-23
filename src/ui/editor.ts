@@ -733,7 +733,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
   selectionChanged = () => {};
   const body = $("#editor-body");
   if (!body) throw new Error("Editor body is unavailable");
-  const phase = loadPhase("Loading gallery from your PDS…");
+  const phase = loadPhase("Loading gallery from your PDS…", 150);
   body.replaceChildren(...skeletonCards(3), phase.node);
   try {
     const refresh = !getLibraryStore();

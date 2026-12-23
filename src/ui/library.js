@@ -1,4 +1,6 @@
 // library.js: graycard types, instances, workflows UI
+import { openRepositoryRecordCache } from "@hypo/store";
+import { loadPhase } from "@hypo/ui";
 import { photoLinkRecordKey } from "@hypo/domain";
 import {
   NS,
@@ -236,19 +238,64 @@ async function renderStoreView(body, render, refresh, key = "") {
   const load = {};
   viewLoads.set(body, load);
   const isCurrent = () => ctx === context && viewLoads.get(body) === load;
+  const subject = body.id === "rolls-body" ? "rolls" : body.id === "sessions-body" ? "sessions" : "library";
   const previous = context?.store;
-  if (!(await ensureSessionStore({ refresh: refresh && !previous })) || !isCurrent()) return;
+  const phase = loadPhase(previous ? "Checking for updates…" : "Loading your " + subject + "…", previous ? 700 : 120);
+  if (!previous) {
+    body.replaceChildren(phase.node);
+    body.setAttribute("aria-busy", "true");
+  } else body.append(phase.node);
   const paint = async () => {
     const store = context.store;
     await render();
     if (isCurrent()) readyViews.set(body, { context, store, key });
   };
-  const ready = readyViews.get(body);
-  if (ready?.context !== context || ready.store !== context.store || ready.key !== key) await paint();
-  if (!refresh || !previous || !isCurrent()) return;
-  if (!(await ensureSessionStore({ refresh: true })) || !isCurrent() || previous === context.store) return;
-  const focused = document.activeElement;
-  if (!body.contains(focused) || focused.matches("summary")) await paint();
+  try {
+    // A prior snapshot can be shown while the server catches up. A first
+    // visit without one should fetch each collection just once.
+    const cached =
+      refresh &&
+      !previous &&
+      context?.did &&
+      (await (await openRepositoryRecordCache()).hasSnapshot(context.did, NS.instance.exposure));
+    if (!isCurrent() || !(await ensureSessionStore({ refresh: refresh && !previous && !cached })) || !isCurrent())
+      return;
+    const ready = readyViews.get(body);
+    if (ready?.context !== context || ready.store !== context.store || ready.key !== key) await paint();
+    if (!isCurrent()) return;
+    body.removeAttribute("aria-busy");
+    if (!refresh || (!previous && !cached)) return;
+    phase.node.classList.add("refresh-status");
+    body.prepend(phase.node);
+    phase.set("Checking for updates…");
+    const shown = context.store;
+    if (!(await ensureSessionStore({ refresh: true })) || !isCurrent() || shown === context.store) return;
+    const focused = document.activeElement;
+    if (!body.contains(focused) || focused.matches("summary")) await paint();
+  } catch (error) {
+    if (!isCurrent()) return;
+    const retry = el(
+      "button",
+      {
+        type: "button",
+        class: "ghost small-btn",
+        onclick: () => {
+          notice.remove();
+          void renderStoreView(body, render, true, key).catch(() => {
+            /* Retry is offered inline. */
+          });
+        },
+      },
+      "Try again",
+    );
+    const notice = el("div", { class: "row", role: "alert" }, ["Couldn’t load " + subject + ". ", retry]);
+    body.prepend(notice);
+    throw error;
+  } finally {
+    phase.clear();
+    phase.node.remove();
+    if (isCurrent()) body.removeAttribute("aria-busy");
+  }
 }
 
 export function hasReadySection(section) {

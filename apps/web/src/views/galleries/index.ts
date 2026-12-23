@@ -196,7 +196,7 @@ export function createGalleryListView(options: GalleryListOptions) {
     const isCurrent = () => loadRevision === revision && options.getSession()?.did === session.did;
     status.textContent = "";
     const warm = viewer === session.did;
-    const phase = warm ? null : loadPhase("Loading galleries from your PDS…");
+    const phase = warm ? null : loadPhase("Loading galleries from your PDS…", 150);
     if (phase) {
       galleries = [];
       covers = new Map();

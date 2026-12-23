@@ -90,6 +90,55 @@ describe("Library PDS refresh", () => {
     expect(getStore().catalog.devRecipe).toHaveLength(1);
   });
 
+  it("shows cached rolls while a new library context checks for remote changes", async () => {
+    const did = "did:plc:rolls-snapshot";
+    const collection = NS.instance.filmRoll;
+    let release;
+    const paused = new Promise((resolve) => {
+      release = resolve;
+    });
+    let slow = false;
+    agent.com.atproto.repo.listRecords = vi.fn(async ({ collection: requested }) => {
+      if (slow && requested === collection) await paused;
+      return {
+        data: {
+          records:
+            requested === collection
+              ? [
+                  {
+                    uri: "at://" + did + "/" + collection + "/1",
+                    cid: slow ? "new" : "old",
+                    value: {
+                      label: slow ? "New roll" : "Saved roll",
+                      status: "loaded",
+                      createdAt: "2026-10-25T12:00:00.000Z",
+                    },
+                  },
+                ]
+              : [],
+        },
+      };
+    });
+    initLibrary({ agent, did });
+    await refreshStore();
+    initLibrary({ agent, did });
+    const body = document.createElement("div");
+    body.id = "rolls-body";
+    document.body.append(body);
+    slow = true;
+    const opening = openRolls();
+    expect(body.getAttribute("aria-busy")).toBe("true");
+    try {
+      await vi.waitFor(() => expect(body.textContent).toContain("Saved roll"));
+    } finally {
+      release();
+    }
+    await opening;
+    expect(body.textContent).toContain("New roll");
+    expect(body.hasAttribute("aria-busy")).toBe(false);
+    expect(body.querySelector(".load-phase")).toBeNull();
+  });
+
   it("refreshes the shared store before opening Rolls", async () => {
     const did = "did:plc:rollsreopenrefresh000001";
     const collection = NS.instance.filmRoll;

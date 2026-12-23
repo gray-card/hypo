@@ -191,3 +191,58 @@ test("warm interactions are responsive even while the PDS is stalled", async ({ 
     console.table(measurements);
   }
 });
+
+test("the roll ledger renders and searches a large indexed library within the interaction budget", async ({ page }) => {
+  await page.goto("/");
+  const renderMs = await page.evaluate(async () => {
+    const { renderRollLibraryView } = await import(
+      new URL("/apps/web/src/views/library/film-view.ts", location.origin).href
+    );
+    const { icon } = await import(new URL("/src/ui/icons.js", location.origin).href);
+    const filmStock = Array.from({ length: 100 }, (_, i) => ({ uri: "stock-" + i, value: { name: "Stock " + i } }));
+    const camera = Array.from({ length: 40 }, (_, i) => ({ uri: "camera-" + i, value: { nickname: "Camera " + i } }));
+    const filmRoll = Array.from({ length: 1000 }, (_, i) => ({
+      uri: "roll-" + i,
+      value: {
+        label: "Example roll " + i,
+        status: "archived",
+        stock: filmStock[i % 100].uri,
+        camera: camera[i % 40].uri,
+      },
+    }));
+    const exposuresByRoll = new Map(
+      filmRoll.map(({ uri }) => [
+        uri,
+        Array.from({ length: 36 }, (_, i) => ({
+          uri: uri + "/" + i,
+          value: { roll: uri, frameNumber: i + 1, takenAt: new Date(Date.UTC(2025, 0, 1, 7, i)).toISOString() },
+        })),
+      ]),
+    );
+    const store = { catalog: { filmStock }, instance: { camera, filmRoll }, exposuresByRoll };
+    const mount = document.createElement("main");
+    document.body.replaceChildren(mount);
+    const started = performance.now();
+    renderRollLibraryView(mount, {
+      getStore: () => store,
+      icon,
+      isAdvanced: () => false,
+      instanceThumb: () => document.createElement("span"),
+      catalogLabel: (_, value) => value.name,
+      instanceLabel: (_, value) => value.nickname,
+      enumLabel: (value) => value,
+    });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return Math.round(performance.now() - started);
+  });
+  const rows = page.locator(".roll-ledger-row");
+  await expect(rows).toHaveCount(24);
+  const start = performance.now();
+  await page.getByRole("searchbox", { name: "Search film rolls" }).fill("Example roll 999");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("36 frames");
+  const searchMs = Math.round(performance.now() - start);
+  console.table([{ rolls: 1000, frames: 36000, renderMs, searchMs }]);
+  expect(renderMs).toBeLessThan(INTERACTION_BUDGET_MS);
+  expect(searchMs).toBeLessThan(INTERACTION_BUDGET_MS);
+});
