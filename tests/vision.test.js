@@ -283,16 +283,16 @@ describe("Gemini provider network contract", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const out = await PROVIDERS.gemini.analyze(
-      { apiKey: "AIzaXYZ", model: "gemini-3.7-flash" },
+      { apiKey: "AIzaXYZ", model: "gemini-3.8-flash" },
       { base64: "BBBB", mediaType: "image/png" },
     );
 
     const [url, opts] = fetchMock.mock.calls[0];
-    expect(url).toContain("/v1beta/models/gemini-3.7-flash:generateContent");
+    expect(url).toContain("/v1beta/models/gemini-3.8-flash:generateContent");
     expect(opts.method).toBe("POST");
     const body = JSON.parse(opts.body);
     const responseText = body.generationConfig.responseFormat.text;
-    expect(responseText.mimeType).toBe("application/json");
+    expect(responseText.mimeType).toBe("APPLICATION_JSON");
     expect(responseText.schema.required).toEqual(["altText", "objects", "relations"]);
     const boxSchema = responseText.schema.properties.objects.items.properties.box;
     expect(boxSchema.anyOf[0].required).toEqual(["x", "y", "w", "h"]);
@@ -309,6 +309,45 @@ describe("Gemini provider network contract", () => {
     expect(out.edges).toEqual([{ from: "o1", to: "o2", type: { id: "on", label: "on" } }]);
   });
 
+  it("retries a rejected format once and reads split JSON without reasoning parts", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(400, { error: { message: 'Unknown name "responseFormat" at generation_config' } }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: {
+                parts: [
+                  { thought: true, text: "discard" },
+                  { text: '{"altText":"boat",' },
+                  { text: '"objects":[],"relations":[]}' },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await PROVIDERS.gemini.analyze({ apiKey: "k" }, { base64: "x", mediaType: "image/jpeg" });
+    expect(result.altText).toBe("boat");
+    const [initial, retry] = fetchMock.mock.calls.map(([, options]) => JSON.parse(options.body));
+    expect(retry.generationConfig).toEqual({
+      responseMimeType: "application/json",
+      responseJsonSchema: initial.generationConfig.responseFormat.text.schema,
+    });
+  });
+  it("does not turn an unknown response into a blank graph", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { candidates: [{ content: { parts: [{ text: "{}" }] } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(PROVIDERS.gemini.analyze({ apiKey: "k" }, { base64: "x", mediaType: "image/jpeg" })).rejects.toThrow(
+      /incomplete scene graph/,
+    );
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
   it("raises on an API error, a prompt block, and an unusable finishReason", async () => {
     vi.stubGlobal(
       "fetch",
@@ -372,7 +411,7 @@ describe("Gemini provider network contract", () => {
 
     for (const [, options] of fetchMock.mock.calls) {
       const body = JSON.parse(options.body);
-      expect(body.generationConfig.responseFormat.text.mimeType).toBe("application/json");
+      expect(body.generationConfig.responseFormat.text.mimeType).toBe("APPLICATION_JSON");
       expect(body.generationConfig.responseFormat.text.schema.type).toBe("object");
       expect(body.generationConfig.temperature).toBeUndefined();
       expect(body.generationConfig.topP).toBeUndefined();
@@ -419,7 +458,7 @@ describe("provider registry is modal-ready", () => {
 
 describe("resolveModel auto-heals retired model ids", () => {
   it("keeps a listed model and falls back to the default for an unknown/retired one", () => {
-    expect(resolveModel(PROVIDERS.gemini, { model: "gemini-3.7-flash" })).toBe("gemini-3.7-flash");
+    expect(resolveModel(PROVIDERS.gemini, { model: "gemini-3.8-flash" })).toBe("gemini-3.8-flash");
     expect(resolveModel(PROVIDERS.gemini, { model: "gemini-2.5-flash" })).toBe(PROVIDERS.gemini.defaultModel);
     expect(resolveModel(PROVIDERS.gemini, {})).toBe(PROVIDERS.gemini.defaultModel);
     expect(resolveModel(PROVIDERS.claude, { model: "claude-opus-4-8" })).toBe("claude-opus-4-8");

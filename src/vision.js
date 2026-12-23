@@ -209,7 +209,10 @@ const claudeProvider = {
   billingNote:
     "Uses pay-as-you-go API credits, billed separately from a Claude Pro/Max subscription. Haiku is the lowest-cost model; images are downscaled before sending.",
   models: [
-    { id: "claude-opus-4-8", label: "Opus 4.8 · most capable" },
+    { id: "claude-opus-5-6", label: "Opus 5.6" },
+    { id: "claude-sonnet-5-6", label: "Sonnet 5.6" },
+    { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+    { id: "claude-opus-4-8", label: "Opus 4.8" },
     { id: "claude-sonnet-5", label: "Sonnet 5 · balanced" },
     { id: "claude-haiku-4-5", label: "Haiku 4.5 · fast, low-cost" },
   ],
@@ -426,7 +429,7 @@ const GEMINI_SCENE_SCHEMA = {
 const geminiJsonConfig = (schema) => ({
   responseFormat: {
     text: {
-      mimeType: "application/json",
+      mimeType: "APPLICATION_JSON",
       schema,
     },
   },
@@ -453,10 +456,44 @@ function geminiText(data, resultLabel) {
 function geminiJson(data, resultLabel) {
   const text = geminiText(data, resultLabel);
   try {
-    return JSON.parse(text);
+    return JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, "$1"));
   } catch {
     throw new Error(`Could not parse the ${resultLabel} response as JSON.`);
   }
+}
+
+async function generateGemini(config, model, body) {
+  const send = async (payload) => {
+    let response;
+    try {
+      response = await fetch(GEMINI_URL + "/models/" + encodeURIComponent(model) + ":generateContent", {
+        method: "POST",
+        headers: geminiHeaders(config.apiKey),
+        body: JSON.stringify(payload),
+      });
+    } catch (error) {
+      throw new Error("Could not reach Google: " + (error?.message || error));
+    }
+    return { response, data: await response.json().catch(() => null) };
+  };
+  let { response, data } = await send(body);
+  const schema = body.generationConfig?.responseFormat?.text?.schema;
+  // Older endpoints reject the per-modality format before inference. Never
+  // resubmit a completed generation, block, timeout or quota error.
+  if (
+    schema &&
+    response.status === 400 &&
+    /unknown (?:name|field) ["']?response_?format|invalid value at ['"]?[^ ]*response_?format[.]text[.]mime_?type/i.test(
+      data?.error?.message || "",
+    )
+  ) {
+    ({ response, data } = await send({
+      ...body,
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema },
+    }));
+  }
+  if (!response.ok) throw new Error(data?.error?.message || "Gemini API error " + response.status);
+  return data;
 }
 
 const geminiProvider = {
@@ -473,7 +510,7 @@ const geminiProvider = {
   // available for reproducibility and explicit cost control.
   models: [
     { id: "gemini-flash-latest", label: "Flash (latest, auto-updating)" },
-    { id: "gemini-3.7-flash", label: "3.7 Flash · most capable" },
+    { id: "gemini-3.8-flash", label: "3.8 Flash" },
     { id: "gemini-3.6-flash", label: "3.6 Flash · balanced" },
     { id: "gemini-3.5-flash-lite", label: "3.5 Flash-Lite · lowest cost" },
   ],
@@ -506,20 +543,20 @@ const geminiProvider = {
       ],
       generationConfig: geminiJsonConfig(GEMINI_SCENE_SCHEMA),
     };
-    let res;
-    try {
-      res = await fetch(`${GEMINI_URL}/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: geminiHeaders(config.apiKey),
-        body: JSON.stringify(body),
-      });
-    } catch (err) {
-      throw new Error(`Could not reach Google: ${err?.message || err}`);
-    }
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error?.message || `Gemini API error ${res.status}`);
+    const data = await generateGemini(config, model, body);
     const parsed = geminiJson(data, "analysis");
-    return normalizeAnalysis(parsed);
+    if (typeof parsed?.altText !== "string" || !Array.isArray(parsed.objects) || !Array.isArray(parsed.relations)) {
+      throw new Error("Gemini returned an incomplete scene graph.");
+    }
+    const analysis = normalizeAnalysis(parsed);
+    if (
+      analysis.nodes.length !== parsed.objects.length ||
+      new Set(analysis.nodes.map((node) => node.key)).size !== analysis.nodes.length ||
+      analysis.edges.length !== parsed.relations.length
+    ) {
+      throw new Error("Gemini returned invalid objects or relations.");
+    }
+    return analysis;
   },
 
   // Alt text only: a plain-text completion, no JSON, no object detection.
@@ -537,18 +574,7 @@ const geminiProvider = {
         },
       ],
     };
-    let res;
-    try {
-      res = await fetch(`${GEMINI_URL}/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: geminiHeaders(config.apiKey),
-        body: JSON.stringify(body),
-      });
-    } catch (err) {
-      throw new Error(`Could not reach Google: ${err?.message || err}`);
-    }
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error?.message || `Gemini API error ${res.status}`);
+    const data = await generateGemini(config, model, body);
     const text = geminiText(data, "alt text");
     return cleanAltText(text);
   },
@@ -567,18 +593,7 @@ const geminiProvider = {
       ],
       generationConfig: geminiJsonConfig(QUERY_IR_SCHEMA),
     };
-    let res;
-    try {
-      res = await fetch(`${GEMINI_URL}/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: geminiHeaders(config.apiKey),
-        body: JSON.stringify(body),
-      });
-    } catch (err) {
-      throw new Error(`Could not reach Google: ${err?.message || err}`);
-    }
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error?.message || `Gemini API error ${res.status}`);
+    const data = await generateGemini(config, model, body);
     return geminiJson(data, "parse");
   },
 
@@ -590,18 +605,7 @@ const geminiProvider = {
       contents: [{ role: "user", parts: [{ text: rerankPrompt(query, texts) }] }],
       generationConfig: geminiJsonConfig(RERANK_SCHEMA),
     };
-    let res;
-    try {
-      res = await fetch(`${GEMINI_URL}/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: geminiHeaders(config.apiKey),
-        body: JSON.stringify(body),
-      });
-    } catch (err) {
-      throw new Error(`Could not reach Google: ${err?.message || err}`);
-    }
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error?.message || `Gemini API error ${res.status}`);
+    const data = await generateGemini(config, model, body);
     return geminiJson(data, "rerank");
   },
 };
