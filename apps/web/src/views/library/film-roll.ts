@@ -177,21 +177,34 @@ function frameList(roll: FilmRecord, services: FilmViewServices): { node: HTMLDi
             multiple ? el("span", { class: "me-badge", title: "Multiple exposure" }, "ME") : null,
             el("span", { class: "muted small" }, settings || frame.value.note || photoLabel),
           ]),
-          el(
-            "button",
-            {
-              class: "ghost small-btn danger",
-              title: "Remove frame",
-              "aria-label": "Remove frame",
-              onclick: async () => {
-                await services.deleteRecord(frame.uri);
-                await services.reloadStore();
-                void syncRollExposureCount(roll.uri, services);
-                render();
+          el("div", { class: "row wrap" }, [
+            services.managePhotoLinks
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "ghost small-btn",
+                    onclick: () => services.managePhotoLinks?.(frame.uri),
+                  },
+                  "Linked photos",
+                )
+              : null,
+            el(
+              "button",
+              {
+                class: "ghost small-btn danger",
+                title: "Remove frame",
+                "aria-label": "Remove frame",
+                onclick: async () => {
+                  await services.deleteRecord(frame.uri);
+                  await services.reloadStore();
+                  void syncRollExposureCount(roll.uri, services);
+                  render();
+                },
               },
-            },
-            [services.icon("trash", 14)],
-          ),
+              [services.icon("trash", 14)],
+            ),
+          ]),
         ]),
       );
     }
@@ -498,6 +511,13 @@ export function openRollDetail(
       frames.node,
       el("div", { class: "row" }, [addFrameButton]),
       el("h3", { class: "modal-sub" }, "Photos on this roll"),
+      services.managePhotoLinks
+        ? el(
+            "button",
+            { type: "button", class: "ghost small-btn", onclick: () => services.managePhotoLinks?.(roll.uri) },
+            "Linked photos",
+          )
+        : null,
       rollPhotos.node,
       field("Notes", notesInput),
     ],

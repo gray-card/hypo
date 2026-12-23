@@ -749,6 +749,13 @@ export function renderActiveWorkflowsView(body: HTMLElement, services: ActivityS
             ),
           ]),
           el("div", { class: "row wrap workflow-run-actions" }, [
+            services.managePhotoLinks
+              ? el(
+                  "button",
+                  { type: "button", class: "ghost small-btn", onclick: () => services.managePhotoLinks?.(run.uri) },
+                  "Linked photos",
+                )
+              : null,
             ...actions.flatMap((stage) => {
               const variant =
                 String(stage.value.$type || "")

@@ -25,6 +25,7 @@ export interface FilmCollections {
 }
 
 export interface FilmViewServices {
+  managePhotoLinks?(subject: string): Promise<void>;
   readonly stageLabels?: Readonly<Record<string, string>>;
   readonly collections: FilmCollections;
   getStore(): FilmStore;

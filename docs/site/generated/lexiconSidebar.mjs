@@ -85,7 +85,11 @@ export const lexiconSidebarItems = [
     type: "category",
     label: "Photos",
     collapsed: true,
-    items: ["reference/lexicons/app.graycard.photo.capture", "reference/lexicons/app.graycard.photo.workflow"],
+    items: [
+      "reference/lexicons/app.graycard.photo.capture",
+      "reference/lexicons/app.graycard.photo.link",
+      "reference/lexicons/app.graycard.photo.workflow",
+    ],
   },
   {
     type: "category",

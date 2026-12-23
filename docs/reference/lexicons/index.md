@@ -9,7 +9,7 @@ hide_title: true
 
 # Lexicon NSIDs
 
-This index covers 64 NSIDs: 60 record collections and 4 definition-only namespaces. Each page resolves refs, field shapes, constraints, and known values from the source JSON.
+This index covers 65 NSIDs: 61 record collections and 4 definition-only namespaces. Each page resolves refs, field shapes, constraints, and known values from the source JSON.
 
 > `knownValues` are open suggestions in the AT Protocol lexicon model. Clients should preserve unfamiliar string values.
 
@@ -87,10 +87,11 @@ This index covers 64 NSIDs: 60 record collections and 4 definition-only namespac
 
 ## Photos
 
-| NSID                                                              | Kind     | Definitions | Summary                                                                                       |
-| ----------------------------------------------------------------- | -------- | ----------- | --------------------------------------------------------------------------------------------- |
-| [`app.graycard.photo.capture`](./app.graycard.photo.capture.md)   | `record` | 1           | Per-photo graycard capture metadata (gear, film, frame, location) layered onto a grain photo. |
-| [`app.graycard.photo.workflow`](./app.graycard.photo.workflow.md) | `record` | 1           | Links a photo to the workflow run that produced it.                                           |
+| NSID                                                              | Kind     | Definitions | Summary                                                                                                                                                |
+| ----------------------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`app.graycard.photo.capture`](./app.graycard.photo.capture.md)   | `record` | 1           | Per-photo graycard capture metadata (gear, film, frame, location) layered onto a grain photo.                                                          |
+| [`app.graycard.photo.link`](./app.graycard.photo.link.md)         | `record` | 3           | Links one image occurrence in a publication to a roll, exposure, shoot, or workflow. Hypo uses a deterministic record key for each target and subject. |
+| [`app.graycard.photo.workflow`](./app.graycard.photo.workflow.md) | `record` | 1           | Links a photo to the workflow run that produced it.                                                                                                    |
 
 ## Print
 

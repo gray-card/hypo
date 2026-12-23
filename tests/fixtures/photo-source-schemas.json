@@ -1,0 +1,104 @@
+{
+  "app.zeens.postMeta": {
+    "uri": "at://did:plc:pwpuqwge6g7xrjmfbw73uycw/com.atproto.lexicon.schema/app.zeens.postMeta",
+    "cid": "bafyreiaqqneh4unnefelpmhxsslmkthjcajsovutv3wakytdovpuybz2cm",
+    "fields": {
+      "main": {
+        "exif": "ref",
+        "film": "ref",
+        "link": "ref",
+        "post": "string",
+        "colors": "array",
+        "images": "array",
+        "license": "string",
+        "palette": "array",
+        "location": "string",
+        "createdAt": "string",
+        "crossLink": "boolean",
+        "editCount": "integer",
+        "hasBorder": "boolean",
+        "categories": "array",
+        "colorHexes": "array",
+        "monochrome": "boolean",
+        "locationLat": "integer",
+        "locationLng": "integer",
+        "noAiTraining": "boolean",
+        "aiDeclaration": "string",
+        "paletteShares": "array"
+      },
+      "exifData": {
+        "iso": "integer",
+        "lens": "string",
+        "make": "string",
+        "model": "string",
+        "shutter": "string",
+        "takenAt": "string",
+        "aperture": "string",
+        "lensMake": "string",
+        "software": "string",
+        "focalLength": "string"
+      },
+      "filmData": {
+        "lens": "string",
+        "camera": "string",
+        "shutter": "string",
+        "aperture": "string",
+        "stockName": "string",
+        "stockSlug": "string"
+      },
+      "imageMeta": {
+        "exif": "ref",
+        "palette": "array",
+        "location": "string",
+        "borderCrop": "ref",
+        "monochrome": "boolean",
+        "locationLat": "integer",
+        "locationLng": "integer",
+        "paletteShares": "array"
+      }
+    }
+  },
+  "app.zeens.post": {
+    "uri": "at://did:plc:pwpuqwge6g7xrjmfbw73uycw/com.atproto.lexicon.schema/app.zeens.post",
+    "cid": "bafyreiehiuql7cxtb43h4vzdakciyycrebw3dl4o324cvirt6t3zucsmta",
+    "fields": {
+      "main": {
+        "text": "string",
+        "embed": "union",
+        "langs": "array",
+        "reply": "ref",
+        "facets": "array",
+        "createdAt": "string",
+        "app.zeens.v": "integer",
+        "app.zeens.film": "integer"
+      }
+    }
+  },
+  "blue.flashes.photo.exif": {
+    "uri": "at://did:plc:24kqkpfy6z7avtgu3qg57vvl/com.atproto.lexicon.schema/blue.flashes.photo.exif",
+    "cid": "bafyreibdgoe57cpdxirgwm6c74cjjqgmu6zqua7tpnglz335nama6432ly",
+    "fields": {
+      "main": {
+        "iso": "integer",
+        "make": "string",
+        "post": "string",
+        "flash": "string",
+        "model": "string",
+        "fNumber": "string",
+        "lensMake": "string",
+        "software": "string",
+        "createdAt": "string",
+        "lensModel": "string",
+        "colorModel": "string",
+        "imageIndex": "integer",
+        "pixelWidth": "integer",
+        "focalLength": "string",
+        "orientation": "integer",
+        "pixelHeight": "integer",
+        "exposureTime": "string",
+        "dateTimeOriginal": "string",
+        "focalLengthIn35mmFormat": "string"
+      }
+    }
+  }
+}

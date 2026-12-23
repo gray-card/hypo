@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   collectSessions,
+  linkedPhotosBySubject,
   findSession,
   renderSessionDetail,
   renderSessionsView,
@@ -192,4 +193,26 @@ describe("sessions workspace", () => {
     expect(timing[0]).not.toBe("Not recorded");
     expect(timing.slice(1)).toEqual(["Not recorded", "Not recorded"]);
   });
+});
+
+it("indexes a frame link through its roll and shoot and a workflow link through its completed stage", () => {
+  const data = store();
+  const roll = data.instance.filmRoll[0].uri;
+  const shoot = data.shoots[0].uri;
+  const session = data.developSessions[0].uri;
+  const frame = record("instance.exposure", "frame", { roll, shoot });
+  const stage = record("workflow.stage", "development", { session });
+  const workflow = record("workflow.run", "run", { stages: [{ stage: stage.uri, position: 0 }] });
+  const frameLink = record("photo.link", "a", { subject: frame.uri, metadata: { camera: "F3" } });
+  const workflowLink = record("photo.link", "b", { subject: workflow.uri, metadata: { developer: "D-76" } });
+  const index = linkedPhotosBySubject({
+    ...data,
+    instance: { ...data.instance, exposure: [frame] },
+    workflowRuns: [workflow],
+    workflowStages: [stage],
+    recordsByCollection: { "app.graycard.photo.link": [frameLink, workflowLink] },
+  });
+  expect(index.get(roll)).toEqual(new Set([frameLink]));
+  expect(index.get(shoot)).toEqual(new Set([frameLink]));
+  expect(index.get(session)).toEqual(new Set([workflowLink]));
 });

@@ -308,7 +308,50 @@ function dayLabel(key: string): { day: string; date: string } {
   };
 }
 
-function searchText(entry: SessionEntry, services: SessionViewServices): string {
+// Keep links on their original subject. A session can also reach them
+// through its rolls, logged frames, or the workflow stage it completed.
+export function linkedPhotosBySubject(store: LibraryStore): Map<string, Set<LibraryRecord>> {
+  const index = new Map<string, Set<LibraryRecord>>();
+  const direct = new Map<string, LibraryRecord[]>();
+  function include(uri: string | undefined, link: LibraryRecord) {
+    if (!uri) return;
+    let links = index.get(uri);
+    if (!links) index.set(uri, (links = new Set()));
+    links.add(link);
+  }
+  for (const link of store.recordsByCollection?.["app.graycard.photo.link"] || []) {
+    const subject = link.value.subject;
+    if (!direct.has(subject)) direct.set(subject, []);
+    direct.get(subject)!.push(link);
+    include(subject, link);
+  }
+  if (!direct.size) return index;
+  for (const exposure of store.instance.exposure || []) {
+    for (const link of direct.get(exposure.uri) || []) {
+      include(exposure.value.roll, link);
+      include(exposure.value.shoot, link);
+    }
+  }
+  const stages = new Map(store.workflowStages?.map((stage) => [stage.uri, stage.value.session]));
+  for (const run of store.workflowRuns || []) {
+    const links = direct.get(run.uri);
+    if (!links) continue;
+    for (const { stage } of run.value.stages || []) {
+      for (const link of links) include(stages.get(stage), link);
+    }
+  }
+  return index;
+}
+
+function relatedPhotos(entry: SessionEntry, index: Map<string, Set<LibraryRecord>>) {
+  return [...new Set([entry.record.uri, ...sessionSubjects(entry)].flatMap((uri) => [...(index.get(uri) || [])]))];
+}
+
+function searchText(
+  entry: SessionEntry,
+  services: SessionViewServices,
+  photos: Map<string, Set<LibraryRecord>>,
+): string {
   const references = [
     ...sessionSubjects(entry),
     ...values(entry.record.value, EQUIPMENT_FIELDS[entry.kind]).filter((value) => value.startsWith("at://")),
@@ -319,6 +362,7 @@ function searchText(entry: SessionEntry, services: SessionViewServices): string 
     processSummary(entry, services),
     ...references.map((uri) => referenceLabel(uri, services)),
     entry.record.value.notes,
+    ...relatedPhotos(entry, photos).map((link) => Object.values(link.value.metadata || {}).join(" ")),
     JSON.stringify(entry.record.value),
   ]
     .filter(Boolean)
@@ -523,10 +567,11 @@ export function renderSessionsView(
       }),
     );
     const needle = query.value.trim().toLocaleLowerCase();
+    const photos = needle ? linkedPhotosBySubject(services.getStore()) : new Map();
     const filtered = allEntries.filter(
       (entry) =>
         (scope === "all" || entry.kind === scope) &&
-        (!needle || searchText(entry, services).includes(needle)) &&
+        (!needle || searchText(entry, services, photos).includes(needle)) &&
         isWithinDate(entry, from.value, to.value) &&
         (!reviewOnly.checked || reviewStates(entry).length > 0),
     );
@@ -691,6 +736,7 @@ export function renderSessionDetail(body: HTMLElement, entry: SessionEntry, serv
     ([key, value]) => !DETAIL_OMISSIONS.has(key) && value != null && value !== "",
   );
   const subjects = sessionSubjects(entry);
+  const photos = relatedPhotos(entry, linkedPhotosBySubject(services.getStore()));
   const states = reviewStates(entry);
   const renderAgain = () => {
     const latest = findSession(services.getStore(), entry.kind, recordKey(entry.record));
@@ -713,6 +759,17 @@ export function renderSessionDetail(body: HTMLElement, entry: SessionEntry, serv
           el("p", { class: "muted" }, subjectSummary(entry, services)),
         ]),
         el("div", { class: "session-actions" }, [
+          entry.kind === "capture" && services.managePhotoLinks
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  class: "ghost small-btn",
+                  onclick: () => services.managePhotoLinks?.(entry.record.uri),
+                },
+                "Linked photos",
+              )
+            : null,
           entry.kind === "capture"
             ? el(
                 "button",
@@ -777,6 +834,29 @@ export function renderSessionDetail(body: HTMLElement, entry: SessionEntry, serv
           ]),
         ]),
       ]),
+      photos.length
+        ? el("section", { class: "card session-detail-section" }, [
+            el("h3", {}, "Published photos"),
+            ...photos.map(({ value }) =>
+              el("div", { class: "row wrap" }, [
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "ghost small-btn",
+                    onclick: () => services.managePhotoLinks?.(value.subject),
+                  },
+                  "View links · " + referenceLabel(value.subject, services),
+                ),
+                el(
+                  "span",
+                  { class: "muted small" },
+                  [value.target.source.split("/")[3], ...Object.values(value.metadata || {})].join(" · "),
+                ),
+              ]),
+            ),
+          ])
+        : null,
       el("section", { class: "card session-detail-section" }, [
         el("h3", {}, "Process details"),
         fields.length

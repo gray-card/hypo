@@ -54,7 +54,8 @@ test("draws, orders, saves, and reopens a split-grade plan with polygon dodge an
   await page.goto("/");
   await page.getByRole("combobox").fill("alice.test");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Sessions", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="sessions"]').click();
   await page.getByRole("button", { name: /^Print/ }).click();
   await page.getByRole("button", { name: "New plan" }).click();
   const dialog = page.getByRole("dialog", { name: "New print exposure plan" });
@@ -200,7 +201,8 @@ test("imports a semantic scene region without making the plan depend on later sc
   await page.goto("/");
   await page.getByRole("combobox").fill("alice.test");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Sessions", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="sessions"]').click();
   await page.getByRole("button", { name: /^Print/ }).click();
   await page.getByRole("button", { name: "New plan" }).click();
   const dialog = page.getByRole("dialog", { name: "New print exposure plan" });

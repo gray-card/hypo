@@ -22,10 +22,11 @@ blob:*/*
 The `app.graycard` portion is exact rather than namespace-wide. It contains every kind in `CATALOG_KINDS` and `INSTANCE_KINDS`, then these explicit collections:
 
 - `process.developSession`, `process.digitizeSession`, `process.editSession`, `process.maintenanceSession`, `process.printSession`, and `process.renderSession`;
-- `session.capture`;
+- `catalog.developerType`, `instance.developer`, and `catalog.devRecipe` for migration;
+- `session.capture`, `process.developmentPlan`, and `print.exposurePlan`;
 - `meter.reading` and `meter.calibration`;
 - `workflow.template`, `workflow.run`, and `workflow.stage`;
-- `photo.capture` and `photo.workflow`;
+- `photo.capture`, `photo.link`, and `photo.workflow`;
 - `gallery.defaults` and `rule.batch`;
 - `scene.graph`, `scene.node`, `scene.edge`, and `scene.region`; and
 - `setup`.

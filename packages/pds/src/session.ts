@@ -1,3 +1,5 @@
+import { checkedFetch } from "./checked-fetch.js";
+
 export interface BrowserOAuthOptions {
   clientId: string;
   handleResolver: string;
@@ -6,7 +8,7 @@ export interface BrowserOAuthOptions {
 /** Keep the OAuth implementation and its bundle behind the session boundary. */
 export async function loadBrowserOAuthClient(options: BrowserOAuthOptions) {
   const { BrowserOAuthClient } = await import("@atproto/oauth-client-browser");
-  return BrowserOAuthClient.load(options as Parameters<typeof BrowserOAuthClient.load>[0]);
+  return BrowserOAuthClient.load({ ...options, fetch: checkedFetch } as Parameters<typeof BrowserOAuthClient.load>[0]);
 }
 
 /** Construct the generated atproto agent without leaking that dependency into the app shell. */
