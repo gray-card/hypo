@@ -7,7 +7,6 @@ import { NS, catalogLabel, instanceLabel } from "../graycard.js";
 import { recordStore } from "../grain.js";
 import { renderOn, type RecordStore } from "@hypo/store";
 import { resolveConcepts, ancestorsOf } from "../data/wikidata.js";
-import { catalogImageUrl } from "../data/catalogImage.js";
 import { buildSceneIndex, rankScenes, buildTextIndex, makeTokenizer, tokenize } from "../sceneSearch.js";
 import { loadCaptionIdf } from "../data/captionIdf.js";
 import { loadPhraseModel } from "../data/tokenizerModel.js";
@@ -22,6 +21,7 @@ import { getMySetup } from "../publish.js";
 import { openPublishSetup } from "./publishUI.js";
 import { mountHeatmap } from "./mapView.js";
 import { icon } from "./icons.js";
+import { iconButton } from "../../apps/web/src/views/icon-button.ts";
 import { imageAlt } from "./lazy.js";
 import { routePath } from "../router.js";
 import type { PhotoFacetMetadata, PhotoFilterState, PhotoIndex, ProfileIndexInput } from "@hypo/domain";
@@ -192,53 +192,6 @@ export function renderProfileGearOn(
     }),
     render,
   );
-}
-
-const TYPE_OF_INSTANCE: Partial<Record<string, string>> = {
-  camera: "cameraType",
-  lens: "lensType",
-  scanner: "scannerType",
-  chemistry: "chemistryType",
-  filmRoll: "filmStock",
-};
-
-function bgThumb(): HTMLDivElement {
-  return el("div", { class: "type-thumb", "aria-hidden": "true" });
-}
-function setBg(thumb: HTMLElement, url: string | null | undefined): void {
-  if (url) {
-    thumb.style.backgroundImage = `url("${url}")`;
-    thumb.classList.add("has-img");
-  }
-}
-
-// A catalog type's picture: the type's own image (a link it carries, or a file
-// its owner uploaded and we read as a public blob), else a curated manufacturer
-// product shot, else the Wikidata stock image. `repo` is optional; without it an
-// uploaded file simply falls through to the shared sources.
-function typeThumb(kind: string, value: RecordValue, repo: RepoView | null = null): HTMLDivElement {
-  const t = bgThumb();
-  const blobUrl = repo ? (blob: unknown) => publicBlobUrl(repo.pds, repo.did, blob) : null;
-  catalogImageUrl(kind, value, { blobUrl })
-    .then((u) => setBg(t, u))
-    .catch(() => {});
-  return t;
-}
-function instThumb(repo: RepoView, store: StoreView, kind: string, value: RecordValue): HTMLDivElement {
-  const t = bgThumb();
-  if (value.image) {
-    setBg(t, publicBlobUrl(repo.pds, repo.did, value.image));
-    return t;
-  }
-  const tk = TYPE_OF_INSTANCE[kind];
-  const typeUri = kind === "filmRoll" ? value.stock : value.type;
-  const tv = typeUri ? store.byUri.get(typeUri)?.item?.value : null;
-  if (tk && tv) {
-    catalogImageUrl(tk, tv, { blobUrl: (blob: unknown) => publicBlobUrl(repo.pds, repo.did, blob) })
-      .then((u) => setBg(t, u))
-      .catch(() => {});
-  }
-  return t;
 }
 
 export function navigateProfile(handle: string): void {
@@ -543,7 +496,7 @@ function ownListingButton(repo: RepoView): HTMLButtonElement | null {
   return btn;
 }
 
-function headerBar(repo: RepoView, store: StoreView): HTMLDivElement {
+function headerBar(repo: RepoView, store: StoreView, share: HTMLButtonElement): HTMLDivElement {
   const nCam = (store.instance.camera || []).length,
     nLens = (store.instance.lens || []).length;
   const bits = [`${nCam} camera${nCam !== 1 ? "s" : ""}`, `${nLens} lens${nLens !== 1 ? "es" : ""}`];
@@ -559,7 +512,7 @@ function headerBar(repo: RepoView, store: StoreView): HTMLDivElement {
       el(
         "a",
         {
-          class: "linkbtn primary-link",
+          class: "profile-external",
           href: `https://grain.social/profile/${repo.handle}`,
           target: "_blank",
           rel: "noopener",
@@ -569,13 +522,14 @@ function headerBar(repo: RepoView, store: StoreView): HTMLDivElement {
       el(
         "a",
         {
-          class: "linkbtn bsky-link",
+          class: "profile-external",
           href: `https://bsky.app/profile/${repo.handle}`,
           target: "_blank",
           rel: "noopener",
         },
         "Bluesky ↗",
       ),
+      share,
     ]),
   ]);
 }
@@ -967,7 +921,8 @@ export async function openProfile(handle: string): Promise<void> {
   const revision = profileRevision;
   handle = handle.replace(/^@/, "");
   showView("profile-view");
-  requiredElement<HTMLElement>("#profile-search").replaceChildren(buildHandleSearch());
+  const handleSearch = buildHandleSearch();
+  requiredElement<HTMLElement>("#profile-search").replaceChildren(handleSearch);
   const body = requiredElement<HTMLElement>("#profile-body");
   const phase = loadPhase("Loading @" + handle + "’s photos and gear…", 120);
   body.replaceChildren(phase.node);
@@ -1028,7 +983,7 @@ export async function openProfile(handle: string): Promise<void> {
     }
     let only = params.get("view") === "galleries";
     const customize = el("details", { class: "profile-options" }, [el("summary", {}, "Sections")]);
-    const toggle = el("button", { type: "button", class: "ghost small-btn" });
+    const toggle = el("button", { type: "button", class: "icon-btn" });
     const reset = el(
       "button",
       {
@@ -1048,7 +1003,9 @@ export async function openProfile(handle: string): Promise<void> {
     const display = () => {
       for (const [name, panel] of panels) panel.hidden = only || hidden.has(name);
       customize.hidden = only;
-      toggle.textContent = only ? "Show setup" : "Galleries only";
+      toggle.title = only ? "Show setup" : "Galleries only";
+      toggle.setAttribute("aria-label", toggle.title);
+      toggle.replaceChildren(icon(only ? "layers" : "grid"));
       if (!filtersMount.hidden && locMapState.refineOpen) requestAnimationFrame(() => locMapState.mountHeat?.());
     };
     toggle.onclick = () => {
@@ -1057,11 +1014,11 @@ export async function openProfile(handle: string): Promise<void> {
       rerender();
     };
     for (const name of panels.keys()) {
-      const check = el("input", {
-        type: "checkbox",
-        checked: !hidden.has(name),
-        onchange: () => {
+      const choice = el("button", {
+        type: "button",
+        onclick: () => {
           toggleSet(hidden, name);
+          syncChoice();
           display();
           try {
             localStorage.setItem(storageKey, [...hidden].join(","));
@@ -1070,40 +1027,39 @@ export async function openProfile(handle: string): Promise<void> {
           }
         },
       });
-      customize.append(el("label", {}, [check, name]));
+      const syncChoice = () => {
+        const visible = !hidden.has(name);
+        choice.setAttribute("aria-pressed", String(visible));
+        choice.replaceChildren(icon(visible ? "check" : "minus", 14), name);
+      };
+      syncChoice();
+      customize.append(choice);
     }
-    const share = el(
-      "button",
-      {
-        type: "button",
-        class: "ghost small-btn",
-        onclick: async () => {
-          const url = new URL(location.pathname, location.origin);
-          url.searchParams.set("hide", [...hidden].join(","));
-          if (only) url.searchParams.set("view", "galleries");
-          else url.searchParams.delete("view");
-          try {
-            await navigator.clipboard.writeText(url.href);
-            share.textContent = "Copied";
-            setTimeout(() => {
-              share.textContent = "Copy layout link";
-            }, 1800);
-          } catch {
-            window.prompt("Copy layout link", url.href);
-          }
-        },
-      },
-      "Copy layout link",
-    );
+    const share = iconButton(icon("link"), "Copy layout link", async () => {
+      const url = new URL(location.pathname, location.origin);
+      url.searchParams.set("hide", [...hidden].join(","));
+      if (only) url.searchParams.set("view", "galleries");
+      else url.searchParams.delete("view");
+      try {
+        await navigator.clipboard.writeText(url.href);
+        share.replaceChildren(icon("check"));
+        share.title = "Link copied";
+        setTimeout(() => {
+          share.replaceChildren(icon("link"));
+          share.title = "Copy layout link";
+        }, 1800);
+      } catch {
+        window.prompt("Copy layout link", url.href);
+      }
+    });
     body.append(
-      el("div", { class: "profile-tools" }, [toggle, customize, share, count, reset]),
+      el("div", { class: "profile-tools" }, [toggle, customize, count, reset, handleSearch]),
       ...panels.values(),
       galleriesMount,
     );
     display();
-    const expandedGear = new Set<string>();
-    const renderGear = () =>
-      gearMount.replaceChildren(gearFilterCard(repo, store, filtered, state, rerender, expandedGear));
+    const gearView = { expanded: new Set<string>(), active: "" };
+    const renderGear = () => gearMount.replaceChildren(gearFilterCard(store, filtered, state, rerender, gearView));
     function rerender() {
       const active = document.activeElement;
       const focusKey = active?.getAttribute("data-focus") || active?.getAttribute("aria-label");
@@ -1115,6 +1071,8 @@ export async function openProfile(handle: string): Promise<void> {
       body.querySelectorAll(".profile-bars").forEach((node, i) => (node.scrollLeft = scroll[i] || 0));
       if (templates.length) {
         const list = collapsibleCard("Workflows", expanded);
+        const choices = el("div", { class: "profile-workflows" });
+        list.append(choices);
         const totals = new Map<string, number>();
         for (const m of cohort(filtered, state, { workflow: new Set() }))
           for (const uri of m.workflows) totals.set(uri, (totals.get(uri) || 0) + 1);
@@ -1123,7 +1081,7 @@ export async function openProfile(handle: string): Promise<void> {
             .map((step) => STAGE_LABELS[step.kind || "other"] || step.kind)
             .join(" → ");
           const name = t.value.name || "Untitled workflow";
-          list.append(
+          choices.append(
             optionRow(
               t.uri,
               name,
@@ -1133,7 +1091,6 @@ export async function openProfile(handle: string): Promise<void> {
                 toggleSet(state.workflow, t.uri);
                 rerender();
               },
-              null,
               steps || enumLabel(t.value.medium || ""),
             ),
           );
@@ -1175,7 +1132,7 @@ export async function openProfile(handle: string): Promise<void> {
       replaceKind("instance", "camera", cameras);
       replaceKind("instance", "lens", lenses);
       replaceKind("catalog", "filmStock", filmStocks);
-      headerMount.replaceChildren(headerBar(repo, store));
+      headerMount.replaceChildren(headerBar(repo, store, share));
       renderGear();
     });
 
@@ -1199,29 +1156,40 @@ function optionRow(
   count: number,
   selected: Set<string>,
   click: () => void,
-  thumb: HTMLElement | null,
   info?: string,
+  mixed = false,
 ) {
-  return el("label", { class: "profile-option" }, [
-    el("input", { type: "checkbox", "data-focus": uri, checked: selected.has(uri), onchange: click }),
-    thumb,
-    el("span", {}, [el("span", {}, label), info ? el("small", { class: "muted" }, info) : null]),
-    el("span", { class: "muted small", title: "Photos" }, String(count)),
-  ]);
+  const pressed = selected.has(uri);
+  const photos = count === 1 ? "1 photo" : count + " photos";
+  return el(
+    "button",
+    {
+      type: "button",
+      class: "profile-option",
+      "data-focus": uri,
+      "aria-pressed": mixed ? "mixed" : String(pressed),
+      onclick: click,
+    },
+    [
+      el("span", { class: "option-label" }, [label, info ? el("small", { class: "muted" }, info) : null]),
+      mixed ? icon("minus", 14) : pressed ? icon("check", 14) : null,
+      el("span", { class: "option-total muted small", title: photos, "aria-label": photos }, String(count)),
+    ],
+  );
 }
 
 function gearFilterCard(
-  repo: RepoView,
   store: StoreView,
   index: PhotoIndex,
   state: PhotoFilterState,
   rerender: () => void,
-  expanded: Set<string>,
+  view: { expanded: Set<string>; active: string },
 ) {
+  const { expanded } = view;
   const card = el("div", { class: "profile-gear" });
   const group = (title: string) => {
     const rows = el("div");
-    card.append(el("section", {}, [el("h4", { class: "stat-h" }, title), rows]));
+    card.append(el("section", { "aria-label": title }, [el("h4", {}, title), rows]));
     return rows;
   };
   const totals = (rows: PhotoFacetMetadata[], key: keyof PhotoFacetMetadata) => {
@@ -1232,6 +1200,8 @@ function gearFilterCard(
     }
     return (uri: string) => counts.get(uri) || 0;
   };
+  type Ranked = { count: number; label: string };
+  const byUsage = (a: Ranked, b: Ranked) => b.count - a.count || a.label.localeCompare(b.label);
   for (const [kind, type, title, instances, types] of [
     ["camera", "cameraType", "Cameras", "cameras", "cameraTypes"],
     ["lens", "lensType", "Lenses", "lenses", "lensTypes"],
@@ -1253,47 +1223,57 @@ function gearFilterCard(
     const others = cohort(index, state, { [kind]: new Set<string>(), [type]: new Set<string>() });
     const count = totals(others, instances),
       modelCount = totals(others, types);
-    const modelLabel = (uri: string) => (models.has(uri) ? catalogLabel(type, models.get(uri)!.value) : "");
-    for (const [uri, items] of [...byModel].sort(([a], [b]) => modelLabel(a).localeCompare(modelLabel(b)))) {
+    // Use the displayed counts. Model totals include photos attributed to a
+    // model without a known body and count a photo only once across copies.
+    const groups = [...byModel].map(([uri, items]) => {
       const model = models.get(uri);
-      if (model && items.length !== 1) {
+      const nested = Boolean(model && items.length > 1);
+      const members = items
+        .map(({ uri, value }, i) => {
+          const nickname = String(value.nickname || "").trim() || String(value.label || "").trim();
+          const label = nested
+            ? nickname || String(value.serialNumber || "").trim() || "Copy " + (i + 1)
+            : instanceLabel(kind, { ...value, serialNumber: undefined }, store);
+          return { uri, label, count: count(uri) };
+        })
+        .sort(byUsage);
+      const parent = model && items.length !== 1;
+      return {
+        uri,
+        members,
+        parent,
+        nested,
+        label: parent ? catalogLabel(type, model.value) : members[0].label,
+        count: parent ? modelCount(uri) : members[0].count,
+      };
+    });
+    for (const { uri, members, parent, nested, label, count: total } of groups.sort(byUsage)) {
+      if (parent) {
         const row = optionRow(
           uri,
-          modelLabel(uri),
-          modelCount(uri),
+          label,
+          total,
           state[type],
           () => {
             toggleSet(state[type], uri);
-            for (const copy of items)
+            for (const copy of members)
               if (state[type].has(uri)) state[kind].add(copy.uri);
               else state[kind].delete(copy.uri);
             rerender();
           },
-          typeThumb(type, model.value, repo),
+          undefined,
+          !state[type].has(uri) && members.some((copy) => state[kind].has(copy.uri)),
         );
         row.classList.add("profile-model");
-        row.querySelector("input")!.indeterminate =
-          !state[type].has(uri) && items.some((copy) => state[kind].has(copy.uri));
         rows.append(row);
       }
-      for (const [i, copy] of items.entries()) {
-        const nested = Boolean(model && items.length > 1);
-        const label = nested
-          ? String(copy.value.nickname || copy.value.serialNumber || "Copy " + (i + 1))
-          : instanceLabel(kind, copy.value, store);
-        const row = optionRow(
-          copy.uri,
-          label,
-          count(copy.uri),
-          state[kind],
-          () => {
-            toggleSet(state[kind], copy.uri);
-            if (nested && items.every((item) => state[kind].has(item.uri))) state[type].add(uri);
-            else state[type].delete(uri);
-            rerender();
-          },
-          nested ? null : instThumb(repo, store, kind, copy.value),
-        );
+      for (const copy of members) {
+        const row = optionRow(copy.uri, copy.label, copy.count, state[kind], () => {
+          toggleSet(state[kind], copy.uri);
+          if (nested && members.every((item) => state[kind].has(item.uri))) state[type].add(uri);
+          else state[type].delete(uri);
+          rerender();
+        });
         row.classList.add(nested ? "profile-copy" : "profile-model");
         rows.append(row);
       }
@@ -1303,8 +1283,12 @@ function gearFilterCard(
   if (films.length) {
     const rows = group("Film");
     const count = totals(cohort(index, state, { film: new Set() }), "films");
-    const name = (item: RecordView) => catalogLabel("filmStock", item.value);
-    for (const stock of [...films].sort((a, b) => name(a).localeCompare(name(b)))) {
+    const stocks = films.map((stock) => ({
+      stock,
+      label: catalogLabel("filmStock", stock.value),
+      count: count(stock.uri),
+    }));
+    for (const { stock, label, count: total } of stocks.sort(byUsage)) {
       const process = stock.value.process;
       const info = [
         stock.value.iso ? "ISO " + stock.value.iso : null,
@@ -1315,40 +1299,56 @@ function gearFilterCard(
       rows.append(
         optionRow(
           stock.uri,
-          name(stock),
-          count(stock.uri),
+          label,
+          total,
           state.film,
           () => {
             toggleSet(state.film, stock.uri);
             rerender();
           },
-          typeThumb("filmStock", stock.value, repo),
           info,
         ),
       );
     }
   }
-  for (const section of card.querySelectorAll("section")) {
+  const sections = [...card.querySelectorAll("section")];
+  const categories = el("div", { class: "gear-categories", role: "group", "aria-label": "Equipment" });
+  const activate = (name: string) => {
+    view.active = name;
+    for (const section of sections) section.classList.toggle("current", section.getAttribute("aria-label") === name);
+    for (const button of categories.querySelectorAll("button"))
+      button.setAttribute("aria-pressed", String(button.dataset.category === name));
+  };
+  for (const section of sections) {
     const name = section.querySelector("h4")!.textContent!;
     const rows = [...section.querySelectorAll<HTMLElement>(".profile-option")];
-    if (rows.length <= 6) continue;
-    let cut = 5;
+    const chosen = rows.some((row) => row.getAttribute("aria-pressed") !== "false");
+    categories.append(
+      el("button", { type: "button", "data-category": name, onclick: () => activate(name) }, [
+        name,
+        chosen ? icon("check", 14) : null,
+      ]),
+    );
+    if (rows.length <= 5) continue;
+    let cut = 4;
     while (rows[cut]?.classList.contains("profile-copy")) cut++;
     if (cut >= rows.length) continue;
-    const button = el("button", { type: "button", class: "ghost small-btn" });
+    const button = el("button", { type: "button", class: "gear-more" });
     const sync = () => {
       const open = expanded.has(name);
       let hidden = 0;
       let selectedModel = false;
       for (const row of rows.slice(cut)) {
-        const checked = Boolean(row.querySelector("input:checked, input:indeterminate"));
+        const checked = row.getAttribute("aria-pressed") !== "false";
         if (!row.classList.contains("profile-copy")) selectedModel = checked;
         row.hidden = !open && !checked && !selectedModel;
         if (row.hidden) hidden++;
       }
       button.hidden = !open && !hidden;
       button.setAttribute("aria-expanded", String(open));
-      button.textContent = open ? "Show fewer" : "Show " + hidden + " more";
+      const label = open ? "Show fewer" : "Show " + hidden + " more";
+      button.setAttribute("aria-label", label + " " + name.toLowerCase());
+      button.replaceChildren(label, icon("chevronDown", 13));
     };
     button.onclick = () => {
       toggleSet(expanded, name);
@@ -1356,6 +1356,13 @@ function gearFilterCard(
     };
     sync();
     section.append(button);
+  }
+  if (sections.length) {
+    card.prepend(categories);
+    activate(
+      sections.find((el) => el.getAttribute("aria-label") === view.active)?.getAttribute("aria-label") ||
+        sections[0].getAttribute("aria-label")!,
+    );
   }
   return card;
 }
@@ -1436,7 +1443,7 @@ function locationCells(rows: PhotoFacetMetadata[]): LocationCell[] {
   return [...byCell.values()];
 }
 
-// galleries: 3-up teasers (matching the filters), each linking to its grain
+// galleries: square teasers (matching the filters), each linking to its grain
 // gallery, with a slide-down to reveal the rest.
 function galleriesCard(
   repo: RepoView,
@@ -1459,20 +1466,8 @@ function galleriesCard(
     .filter((r) => (active ? r.matched.length > 0 : true))
     .sort((a, b) => (b.g.value.createdAt || "").localeCompare(a.g.value.createdAt || ""));
 
-  const card = el("div", { class: "card" }, [
-    el("div", { class: "row between" }, [
-      el("h3", {}, active ? `Galleries · ${ranked.length} match` : "Galleries"),
-      el(
-        "a",
-        {
-          class: "linkbtn small",
-          href: `https://grain.social/profile/${repo.handle}`,
-          target: "_blank",
-          rel: "noopener",
-        },
-        `All on Grain ↗`,
-      ),
-    ]),
+  const card = el("div", { class: "profile-galleries" }, [
+    el("h3", {}, active ? "Galleries · " + ranked.length + " match" : "Galleries"),
   ]);
   if (!ranked.length) {
     card.append(el("p", { class: "muted small" }, "No galleries match these filters."));
@@ -1501,16 +1496,21 @@ function galleriesCard(
     ]);
   };
 
-  const first = el("div", { class: "teaser-grid" }, ranked.slice(0, showAll ? ranked.length : 3).map(teaser));
+  const previewCount = 4;
+  const first = el(
+    "div",
+    { class: "teaser-grid" },
+    ranked.slice(0, showAll ? ranked.length : previewCount).map(teaser),
+  );
   card.append(first);
-  if (!showAll && ranked.length > 3) {
+  if (!showAll && ranked.length > previewCount) {
     // reveal the rest inline and drop the button — it has served its purpose.
     const moreBtn = el("button", { class: "reveal-summary show-more", type: "button" }, [
-      el("span", {}, `Show ${ranked.length - 3} more`),
+      el("span", {}, `Show ${ranked.length - previewCount} more`),
       el("span", { class: "reveal-caret", "aria-hidden": "true" }, "⌄"),
     ]);
     moreBtn.addEventListener("click", () => {
-      card.insertBefore(el("div", { class: "teaser-grid reveal" }, ranked.slice(3).map(teaser)), moreBtn);
+      card.insertBefore(el("div", { class: "teaser-grid reveal" }, ranked.slice(previewCount).map(teaser)), moreBtn);
       moreBtn.remove();
     });
     card.append(moreBtn);

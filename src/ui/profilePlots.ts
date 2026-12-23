@@ -208,17 +208,16 @@ function scatter(rows: PhotoFacetMetadata[], plot: PlotOptions, update: () => vo
     return field(key.toUpperCase(), select);
   };
   const z = keys.find((key) => key !== plot.x && key !== plot.y)!;
-  const size = el("input", {
-    type: "checkbox",
-    onchange: () => {
-      plot.size = size.checked;
-      update();
-    },
-  });
-  size.checked = plot.size;
-  const box = el("div", {}, [
-    el("div", { class: "plot-controls" }, [axis("x"), axis("y"), el("label", {}, [size, " Size by " + axes[z]])]),
+  const size = el("select", { "aria-label": "Point size" }, [
+    el("option", { value: "uniform" }, "Uniform"),
+    el("option", { value: z }, axes[z]),
   ]);
+  size.value = plot.size ? z : "uniform";
+  size.onchange = () => {
+    plot.size = size.value !== "uniform";
+    update();
+  };
+  const box = el("div", {}, [el("div", { class: "plot-controls" }, [axis("x"), axis("y"), field("Size", size)])]);
   const points = new Map<string, { x: number; y: number; size: number; count: number; label: string }>();
   for (const m of rows) {
     const dimensions = plot.size ? [plot.x, plot.y, z] : [plot.x, plot.y];
