@@ -12,7 +12,7 @@ const records = async (request, collection) =>
     ).json()
   ).records;
 
-test("two images in a post have independent edits, mixed galleries and a public viewer", async ({ page, request }) => {
+async function fixture(request) {
   expect((await request.post(pds + "/__fixture__/reset")).ok()).toBeTruthy();
   const image = readFileSync("public/apple-touch-icon.png");
   const { blob } = await (
@@ -33,6 +33,71 @@ test("two images in a post have independent edits, mixed galleries and a public 
     expect(response.ok()).toBeTruthy();
     return (await records(request, collection))[0];
   }
+  return { seed, image, blob };
+}
+
+test("a photographer without Grain edits a nested image and posts process notes without images", async ({
+  page,
+  request,
+}, testInfo) => {
+  const { seed, image, blob } = await fixture(request);
+  const source = await seed("org.example.portfolio.work", {
+    assets: [{ alt: "Frost", original: blob }],
+    title: "Winter",
+  });
+  await seed("app.graycard.process.digitizeSession", {
+    method: "raw-export",
+    software: "darktable",
+    fileFormat: "TIFF",
+  });
+  await page.route("https://public.api.bsky.app/**", (route) =>
+    route.fulfill({ json: { did: owner, handle: "alice.test" } }),
+  );
+  await page.route("https://plc.directory/**", (route) =>
+    route.fulfill({ json: { service: [{ id: "#atproto_pds", serviceEndpoint: pds }] } }),
+  );
+  await page.route(pds + "/xrpc/com.atproto.sync.getBlob**", (route) =>
+    route.fulfill({ contentType: "image/png", body: image }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await page.locator('[data-browser="sources"]').click();
+  await page.getByLabel("Publication link").fill(source.uri);
+  await page.getByRole("button", { name: "Find photos" }).click();
+  await page.locator(".photo-tile").filter({ hasText: "Frost" }).click();
+  await expect(page.locator("#photo-inspector").getByLabel("Alt text")).toHaveValue("Frost");
+  expect((await records(request, entry))[0].value.target.selector).toBe("/assets/0/original");
+  await page
+    .getByRole("button", { name: /Back to (library )?photos/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "New post", exact: true }).click();
+  const composer = page.locator(".composer");
+  await composer.getByLabel("Filter metadata records").fill("darktable");
+  await composer.getByLabel("Add process or shoot").selectOption({ index: 1 });
+  await composer.getByRole("button", { name: "Bluesky", exact: true }).click();
+  await composer.getByLabel("Bluesky text").fill("Export settings");
+  await expect(composer.locator(".post-preview")).toContainText("darktable TIFF");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await testInfo.attach("process-composer", { body: await composer.screenshot(), contentType: "image/png" });
+  page.once("dialog", (dialog) => dialog.accept());
+  await composer.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(composer).toContainText("Published to Bluesky");
+  const [publication] = await records(request, post);
+  expect(publication.value.text).toBe("Export settings\n\ndarktable TIFF");
+  expect(publication.value.embed).toBeUndefined();
+  expect(await records(request, "social.grain.photo")).toHaveLength(0);
+  await page.goto("/?profile=alice.test");
+  await expect(page.locator(".teaser")).toHaveCount(1);
+  await page.locator(".teaser").click();
+  await expect(page.getByRole("dialog").locator("img")).toHaveAttribute("alt", "Frost");
+});
+
+test("two images in a post have independent edits, mixed galleries and a public viewer", async ({ page, request }) => {
+  const { seed, image, blob } = await fixture(request);
   await seed("social.grain.photo", { photo: blob, alt: "Third photo" });
   const original = await seed(post, {
     text: "Waterfront",
