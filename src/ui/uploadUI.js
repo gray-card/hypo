@@ -110,7 +110,7 @@ function initialDimensions(img) {
 
 function preparationError(reason) {
   return new Error(
-    `Hypo couldn't prepare this image for Grain (${reason}). Try exporting it as a smaller JPEG, PNG, or WebP file.`,
+    `Hypo couldn't prepare this image (${reason}). Try exporting it as a smaller JPEG, PNG, or WebP file.`,
   );
 }
 
@@ -130,7 +130,7 @@ export async function prepareUpload(file) {
       smallest = encoded.smallest;
       if (encoded.best) {
         if (encoded.best.blob.size > GRAIN_IMAGE_HARD_LIMIT_BYTES) {
-          throw preparationError("the processed file is still over Grain's 1 MB limit");
+          throw preparationError("the processed file is still over the 1 MB upload limit");
         }
         return encoded.best;
       }
@@ -145,7 +145,7 @@ export async function prepareUpload(file) {
     }
 
     if (smallest && smallest.blob.size <= GRAIN_IMAGE_HARD_LIMIT_BYTES) return smallest;
-    throw preparationError("the processed file is still over Grain's 1 MB limit");
+    throw preparationError("the processed file is still over the 1 MB upload limit");
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("Hypo couldn't prepare")) throw error;
     throw preparationError("browser image processing failed");
@@ -157,11 +157,11 @@ export async function prepareUpload(file) {
 export async function prepareAndUploadPhoto(agent, file) {
   const prepared = await prepareUpload(file);
   if (prepared.blob.size > GRAIN_IMAGE_HARD_LIMIT_BYTES) {
-    throw preparationError("the processed file is still over Grain's 1 MB limit");
+    throw preparationError("the processed file is still over the 1 MB upload limit");
   }
   const blob = await uploadImage(agent, prepared.blob);
   if (Number(blob?.size) > GRAIN_IMAGE_HARD_LIMIT_BYTES) {
-    throw preparationError("the PDS reported an uploaded blob over Grain's 1 MB limit");
+    throw preparationError("the PDS reported an uploaded blob over the 1 MB upload limit");
   }
   return { blob, aspectRatio: { width: prepared.width, height: prepared.height } };
 }

@@ -271,12 +271,29 @@ test("personal space creation, upload and editing issue no public record writes"
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Create personal space" }).click();
   await expect(page.getByRole("button", { name: "Upload to space" })).toBeEnabled();
-  await page.locator("#photo-browser input[type=file]").setInputFiles("public/apple-touch-icon.png");
+  // One little-endian TIFF Make tag in a JPEG APP1 segment.
+  const jpeg = await page.evaluate(() => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1]);
+  const raw = Buffer.from(jpeg, "base64");
+  const make = Buffer.from(
+    "ffe1002845786966000049492a000800000001000f010200060000001a000000000000004e696b6f6e00",
+    "hex",
+  );
+  await page.locator("#photo-browser input[type=file]").setInputFiles({
+    name: "private.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.concat([raw.subarray(0, 2), make, raw.subarray(2)]),
+  });
   await page.locator(".composer input[placeholder='Gallery title']").fill("Private");
   await page.getByLabel("Image 1 alt text").fill("Darkroom");
+  await page.getByLabel("Liquid template").fill("{{ alt }} · {{ camera }}");
+  await expect(page.locator(".post-preview")).toHaveText("Darkroom · Nikon");
+  const optIn = page.getByRole("checkbox", { name: /Include camera/ });
+  await expect(optIn).not.toBeChecked();
+  await optIn.check();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Publish in this space" }).click();
   await page.locator(".photo-tile").filter({ hasText: "Darkroom" }).click();
+  await expect(page.getByRole("textbox", { name: "Camera make", exact: true })).toHaveValue("Nikon");
   await page.getByRole("textbox", { name: "Alt text", exact: true }).fill("Print test");
   await page.getByRole("textbox", { name: "Aperture", exact: true }).fill("11");
   await page.getByRole("button", { name: "Save in space" }).click();

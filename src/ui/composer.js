@@ -9,6 +9,7 @@ import { TID } from "@atproto/common-web";
 import { PHOTO, ALBUM, EXIF, collectionOf } from "../photoCatalog.js";
 import { COLLECTIONS, listPhotoCollections, blobBytes, blobCid, exifToForm, formToExifValue } from "../grain.js";
 import { readLibraryStore } from "./library.js";
+import { fileToExifForm } from "../readExif.js";
 import { prepareAndUploadPhoto } from "./uploadUI.js";
 import "../styles/views/composer.css";
 
@@ -189,7 +190,16 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     ]);
     if (!root.isConnected) return;
     const exifByPhoto = new Map(exposures.map((r) => [r.value.photo, r.value]));
-    const items = [...photos, ...files.map((file) => ({ file, value: { alt: "" } }))];
+    if (files.length > 30) throw new Error("Choose up to 30 photos.");
+    const items = [...photos];
+    for (const file of files) {
+      const form = await fileToExifForm(file);
+      if (!root.isConnected) return;
+      const item = { file, value: { alt: "" } };
+      if (Object.values(form).some(Boolean)) item.exif = formToExifValue(form);
+      items.push(item);
+    }
+    const exposuresByItem = items.map((item) => (item.file ? item.exif : exifByPhoto.get(item.uri)));
     const alt = items.map((item, i) =>
       el("input", {
         type: "text",
@@ -213,7 +223,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     const choose = el(
       "select",
       { "aria-label": "Photo for metadata" },
-      photos.map((p, i) => option(String(i), p.value.alt || "Photo " + (i + 1))),
+      items.map((p, i) => option(String(i), p.file?.name || p.value.alt || "Photo " + (i + 1))),
     );
     const picker = processChooser(store, photos, update);
     const templateKey = "hypo:post-templates:" + did;
@@ -282,7 +292,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
             file = new File([data.bytes], "image", { type: data.type });
           }
           const prepared = await prepareAndUploadPhoto(agent, file);
-          images.push({ ...prepared, primary: p.uri, alt: descriptions[i], exif: exifByPhoto.get(p.uri) });
+          images.push({ ...prepared, primary: p.uri, alt: descriptions[i], exif: exposuresByItem[i] });
         }
         status.textContent = "Publishing…";
         await publish(agent, did, posts, images, options);
@@ -306,8 +316,9 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     });
     function update() {
       let valid = drafts.size > 0;
-      const current = photos[Number(choose.value)];
-      const data = metadata(store, current, exifByPhoto.get(current?.uri), picker.selected);
+      const index = Number(choose.value);
+      const data = metadata(store, items[index], exposuresByItem[index], picker.selected);
+      data.alt = alt[index]?.value || "";
       details.textContent = JSON.stringify(data, null, 2);
       status.textContent = items.length > 30 ? "Choose up to 30 photos." : "";
       if (items.length > 30) valid = false;
@@ -350,13 +361,13 @@ export async function compose(ctx, photos = [], space = null, files = []) {
           control?.setAttribute("aria-pressed", "true");
         }
       }
-      include.parentElement.hidden = !(items.length && drafts.size && photos.length);
+      include.parentElement.hidden = !(drafts.size && exposuresByItem.some(Boolean));
       film.parentElement.hidden = !drafts.has("zeens");
       update();
     }
     root.append(
       attach,
-      photos.length > 1 ? choose : el("span"),
+      items.length > 1 ? choose : el("span"),
       picker.node,
       el("div", { class: "photo-actions" }, [preset, storeTemplate]),
       pattern,
@@ -373,7 +384,9 @@ export async function compose(ctx, photos = [], space = null, files = []) {
       el("label", { hidden: true }, [film, " Mark as film on Zeens"]),
       el("label", { hidden: true }, [
         include,
-        " Include camera, lens and exposure records (Grain, Zeens or Flashes for Bluesky)",
+        space
+          ? " Include camera, lens and exposure records in this space"
+          : " Include camera, lens and exposure records (Grain, Zeens or Flashes for Bluesky)",
       ]),
       previews,
       status,
