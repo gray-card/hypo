@@ -326,6 +326,8 @@ test("galleries view exposes the current nav landmark and ordered keyboard contr
   const galleriesNav = primaryNavButton(page, "galleries");
   await galleriesNav.focus();
   await page.keyboard.press("Enter");
+  await page.locator('[data-browser="galleries"]').focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Your galleries" })).toBeVisible();
   await expect(
     page.locator("#gallery-list .gallery-row").filter({ hasText: "Accessibility fixture gallery" }),
@@ -345,6 +347,8 @@ test("editor photo grid is named and keyboard-operable", async ({ page }) => {
   await login(page);
   const galleriesNav = primaryNavButton(page, "galleries");
   await galleriesNav.focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-browser="galleries"]').focus();
   await page.keyboard.press("Enter");
   const gallery = page.locator("#gallery-list .gallery-row").filter({ hasText: "Accessibility fixture gallery" });
   await expect(gallery).toBeVisible();
@@ -381,7 +385,7 @@ test("profile search image links are named and activate from the keyboard", asyn
   const search = page.getByRole("searchbox", { name: "Search this photographer's photos" });
   await search.fill("gray card");
   await page.keyboard.press("Enter");
-  const photoLink = page.getByRole("link", { name: "View Fixture gray card on Grain" });
+  const photoLink = page.getByRole("link", { name: "View Fixture gray card" });
   await expect(photoLink).toBeVisible();
 
   await search.focus();
@@ -399,6 +403,9 @@ test("profile search image links are named and activate from the keyboard", asyn
   });
   await page.keyboard.press("Enter");
   await expect(photoLink).toHaveAttribute("data-keyboard-activated", "true");
+  await expect(page.locator(".profile-viewer img")).toHaveAttribute("alt", "Fixture gray card");
+  await page.keyboard.press("Escape");
+  await expectVisibleKeyboardFocus(photoLink);
 
   await expectAccessible(page, "#profile-view");
 });

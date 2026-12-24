@@ -1,0 +1,13 @@
+{
+  "$type": "app.graycard.photo.entry",
+  "target": {
+    "source": "at://did:plc:example/app.bsky.feed.post/example",
+    "revision": "bafyreiazi3lcpaynnoyx62y6xgt7ky5bgcnhfzz2soay3mkcpdjy6ffexm",
+    "selector": "/embed/images/1/image",
+    "blobCid": "bafyreierd2eq5owemvib74jdkeaddukq6du3lmjlxurvdmrmesr2xsoyhu",
+    "blobOwner": "did:plc:example",
+    "adapter": "app.bsky.feed.post@1"
+  },
+  "alt": "Second scan",
+  "createdAt": "2026-09-20T14:00:00.000Z"
+}

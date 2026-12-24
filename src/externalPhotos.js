@@ -16,7 +16,7 @@ async function appView(method, params) {
 
 export function publicationRef(input) {
   const value = input.trim();
-  const uri = /^at:\/\/([^/]+)\/(app\.bsky\.feed\.post|app\.zeens\.post|social\.grain\.photo)\/([\w.:-]+)$/.exec(value);
+  const uri = /^at:\/\/([^/]+)\/((?:[a-zA-Z][\w-]*\.){2,}[a-zA-Z][\w-]*)\/([\w.~:-]+)$/.exec(value);
   if (uri && /^(?:did:(?:web|plc):)?[a-zA-Z0-9.:%-]+$/.test(uri[1]))
     return { actor: uri[1], collection: uri[2], rkey: uri[3] };
   try {
@@ -26,13 +26,38 @@ export function publicationRef(input) {
   } catch {
     // The same message covers malformed and unsupported addresses.
   }
-  throw new Error("Enter a Bluesky post URL or a supported photo AT-URI.");
+  throw new Error("Enter a Bluesky post URL or the AT-URI of a record containing images.");
+}
+
+// Preserve the exact JSON Pointer even for records with multiple nested
+// image fields. Never follow strong references or external URLs.
+function embeddedImages(value) {
+  const images = [];
+  function visit(node, path, parent, depth) {
+    if (!node || typeof node !== "object" || depth > 32 || path.length > 256) return;
+    if (node.$type === "blob") {
+      if (/^image\/(jpeg|png|gif|webp|avif|heic|heif|bmp|tiff|jxl)$/i.test(node.mimeType) && blobCid(node))
+        images.push({
+          item: { image: node, alt: parent?.alt ?? parent?.altText ?? value.alt },
+          index: images.length,
+          selector: path,
+        });
+      return;
+    }
+    for (const [name, child] of Object.entries(node)) {
+      const token = name.replaceAll("~", "~0").replaceAll("/", "~1");
+      visit(child, path + "/" + token, node, depth + 1);
+    }
+  }
+  visit(value, "", null, 0);
+  return images;
 }
 
 function imageEntries(value, view) {
   if (value.$type === "social.grain.photo") {
     return [{ item: { image: value.photo, alt: value.alt }, index: 0, selector: "/photo" }];
   }
+  if (value.$type !== POST && value.$type !== ZEENS) return embeddedImages(value);
   const embed = value.embed;
   const withMedia = embed?.$type === "app.bsky.embed.recordWithMedia";
   const media = withMedia ? embed.media : embed;
@@ -53,33 +78,44 @@ function imageEntries(value, view) {
         : [],
     );
   }
-  return [];
+  return value.$type === ZEENS ? embeddedImages(value) : [];
 }
 
 export function publicationImages({ uri, cid, record, value = record, embed, author }, pds) {
   const owner = /^at:\/\/(did:[^/]+)\//.exec(uri)?.[1];
   if (!owner || !cid || !value) return [];
   const collection = uri.split("/")[3];
-  if (![POST, ZEENS, "social.grain.photo"].includes(collection) || (value.$type && value.$type !== collection))
-    return [];
-  return imageEntries(value, embed).flatMap(({ item, index, selector, preview }) => {
-    const blob = blobCid(item?.image);
-    if (!blob) return [];
-    return [
-      {
-        target: { source: uri, revision: cid, selector, blobCid: blob, blobOwner: owner, adapter: `${collection}@1` },
-        index,
-        author: author?.handle || owner,
-        film: value["app.zeens.film"] === 1,
-        alt: typeof item.alt === "string" ? item.alt : "",
-        caption: typeof value.text === "string" ? value.text : "",
-        preview:
-          typeof preview === "string" && preview.startsWith("https://")
-            ? preview
-            : pds && publicBlobUrl(pds, owner, item.image),
-      },
-    ];
-  });
+  if (!collection || (value.$type && value.$type !== collection)) return [];
+  return imageEntries(value.$type ? value : { ...value, $type: collection }, embed).flatMap(
+    ({ item, index, selector, preview }) => {
+      const blob = blobCid(item?.image);
+      if (!blob) return [];
+      return [
+        {
+          target: {
+            source: uri,
+            revision: cid,
+            selector,
+            blobCid: blob,
+            blobOwner: owner,
+            adapter: collection.length > 62 ? "blob@1" : collection + "@1",
+          },
+          index,
+          author: author?.handle || owner,
+          mimeType: item.image.mimeType,
+          publishedAt: value.createdAt,
+          aspectRatio: item.aspectRatio,
+          film: value["app.zeens.film"] === 1,
+          alt: typeof item.alt === "string" ? item.alt : "",
+          caption: [value.text, value.caption, value.description, value.title].find((v) => typeof v === "string") || "",
+          preview:
+            typeof preview === "string" && preview.startsWith("https://")
+              ? preview
+              : pds && publicBlobUrl(pds, owner, item.image),
+        },
+      ];
+    },
+  );
 }
 
 export function postImages(post) {

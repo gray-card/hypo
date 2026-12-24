@@ -1,0 +1,7 @@
+{
+  "$type": "app.graycard.gallery.item",
+  "gallery": "at://did:plc:example/app.graycard.gallery.album/album",
+  "item": "at://did:plc:example/app.graycard.photo.entry/example",
+  "position": 0,
+  "createdAt": "2026-09-20T14:00:00.000Z"
+}

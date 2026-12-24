@@ -1,3 +1,4 @@
+import { sourceName, sourceUrl, collectionOf, grainPhoto } from "../photoCatalog.js";
 // profileView.ts: read-only view of another user's public graycard setup,
 // reachable at /<handle> (e.g. hypo.graycard.app/alice.bsky.social) or via handle search.
 // No auth, no backend.
@@ -51,6 +52,8 @@ interface RecordValue {
   label?: string | null;
   title?: string | null;
   description?: string | null;
+  caption?: string;
+  target?: { source?: string };
   alt?: string | null;
   steps?: Array<{ kind?: string }>;
   medium?: string | null;
@@ -496,7 +499,7 @@ function ownListingButton(repo: RepoView): HTMLButtonElement | null {
   return btn;
 }
 
-function headerBar(repo: RepoView, store: StoreView, share: HTMLButtonElement): HTMLDivElement {
+function headerBar(repo: RepoView, store: StoreView, share: HTMLButtonElement, hasGrain: boolean): HTMLDivElement {
   const nCam = (store.instance.camera || []).length,
     nLens = (store.instance.lens || []).length;
   const bits = [`${nCam} camera${nCam !== 1 ? "s" : ""}`, `${nLens} lens${nLens !== 1 ? "es" : ""}`];
@@ -509,16 +512,18 @@ function headerBar(repo: RepoView, store: StoreView, share: HTMLButtonElement): 
     el("div", { class: "muted small profile-summary" }, bits.join(" · ")),
     el("div", { class: "row profile-links" }, [
       ownListingButton(repo),
-      el(
-        "a",
-        {
-          class: "profile-external",
-          href: `https://grain.social/profile/${repo.handle}`,
-          target: "_blank",
-          rel: "noopener",
-        },
-        "Grain ↗",
-      ),
+      hasGrain
+        ? el(
+            "a",
+            {
+              class: "profile-external",
+              href: `https://grain.social/profile/${repo.handle}`,
+              target: "_blank",
+              rel: "noopener",
+            },
+            "Grain ↗",
+          )
+        : null,
       el(
         "a",
         {
@@ -636,7 +641,7 @@ function sceneSearchCard(
     const p = photoByUri.get(uri);
     const galleryUri = galleryOfPhoto.get(uri);
     const gv = galleryUri ? galleryVal.get(galleryUri) : undefined;
-    return [p?.value?.alt, gv?.title, gv?.description].filter(Boolean).join(" ");
+    return [p?.value?.alt, p?.value?.caption, gv?.title, gv?.description].filter(Boolean).join(" ");
   };
   const descriptorOf = (uri: string): string => [textOf(uri), nodeLabels.get(uri)].filter(Boolean).join(" ");
   let textIndex: TextIndex | undefined; // built on first query with the phrase tokenizer, so doc tokens match the df keys
@@ -689,10 +694,6 @@ function sceneSearchCard(
   const results = el("div", { class: "search-results", "aria-live": "polite" });
   card.append(hintRow, input, results);
 
-  const grainLink = (uri: string, _photo: RecordView | undefined): string => {
-    const g = galleryOfPhoto.get(uri);
-    return g ? grainGalleryUrl(repo, g) : `https://grain.social/profile/${repo.handle}`;
-  };
   const cell = (uri: string, index: number): HTMLAnchorElement => {
     const p = photoByUri.get(uri);
     const url = p && publicBlobUrl(repo.pds, repo.did, p.value.photo);
@@ -703,11 +704,13 @@ function sceneSearchCard(
       "a",
       {
         class: "search-hit",
-        href: grainLink(uri, p),
-        target: "_blank",
-        rel: "noopener",
+        href: url || "#",
+        onclick: (event: Event) => {
+          event.preventDefault();
+          viewImages(repo, photoByUri, [uri], photoName);
+        },
         title: photoName,
-        "aria-label": `View ${photoName} on Grain`,
+        "aria-label": `View ${photoName}`,
       },
       c,
     );
@@ -933,6 +936,7 @@ export async function openProfile(handle: string): Promise<void> {
     const { repo, store, templates, galleries, photos } = data;
     const index = buildPhotoIndex(data as unknown as ProfileIndexInput);
     const photoByUri = new Map<string, RecordView>(photos.map((photo) => [photo.uri, photo]));
+    for (const uri of index.meta.keys()) if (!photoByUri.has(uri)) index.meta.delete(uri);
     const state = emptyFilterState();
     body.replaceChildren();
 
@@ -946,7 +950,7 @@ export async function openProfile(handle: string): Promise<void> {
     const galleryOfPhoto = new Map<string, string>();
     for (const [gallery, uris] of index.galleryPhotos)
       for (const uri of uris) if (!galleryOfPhoto.has(uri)) galleryOfPhoto.set(uri, gallery);
-    if (galleries.length) for (const uri of index.meta.keys()) if (!galleryOfPhoto.has(uri)) index.meta.delete(uri);
+
     const locMapState: HeatmapState = {};
     liveHeatmap = locMapState;
     const plot: PlotOptions = { mode: "Histograms", x: "aperture", y: "shutter", size: false };
@@ -1036,7 +1040,8 @@ export async function openProfile(handle: string): Promise<void> {
       customize.append(choice);
     }
     const share = iconButton(icon("link"), "Copy layout link", async () => {
-      const url = new URL(location.pathname, location.origin);
+      const url = new URL(BASE, location.origin);
+      url.searchParams.set("profile", repo.handle);
       url.searchParams.set("hide", [...hidden].join(","));
       if (only) url.searchParams.set("view", "galleries");
       else url.searchParams.delete("view");
@@ -1132,7 +1137,14 @@ export async function openProfile(handle: string): Promise<void> {
       replaceKind("instance", "camera", cameras);
       replaceKind("instance", "lens", lenses);
       replaceKind("catalog", "filmStock", filmStocks);
-      headerMount.replaceChildren(headerBar(repo, store, share));
+      headerMount.replaceChildren(
+        headerBar(
+          repo,
+          store,
+          share,
+          photos.some((p) => collectionOf(p.uri) === grainPhoto),
+        ),
+      );
       renderGear();
     });
 
@@ -1443,7 +1455,54 @@ function locationCells(rows: PhotoFacetMetadata[]): LocationCell[] {
   return [...byCell.values()];
 }
 
-// galleries: square teasers (matching the filters), each linking to its grain
+function viewImages(repo: RepoView, photos: Map<string, RecordView>, uris: string[], title: string): void {
+  let current = 0;
+  const dialog = el("dialog", { class: "profile-viewer", "aria-label": title });
+  const stage = el("figure", { "aria-live": "polite" });
+  const position = el("span", { class: "muted small" });
+  const move = (n: number): void => {
+    current = (current + n + uris.length) % uris.length;
+    const photo = photos.get(uris[current]!);
+    const url = photo && publicBlobUrl(repo.pds, repo.did, photo.value.photo);
+    const source = photo?.value.target?.source || (collectionOf(photo?.uri) === grainPhoto ? photo?.uri : null);
+    position.textContent = current + 1 + " / " + uris.length;
+    const missing = () => el("p", { class: "muted" }, photo?.value.alt || "Image unavailable");
+    const image = el("img", { alt: imageAlt(photo?.value.alt, title) });
+    image.onerror = () => image.replaceWith(missing());
+    if (url) image.src = url;
+    stage.replaceChildren(
+      url ? image : missing(),
+      el("figcaption", {}, [
+        el("span", {}, photo?.value.caption || photo?.value.alt || title),
+        source
+          ? el("a", { href: sourceUrl(source), target: "_blank", rel: "noopener noreferrer" }, sourceName(source))
+          : null,
+      ]),
+    );
+  };
+  const close = iconButton(icon("x"), "Close viewer", () => dialog.close());
+  dialog.append(
+    el("div", { class: "row" }, [
+      el("strong", {}, title),
+      uris.length > 1 ? iconButton(icon("chevronLeft"), "Previous photo", () => move(-1)) : null,
+      position,
+      uris.length > 1 ? iconButton(icon("chevronRight"), "Next photo", () => move(1)) : null,
+      close,
+    ]),
+    stage,
+  );
+  dialog.onkeydown = (event) => {
+    if (event.key === "ArrowLeft") move(-1);
+    if (event.key === "ArrowRight") move(1);
+  };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  move(0);
+  dialog.showModal();
+  close.focus();
+}
+
+// Show only photos matching the active filters in the viewer.
 // gallery, with a slide-down to reveal the rest.
 function galleriesCard(
   repo: RepoView,
@@ -1483,17 +1542,33 @@ function galleriesCard(
     const cell = el("div", { class: "teaser-cell" });
     if (url) cell.append(el("img", { src: url, alt: "", loading: "lazy", decoding: "async" }));
     sheet.append(cell);
-    return el("a", { class: "teaser", href: grainGalleryUrl(repo, row.g.uri), target: "_blank", rel: "noopener" }, [
-      sheet,
-      el("div", { class: "teaser-title" }, row.g.value.title || "Untitled"),
-      active
-        ? el(
-            "div",
-            { class: "muted small teaser-count" },
-            `${row.matched.length} match${row.matched.length === 1 ? "" : "es"}`,
-          )
-        : null,
-    ]);
+    const grain = collectionOf(row.g.uri) === "social.grain.gallery";
+    const href = grain ? grainGalleryUrl(repo, row.g.uri) : url || "#";
+    return el(
+      "a",
+      {
+        class: "teaser",
+        href,
+        target: "_blank",
+        rel: "noopener",
+        onclick: (event: MouseEvent) => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || !row.matched.length) return;
+          event.preventDefault();
+          viewImages(repo, photoByUri, row.matched, row.g.value.title || "Photos");
+        },
+      },
+      [
+        sheet,
+        el("div", { class: "teaser-title" }, row.g.value.title || "Untitled"),
+        active
+          ? el(
+              "div",
+              { class: "muted small teaser-count" },
+              `${row.matched.length} match${row.matched.length === 1 ? "" : "es"}`,
+            )
+          : null,
+      ],
+    );
   };
 
   const previewCount = 4;

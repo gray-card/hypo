@@ -98,6 +98,9 @@ const MAX_EVENTS_PER_ACTOR = 50;
 const MAX_CACHED_EVENTS = 500;
 
 const ACTIVITY_EXCLUSIONS = new Set([
+  "app.graycard.photo.identity",
+  "app.graycard.gallery.item",
+  "app.graycard.photo.exif",
   "app.graycard.scene.edge",
   "app.graycard.scene.node",
   "app.graycard.scene.region",

@@ -18,11 +18,11 @@ describe("generated lexicon package", () => {
     expect(CATALOG_KINDS).toContain("cameraType");
     expect(INSTANCE_KINDS).toContain("filmRoll");
     expect(new Set(RECORD_NSID_LIST).size).toBe(RECORD_NSID_LIST.length);
-    expect(RECORD_NSID_LIST).toHaveLength(61);
+    expect(RECORD_NSID_LIST).toHaveLength(66);
   });
 
   it("ships every source schema for runtime validation", () => {
-    expect(Object.keys(SCHEMAS)).toHaveLength(65);
+    expect(Object.keys(SCHEMAS)).toHaveLength(70);
     expect(SCHEMAS["app.graycard.defs"].defs.measure.type).toBe("object");
   });
 

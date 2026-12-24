@@ -11,7 +11,9 @@ export interface PaletteGallery {
 }
 
 export interface PaletteActionServices {
-  navigateSection(section: "setup" | "sessions" | "galleries" | "following" | "discover"): unknown;
+  navigateSection(
+    section: "setup" | "photos" | "sources" | "sessions" | "galleries" | "following" | "discover",
+  ): unknown;
   openSessionAction(
     action: "find" | "capture" | "develop" | "lab-develop" | "digitize" | "resume-development",
   ): unknown;
@@ -50,6 +52,8 @@ export function createPaletteCommands(services: PaletteActionServices) {
     add("Log digitization", "image", () => services.openSessionAction("digitize"));
     add("Resume development", "clock", () => services.openSessionAction("resume-development"));
     add("Light meter", "camera", services.openMeter);
+    add("Photos", "image", () => services.navigateSection("photos"));
+    add("Photo sources", "link", () => services.navigateSection("sources"));
     add("Galleries", "image", () => services.navigateSection("galleries"));
     add("Following activity", "users", () => services.navigateSection("following"));
     add("Discover setups", "compass", () => services.navigateSection("discover"));

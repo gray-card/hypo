@@ -63,6 +63,7 @@ test.beforeEach(async ({ page, request }) => {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await page.locator('[data-browser="galleries"]').click();
   await page.locator("#gallery-list .gallery-row").filter({ hasText: "Contact sheet" }).click();
   await expect(page.getByRole("heading", { name: "Photos (3)" })).toBeVisible();
 });
@@ -424,7 +425,7 @@ test("contact sheet and inspector fit the viewport", async ({ page }) => {
   if (mobile) {
     const current = page.locator('#bottom-nav [aria-current="page"]');
     await expect(current).toHaveCSS("box-shadow", "none");
-    await expect(current).toHaveAccessibleName("Galleries");
+    await expect(current).toHaveAccessibleName("Photos");
   }
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
   await settleInspectorCapture(page);
@@ -494,6 +495,7 @@ for (const theme of ["dark", "light"]) {
       } else {
         await nav.locator(`[data-section="${section}"]`).click();
       }
+      if (section === "galleries") await page.locator('[data-browser="galleries"]').click();
       const heading = page.getByRole("heading", { name: title, exact: true, level: 2 });
       await expect(heading).toBeVisible();
       const current = await frame();

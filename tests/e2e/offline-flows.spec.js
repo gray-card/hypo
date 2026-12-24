@@ -272,6 +272,7 @@ test("an offline gallery metadata edit flushes one swap-protected write", async 
   await login(page);
 
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await page.locator('[data-browser="galleries"]').click();
   const galleryRow = page.locator("#gallery-list .gallery-row").filter({ hasText: "Offline metadata fixture" });
   await expect(galleryRow).toBeVisible();
   await galleryRow.click();

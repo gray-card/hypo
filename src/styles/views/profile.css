@@ -492,3 +492,43 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
     padding-inline: 4px;
   }
 }
+
+.profile-viewer {
+  width: min(94vw, 64rem);
+  max-height: 94dvh;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+}
+.profile-viewer::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+.profile-viewer figure {
+  margin: 0.65rem 0 0;
+}
+.profile-viewer strong {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.profile-viewer img {
+  width: 100%;
+  max-height: 66dvh;
+  display: block;
+  object-fit: contain;
+}
+.profile-viewer figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.65rem;
+  overflow-wrap: anywhere;
+}
+.profile-viewer .icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+}

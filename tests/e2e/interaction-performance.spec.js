@@ -67,7 +67,10 @@ test("warm interactions are responsive even while the PDS is stalled", async ({ 
   await page.getByRole("combobox").fill("alice.test");
   await page.getByRole("button", { name: "Sign in" }).click();
   const sections = page.getByRole("navigation", { name: "Primary" });
-  const navigate = (name) => sections.getByRole("button", { name, exact: true }).click();
+  const navigate = async (name) => {
+    await sections.getByRole("button", { name: name === "Galleries" ? "Photos" : name, exact: true }).click();
+    if (name === "Galleries") await page.locator('[data-browser="galleries"]').click();
+  };
   const library = page.locator(".library-shell");
   await expect(library).toBeVisible();
   await expect.poll(() => followingStarted).toBe(true);

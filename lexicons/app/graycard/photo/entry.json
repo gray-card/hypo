@@ -1,0 +1,60 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.photo.entry",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "One independently editable image. A target identifies its published occurrence. A local image is an original upload or a replacement for display in Hypo. At least one is required.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["createdAt"],
+        "properties": {
+          "target": {
+            "type": "ref",
+            "ref": "app.graycard.photo.link#photoTarget"
+          },
+          "image": {
+            "type": "blob",
+            "accept": ["image/*"],
+            "maxSize": 10000000
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "mimeType": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "aspectRatio": {
+            "type": "object",
+            "required": ["width", "height"],
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

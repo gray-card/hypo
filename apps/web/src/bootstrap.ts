@@ -137,7 +137,7 @@ export function isPublicProfileRoute(route: AppRoute): boolean {
 }
 
 export function routeErrorTarget(route: AppRoute): string {
-  if (route.name === "gallery") return "#editor-body";
+  if (["gallery", "album", "photo"].includes(route.name)) return "#editor-body";
   if (route.name === "rolls" || route.name === "roll") return "#rolls-body";
   if (route.name === "sessions" || route.name === "sessionsScope" || route.name === "session") return "#sessions-body";
   if (route.name === "following") return "#following-body";
@@ -195,6 +195,9 @@ export function createAppBootstrap(services: AppBootstrapServices) {
           ? services.goSection("rolls", { refresh: false, reuse: true })
           : services.goSection("rolls")
         : services.showLoggedOut(),
+    photos: () => (services.session().agent ? services.goSection("galleries") : services.showLoggedOut()),
+    spaces: () => (services.session().agent ? services.goSection("galleries") : services.showLoggedOut()),
+    sources: () => (services.session().agent ? services.goSection("galleries") : services.showLoggedOut()),
     galleries: () => (services.session().agent ? services.goSection("galleries") : services.showLoggedOut()),
     sessions: (_route, previous) =>
       services.session().agent
@@ -219,6 +222,21 @@ export function createAppBootstrap(services: AppBootstrapServices) {
     },
     library: (route, previous) =>
       setupRoute(route.params.tab, previous === "gear" ? { refresh: false, reuse: true } : undefined),
+    album: (route) => {
+      const session = services.session();
+      if (!session.agent) return services.showLoggedOut();
+      services.setActiveSection("galleries");
+      services.showView("editor-view");
+      return services.openGallery(`at://${session.did}/app.graycard.gallery.album/${route.params.rkey}`);
+    },
+    photo: (route) => {
+      const session = services.session();
+      if (!session.agent) return services.showLoggedOut();
+      const collection = route.params.provider === "grain" ? "social.grain.photo" : "app.graycard.photo.entry";
+      services.setActiveSection("galleries");
+      services.showView("editor-view");
+      return services.openGallery(`at://${session.did}/${collection}/${route.params.rkey}`);
+    },
     gallery: (route) => {
       const session = services.session();
       if (!session.agent) return services.showLoggedOut();

@@ -746,6 +746,14 @@ export type AppGraycardEditRecipeMain = {
   $type?: "app.graycard.edit.recipe";
 };
 
+export type AppGraycardGalleryAlbumMain = {
+  "title": string;
+  "description"?: string;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.gallery.album";
+};
+
 export type AppGraycardGalleryDefaultsMain = {
   "gallery": string;
   "camera"?: string;
@@ -761,6 +769,15 @@ export type AppGraycardGalleryDefaultsMain = {
   "createdAt": string;
   "updatedAt"?: string;
   $type?: "app.graycard.gallery.defaults";
+};
+
+export type AppGraycardGalleryItemMain = {
+  "gallery": string;
+  "item": string;
+  "position": number;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.gallery.item";
 };
 
 export type AppGraycardInstanceCameraMain = {
@@ -1195,6 +1212,47 @@ export type AppGraycardPhotoCaptureMain = {
   "createdAt": string;
   "updatedAt"?: string;
   $type?: "app.graycard.photo.capture";
+};
+
+export type AppGraycardPhotoEntryMain = {
+  "target"?: AppGraycardPhotoLinkPhotoTarget;
+  "image"?: BlobRef;
+  "alt"?: string;
+  "caption"?: string;
+  "mimeType"?: string;
+  "aspectRatio"?: {
+    "width": number;
+    "height": number;
+  };
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.photo.entry";
+};
+
+export type AppGraycardPhotoExifMain = {
+  "photo": string;
+  "dateTimeOriginal"?: string;
+  "make"?: string;
+  "model"?: string;
+  "lensMake"?: string;
+  "lensModel"?: string;
+  "flash"?: string;
+  "fNumber"?: number;
+  "iSO"?: number;
+  "exposureTime"?: number;
+  "focalLengthIn35mmFormat"?: number;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.photo.exif";
+};
+
+export type AppGraycardPhotoIdentityMain = {
+  "primary": string;
+  "alternate": string;
+  "publication"?: string;
+  "selector"?: string;
+  "createdAt": string;
+  $type?: "app.graycard.photo.identity";
 };
 
 export type AppGraycardPhotoLinkMain = {
@@ -2121,7 +2179,9 @@ export interface RecordTypeMap {
   "app.graycard.catalog.scannerType": AppGraycardCatalogScannerTypeMain;
   "app.graycard.catalog.scanProfile": AppGraycardCatalogScanProfileMain;
   "app.graycard.edit.recipe": AppGraycardEditRecipeMain;
+  "app.graycard.gallery.album": AppGraycardGalleryAlbumMain;
   "app.graycard.gallery.defaults": AppGraycardGalleryDefaultsMain;
+  "app.graycard.gallery.item": AppGraycardGalleryItemMain;
   "app.graycard.instance.camera": AppGraycardInstanceCameraMain;
   "app.graycard.instance.chemistry": AppGraycardInstanceChemistryMain;
   "app.graycard.instance.enlarger": AppGraycardInstanceEnlargerMain;
@@ -2143,6 +2203,9 @@ export interface RecordTypeMap {
   "app.graycard.meter.calibration": AppGraycardMeterCalibrationMain;
   "app.graycard.meter.reading": AppGraycardMeterReadingMain;
   "app.graycard.photo.capture": AppGraycardPhotoCaptureMain;
+  "app.graycard.photo.entry": AppGraycardPhotoEntryMain;
+  "app.graycard.photo.exif": AppGraycardPhotoExifMain;
+  "app.graycard.photo.identity": AppGraycardPhotoIdentityMain;
   "app.graycard.photo.link": AppGraycardPhotoLinkMain;
   "app.graycard.photo.workflow": AppGraycardPhotoWorkflowMain;
   "app.graycard.print.exposurePlan": AppGraycardPrintExposurePlanMain;
@@ -6748,6 +6811,42 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
       }
     }
   },
+  "app.graycard.gallery.album": {
+    "lexicon": 1,
+    "id": "app.graycard.gallery.album",
+    "defs": {
+      "main": {
+        "type": "record",
+        "description": "An ordered public gallery that can contain images from different publications.",
+        "key": "tid",
+        "record": {
+          "type": "object",
+          "required": [
+            "title",
+            "createdAt"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 10000
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
   "app.graycard.gallery.defaults": {
     "lexicon": 1,
     "id": "app.graycard.gallery.defaults",
@@ -6811,6 +6910,48 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "notes": {
               "type": "string",
               "maxLength": 1000
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.gallery.item": {
+    "lexicon": 1,
+    "id": "app.graycard.gallery.item",
+    "defs": {
+      "main": {
+        "type": "record",
+        "description": "Membership of a Hypo or Grain image in a Hypo gallery.",
+        "key": "any",
+        "record": {
+          "type": "object",
+          "required": [
+            "gallery",
+            "item",
+            "position",
+            "createdAt"
+          ],
+          "properties": {
+            "gallery": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "item": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "position": {
+              "type": "integer",
+              "minimum": 0
             },
             "createdAt": {
               "type": "string",
@@ -8952,6 +9093,186 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "format": "datetime"
             },
             "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.photo.entry": {
+    "lexicon": 1,
+    "id": "app.graycard.photo.entry",
+    "defs": {
+      "main": {
+        "type": "record",
+        "description": "One independently editable image. A target identifies its published occurrence. A local image is an original upload or a replacement for display in Hypo. At least one is required.",
+        "key": "any",
+        "record": {
+          "type": "object",
+          "required": [
+            "createdAt"
+          ],
+          "properties": {
+            "target": {
+              "type": "ref",
+              "ref": "app.graycard.photo.link#photoTarget"
+            },
+            "image": {
+              "type": "blob",
+              "accept": [
+                "image/*"
+              ],
+              "maxSize": 10000000
+            },
+            "alt": {
+              "type": "string",
+              "maxLength": 10000
+            },
+            "caption": {
+              "type": "string",
+              "maxLength": 10000
+            },
+            "mimeType": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "aspectRatio": {
+              "type": "object",
+              "required": [
+                "width",
+                "height"
+              ],
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.photo.exif": {
+    "lexicon": 1,
+    "id": "app.graycard.photo.exif",
+    "defs": {
+      "main": {
+        "type": "record",
+        "description": "Exposure and equipment for a Hypo image. Numeric EXIF values use millionths, including exposure time in seconds.",
+        "key": "any",
+        "record": {
+          "type": "object",
+          "required": [
+            "photo",
+            "createdAt"
+          ],
+          "properties": {
+            "photo": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "dateTimeOriginal": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "make": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "lensMake": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "lensModel": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "flash": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "fNumber": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "iSO": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "exposureTime": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "focalLengthIn35mmFormat": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.photo.identity": {
+    "lexicon": 1,
+    "id": "app.graycard.photo.identity",
+    "defs": {
+      "main": {
+        "type": "record",
+        "key": "any",
+        "description": "A photographer-reviewed or co-published pair of records depicting one photo. The primary photo provides its display and editable metadata. Removing the link restores both records.",
+        "record": {
+          "type": "object",
+          "required": [
+            "primary",
+            "alternate",
+            "createdAt"
+          ],
+          "properties": {
+            "primary": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "alternate": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "publication": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "selector": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "createdAt": {
               "type": "string",
               "format": "datetime"
             }

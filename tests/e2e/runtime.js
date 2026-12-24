@@ -71,6 +71,7 @@ function createAgent(pdsOrigin) {
       xrpc(pdsOrigin, method, { body: input, signal: options.signal || input.signal });
 
   return {
+    sessionManager: { fetchHandler: (path, init) => fetch(new URL(path, pdsOrigin), init) },
     com: {
       atproto: {
         repo: {

@@ -1,0 +1,89 @@
+.composer {
+  border-block: 1px solid var(--border);
+  padding-block: 1rem;
+  margin-block: 1rem;
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.composer > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.composer .photo-actions {
+  margin: 0;
+}
+.composer :is(button, select) {
+  min-height: 40px;
+}
+.composer :is(input, textarea, select) {
+  margin: 0;
+}
+.composer [hidden] {
+  display: none;
+}
+.composer pre,
+.post-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.composer pre {
+  font-size: 0.8rem;
+}
+.post-destinations {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.post-destinations button[aria-pressed="false"] {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+.composer-photos {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.composer-photos > div {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.composer-photos input {
+  min-width: 0;
+}
+.post-thumb {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.match-pair {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+.match-pair > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.match-pair .post-thumb {
+  width: 112px;
+  height: 112px;
+}
+
+.space-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.7rem;
+}
+.space-editor:not(:empty) {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}

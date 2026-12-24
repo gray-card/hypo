@@ -10,8 +10,9 @@
     />
     <meta name="theme-color" content="#0d0c0b" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f2ede3" media="(prefers-color-scheme: light)" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="300x300" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta property="og:title" content="Hypo" />
     <meta
       property="og:description"
@@ -42,7 +43,7 @@
         <button class="nav-tab" data-section="setup" type="button">Library</button>
         <button class="nav-tab hidden" data-section="rolls" type="button">Rolls</button>
         <button class="nav-tab" data-section="sessions" type="button">Sessions</button>
-        <button class="nav-tab" data-section="galleries" type="button">Galleries</button>
+        <button class="nav-tab" data-section="galleries" type="button">Photos</button>
         <button class="nav-tab" data-section="following" type="button">Following</button>
         <button class="nav-tab" data-section="discover" type="button">Discover</button>
       </nav>
@@ -98,32 +99,41 @@
 
       <!-- galleries (your grain.social galleries to edit) -->
       <section id="list-view" class="hidden">
-        <div class="row between view-head">
-          <div>
-            <h2>Your galleries</h2>
+        <nav class="photo-tabs row" aria-label="Photo library">
+          <button class="ghost small-btn" data-browser="photos">Photos</button>
+          <button class="ghost small-btn" data-browser="galleries">Galleries</button>
+          <button class="ghost small-btn" data-browser="sources">Sources</button>
+          <button class="ghost small-btn" data-browser="spaces">Spaces</button>
+        </nav>
+        <div id="photo-browser"></div>
+        <div id="gallery-browser">
+          <div class="row between view-head">
+            <div>
+              <h2>Your galleries</h2>
+            </div>
+            <div class="row">
+              <button id="new-gallery" class="small-btn" title="Create a gallery">New gallery</button>
+              <button
+                id="reload-galleries"
+                class="icon-btn"
+                type="button"
+                aria-label="Reload"
+                title="Reload from your PDS"
+                data-icon="refresh"
+              ></button>
+            </div>
           </div>
-          <div class="row">
-            <button id="new-gallery" class="small-btn" title="Upload a new gallery to grain.social">New gallery</button>
-            <button
-              id="reload-galleries"
-              class="icon-btn"
-              type="button"
-              aria-label="Reload"
-              title="Reload from your PDS"
-              data-icon="refresh"
-            ></button>
-          </div>
+          <p id="list-status" class="muted"></p>
+          <input
+            id="gallery-search"
+            class="search-input hidden"
+            type="search"
+            placeholder="Filter galleries…"
+            aria-label="Filter galleries"
+            autocomplete="off"
+          />
+          <ul id="gallery-list" class="gallery-list"></ul>
         </div>
-        <p id="list-status" class="muted"></p>
-        <input
-          id="gallery-search"
-          class="search-input hidden"
-          type="search"
-          placeholder="Filter galleries…"
-          aria-label="Filter galleries"
-          autocomplete="off"
-        />
-        <ul id="gallery-list" class="gallery-list"></ul>
       </section>
 
       <!-- library: reusable photographic resources -->
@@ -220,7 +230,7 @@
         <span class="nav-ico"></span><span class="nav-label">Sessions</span>
       </button>
       <button class="nav-item" data-section="galleries" type="button">
-        <span class="nav-ico"></span><span class="nav-label">Galleries</span>
+        <span class="nav-ico"></span><span class="nav-label">Photos</span>
       </button>
       <button class="nav-item" id="bottom-account" type="button">
         <span class="nav-ico"></span><span class="nav-label">More</span>

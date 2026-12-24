@@ -1,3 +1,4 @@
+import { linkedEntries, linkedMetadata, photoGroups, groupedItems } from "./photoCatalog.js";
 // profile.js: read another user's public graycard setup with no backend and
 // no auth. Records on atproto are world-readable: resolve handle → DID → PDS,
 // then list their app.graycard.* records straight from their PDS.
@@ -21,6 +22,7 @@ export async function resolveHandleToDid(handle) {
     const p = await json(`${PUBLIC}/app.bsky.actor.getProfile?actor=${encodeURIComponent(handle)}`);
     return { did: p.did, handle: p.handle, displayName: p.displayName, avatar: p.avatar };
   } catch {
+    if (handle.startsWith("did:")) return { did: handle, handle };
     const r = await json(`${PUBLIC}/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`);
     return { did: r.did, handle };
   }
@@ -53,8 +55,36 @@ export async function listPublic(pds, did, collection) {
   }
 }
 
+// Resolve foreign endpoints from the owner DID, never from record fields.
+const remoteBlobs = new WeakMap();
+async function resolveImages(repo, entries) {
+  const endpoints = new Map();
+  for (const { value } of entries) {
+    const did = value.photo?.sourceOwner;
+    if (!did || did === repo.did || value.image) continue;
+    if (!endpoints.has(did))
+      endpoints.set(
+        did,
+        resolvePds(did).catch(() => null),
+      );
+    remoteBlobs.set(value.photo, { did });
+  }
+  await Promise.all(
+    entries.map(async ({ value }) => {
+      const remote = remoteBlobs.get(value.photo);
+      if (remote) remote.pds = await endpoints.get(remote.did);
+    }),
+  );
+}
+
 // public blob URL (works directly as <img src>, no auth / CORS needed)
 export function publicBlobUrl(pds, did, blob) {
+  if (remoteBlobs.has(blob)) {
+    const remote = remoteBlobs.get(blob);
+    if (!remote.pds) return null;
+    pds = remote.pds;
+    did = remote.did;
+  }
   const cid = blobCid(blob);
   return cid
     ? `${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`
@@ -102,6 +132,12 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
     exif,
     galleryDefaults,
     workflowRuns,
+    entries,
+    exposures,
+    links,
+    albums,
+    members,
+    identities,
   ] = await Promise.all([
     grab(NS.workflow.template),
     grab(NS.session.capture),
@@ -114,8 +150,41 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
     listPublic(repo.pds, repo.did, "social.grain.photo.exif"),
     grab(NS.gallery.defaults),
     grab(NS.workflow.run),
+    grab(NS.photo.entry),
+    grab(NS.photo.exif),
+    grab(NS.photo.link),
+    grab(NS.gallery.album),
+    grab(NS.gallery.item),
+    grab(NS.photo.identity),
     gear,
   ]);
+  const catalogPhotos = await linkedEntries(repo.did, entries, links, photos);
+  await resolveImages(repo, catalogPhotos.photos);
+  photos.push(...catalogPhotos.photos);
+  galleries.push(...albums);
+  galleryItems.push(...members);
+  exif.push(...exposures);
+  linkedMetadata(catalogPhotos.known, links, captures, photoWorkflows, exif, instance.exposure);
+  if (forProfile) {
+    const groups = photoGroups(photos, identities);
+    photos.splice(0, photos.length, ...groups.photos);
+    galleryItems.splice(0, galleryItems.length, ...groupedItems(galleryItems, groups.root));
+    for (const record of [...captures, ...photoWorkflows, ...exif, ...instance.exposure]) {
+      if (record.value.photo) record.value = { ...record.value, photo: groups.root(record.value.photo) };
+    }
+    const existing = new Set(galleries.map((g) => g.uri));
+    const filed = new Set(galleryItems.filter((r) => existing.has(r.value.gallery)).map((r) => r.value.item));
+    const loose = photos
+      .filter((p) => !filed.has(p.uri))
+      .sort((a, b) => (b.value.createdAt || "").localeCompare(a.value.createdAt || ""));
+    if (loose.length) {
+      const gallery = "photos:" + repo.did;
+      galleries.push({ uri: gallery, value: { title: "Photos", createdAt: loose[0].value.createdAt } });
+      loose.forEach(({ uri }, position) =>
+        galleryItems.push({ uri: "item:" + uri, value: { gallery, item: uri, position } }),
+      );
+    }
+  }
   shoots.sort(compareShootsByDate); // newest-first, matching the rest of the app
   const store = { catalog, instance, byUri };
   const counts = {

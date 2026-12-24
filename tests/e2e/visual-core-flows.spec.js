@@ -359,6 +359,7 @@ test("core flow 2/5 — run the development timer", async ({ page }) => {
 test("core flow 3/5 — edit a gallery", async ({ page }) => {
   await login(page);
   await page.locator('#primary-nav [data-section="galleries"]').click();
+  await page.locator('[data-browser="galleries"]').click();
   const gallery = page.locator("#gallery-list .gallery-row").filter({ hasText: "Winter light studies" });
   await expect(gallery).toBeVisible();
   await gallery.click();

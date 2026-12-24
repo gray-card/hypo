@@ -5,6 +5,7 @@ const appUrl = `http://127.0.0.1:${appPort}`;
 const fixtureUrl = "http://127.0.0.1:2584";
 const mobileReleaseTests = [
   "**/gallery-editing.spec.js",
+  "**/atmosphere-photos.spec.js",
   "**/hypo.spec.js",
   "**/offline-flows.spec.js",
   "**/modal-scroll.spec.js",

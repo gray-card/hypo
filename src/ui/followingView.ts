@@ -114,11 +114,12 @@ export function followingActivityText(event: FollowingActivity, related: readonl
   const collection = event.collection;
   const byUri = new Map(related.map((candidate) => [candidate.uri, candidate]));
   const name = recordName(referencedValue(event, byUri) || value);
-  if (collection === "social.grain.photo") {
+  if (collection === "social.grain.photo" || collection === "app.graycard.photo.entry") {
     const alt = typeof value.alt === "string" ? value.alt.trim() : "";
     return alt ? `added a photo: ${alt}` : "added a photo";
   }
-  if (collection === "social.grain.gallery") return name ? `created a gallery: ${name}` : "created a gallery";
+  if (collection === "social.grain.gallery" || collection === "app.graycard.gallery.album")
+    return name ? `created a gallery: ${name}` : "created a gallery";
   if (collection === "app.graycard.setup") return name ? `published their setup: ${name}` : "published their setup";
   if (collection === "app.graycard.photo.capture") return "added gear details to a photo";
   if (collection === "app.graycard.photo.workflow") return "added workflow details to a photo";
@@ -176,6 +177,8 @@ export function followingActivityTarget(event: FollowingActivity): FollowingActi
       : null;
   }
   if (
+    event.collection === "app.graycard.gallery.album" ||
+    event.collection === "app.graycard.photo.entry" ||
     event.collection === "app.graycard.setup" ||
     event.collection === "app.graycard.session.capture" ||
     event.collection.startsWith("app.graycard.catalog.") ||
@@ -192,7 +195,7 @@ export function followingActivityTarget(event: FollowingActivity): FollowingActi
 }
 
 function activityStamp(collection: string): string {
-  if (collection === "social.grain.photo") return "PHOTO";
+  if (collection === "social.grain.photo" || collection === "app.graycard.photo.entry") return "PHOTO";
   if (collection === "app.graycard.setup") return "SETUP";
   if (collection.includes("filmRoll")) return "FILM";
   if (collection.includes("chemistry") || collection.includes("process.")) return "DARKROOM";
@@ -228,8 +231,10 @@ function eventIsReferencedType(event: FollowingActivity, events: readonly Follow
 function activityCard(cluster: ActivityCluster, navigateProfile: (handle: string) => unknown): HTMLElement {
   const time = formatActivityTime(cluster.createdAt);
   const shownEvents = cluster.events.filter((event) => !eventIsReferencedType(event, cluster.events));
-  const photo = cluster.events.find((event) => event.collection === "social.grain.photo");
-  const photoUrl = photo ? publicBlobUrl(photo.pds, photo.actor.did, photo.value.photo) : null;
+  const photo = cluster.events.find(
+    (event) => event.collection === "social.grain.photo" || event.collection === "app.graycard.photo.entry",
+  );
+  const photoUrl = photo ? publicBlobUrl(photo.pds, photo.actor.did, photo.value.photo || photo.value.image) : null;
   const activityLine = (event: FollowingActivity): HTMLElement => {
     const text = followingActivityText(event, cluster.events);
     const target = followingActivityTarget(event);
@@ -401,7 +406,7 @@ export function renderFollowing(
         { class: "muted small" },
         clusters.length
           ? "Photos and public graycard records, newest first. Related records saved together appear as one entry."
-          : "No Grain photos or public graycard records were found for these photographers.",
+          : "No photos or public Hypo records were found for these photographers.",
       ),
     ]),
     el(

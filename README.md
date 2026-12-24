@@ -24,13 +24,14 @@
 
 ---
 
-**Hypo** is a tool for organizing your film or digital photography in
-your own atproto repo: the gear you shoot, develop, and scan with; the workflows that take
-a film roll (if that's your thing) from capture to finished scan; and the provenance and scene detail behind every
-frame. It layers rich `app.graycard.*` gear, workflow, and scene-graph records over your
-photos on [grain.social](https://grain.social), all written straight to your PDS. Sign-in
-is standard atproto OAuth with your atmosphere account, and there is **no backend**: Hypo
-is a static single-page app you can host for free.
+**Hypo** organizes your photos, equipment, and processes on the AT Protocol.
+Upload photographs or select an image from a Bluesky post, Zeens post, Grain gallery,
+or another public record containing an image blob. Use the same editor and public
+profile for film and digital photographs. A reference keeps its source and position
+within the original record. You can change your copy without rewriting the post.
+
+Hypo runs in your browser and writes to your personal data server (PDS) with
+AT Protocol OAuth. See [Photos, publishing and Spaces](docs/how-to/link-published-photos.md).
 
 This repository contains Hypo for web. Hypo is the metadata product; Gray Card is a
 separate, full-featured photo editor with a scope comparable to Lightroom. Both use the
@@ -39,20 +40,21 @@ documentation.
 
 ## What it manages
 
-Everything Hypo touches is an ordinary record in your own repo. It adds `app.graycard.*`
-records for your gear, workflows, provenance, and scenes, and edits the `social.grain.*`
-photo records they attach to in place (grain's schema is untouched).
+Hypo stores public metadata in your repository. Personal and group spaces have their own access rules. An image from a private space stays out of the public profile.
 
-| Record                      | What Hypo does                                                                                                                                |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.graycard.*`            | gear catalog and owned instances, captures, workflows, darkroom and scanning sessions, scene graphs, batch rules, discovery (see `lexicons/`) |
-| `social.grain.gallery`      | edit `title`, `description`                                                                                                                   |
-| `social.grain.photo`        | replace the image blob in place; edit `alt`, `aspectRatio`                                                                                    |
-| `social.grain.photo.exif`   | make, model, lens, aperture, exposure, ISO, focal length, flash, date                                                                         |
-| `social.grain.gallery.item` | gallery membership and order                                                                                                                  |
+| Record                                                    | What Hypo does                                                                                                                                |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.graycard.*`                                          | gear catalog and owned instances, captures, workflows, darkroom and scanning sessions, scene graphs, batch rules, discovery (see `lexicons/`) |
+| `app.graycard.photo.entry`, `app.graycard.photo.exif`     | Individual image and exposure metadata                                                                                                        |
+| `app.graycard.photo.identity`                             | Links two copies of a photograph                                                                                                              |
+| `app.graycard.gallery.album`, `app.graycard.gallery.item` | Galleries mixing photographs from multiple sources                                                                                            |
+| `app.bsky.feed.post`, `app.zeens.post`                    | New posts with optional photos and formatted metadata                                                                                         |
+| `social.grain.gallery`                                    | edit `title`, `description`                                                                                                                   |
+| `social.grain.photo`                                      | replace the image blob in place; edit `alt`, `aspectRatio`                                                                                    |
+| `social.grain.photo.exif`                                 | make, model, lens, aperture, exposure, ISO, focal length, flash, date                                                                         |
+| `social.grain.gallery.item`                               | gallery membership and order                                                                                                                  |
 
-Writes use `putRecord` with the **same record key**, so AT-URIs stay stable, and
-`swapRecord` so a stale edit fails instead of overwriting someone else's change.
+Public edits preserve record keys and check the previous record CID. Cross-posting uses one repository transaction. Spaces use the separate authenticated Space APIs.
 
 ## Features
 
@@ -61,7 +63,7 @@ Writes use `putRecord` with the **same record key**, so AT-URIs stay stable, and
 - **Development logs:** ordered, editable process stages for simple and multi-bath development, with linked chemistry, dates, planned and actual time and temperature, agitation, volume, and bath disposition. Completed sessions update every linked chemistry's usage totals.
 - **Film and shoots:** searchable, sortable roll and shoot libraries, with lifecycle filters and batch `.frames` import. Imported time and optional location gaps propose any number of reviewable shoots; exact coordinates stay off the PDS unless selected for publication.
 - **Shoots and metering:** a mobile-friendly shot logger, capture sessions, meter readings, calibration records, exposure calculations, and film-reciprocity support.
-- **Galleries:** create from upload, edit metadata, reorder frames, batch rules, and per-gallery gear defaults.
+- **Photos** includes individual photographs, mixed galleries, source browsing, duplicate review, publishing, and Spaces.
 - **Workflows:** reusable branching templates, typed inputs and outputs, repeatable steps, per-subject runs, and stages tied to photos and process records.
 - **Scene graphs:** regions, nodes, and edges on a photo, with optional provider-generated alt text and object analysis, types grounded to Wikidata, and semantic search over what's actually in each frame.
 - **Profiles:** a public view of anyone's setup at `https://hypo.graycard.app/profile/<handle>`. No login.

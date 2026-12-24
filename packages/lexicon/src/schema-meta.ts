@@ -661,9 +661,11 @@ export const RECORD_SCHEMA_META = {
   "app.graycard.catalog.scannerType": meta("app.graycard.catalog.scannerType", "Scanner", "Scanners"),
   "app.graycard.catalog.scanProfile": meta("app.graycard.catalog.scanProfile", "Scan profile", "Scan profiles"),
   "app.graycard.edit.recipe": meta("app.graycard.edit.recipe", "Recipe", "Recipe"),
+  "app.graycard.gallery.album": meta("app.graycard.gallery.album", "Gallery", "Galleries"),
   "app.graycard.gallery.defaults": meta("app.graycard.gallery.defaults", "Defaults", "Defaults", {
     collection: "Gallery defaults",
   }),
+  "app.graycard.gallery.item": meta("app.graycard.gallery.item", "Gallery item", "Gallery items"),
   "app.graycard.instance.camera": meta("app.graycard.instance.camera", "Camera", "Cameras"),
   "app.graycard.instance.chemistry": meta("app.graycard.instance.chemistry", "Chemistry", "Chemistry"),
   "app.graycard.instance.enlarger": meta("app.graycard.instance.enlarger", "Enlarger", "Darkroom"),
@@ -695,6 +697,9 @@ export const RECORD_SCHEMA_META = {
   "app.graycard.photo.capture": meta("app.graycard.photo.capture", "Capture", "Capture", {
     collection: "Photo gear",
   }),
+  "app.graycard.photo.entry": meta("app.graycard.photo.entry", "Photo", "Photos"),
+  "app.graycard.photo.exif": meta("app.graycard.photo.exif", "Exposure metadata", "Exposure metadata"),
+  "app.graycard.photo.identity": meta("app.graycard.photo.identity", "Photo match", "Photo matches"),
   "app.graycard.photo.link": meta("app.graycard.photo.link", "Photo link", "Photo links"),
   "app.graycard.photo.workflow": meta("app.graycard.photo.workflow", "Workflow", "Workflow", {
     collection: "Photo workflow",
