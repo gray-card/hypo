@@ -206,28 +206,30 @@ describe("gallery-list boundary", () => {
     `;
     const gallery = "at://did/social.grain.gallery/summer";
     const photo = "at://did/social.grain.photo/first";
+    let initialTarget;
     const activate = vi.fn();
     const navigate = vi.fn();
     const showView = vi.fn();
     const providers = {
       getGalleries: vi.fn(async () => [{ uri: gallery, value: { title: "Summer", description: "Lake" } }]),
-      listRecordCollections: vi.fn(async (_agent, _did, collections) =>
-        collections.map((collection) => {
+      listRecordCollections: vi.fn(async (_agent, _did, collections) => {
+        initialTarget = document.querySelector(".gallery-thumb");
+        return collections.map((collection) => {
           if (collection === "gallery.item") return [{ uri: "at://item/1", value: { gallery, item: photo } }];
           if (collection === "photo") return [{ uri: photo, value: { photo: { ref: "cover" } } }];
           if (collection === "defaults") return [{ uri: "at://defaults/1", value: { gallery, camera: "camera" } }];
           return [];
-        }),
-      ),
+        });
+      }),
       collections: { galleryItem: "gallery.item", photo: "photo" },
       ns: {
         photo: { capture: "capture", workflow: "workflow" },
         scene: { graph: "scene" },
         gallery: { defaults: "defaults" },
       },
-      lazyThumb: vi.fn(() => {
+      lazyThumb: vi.fn((_agent, _did, _blob, className) => {
         const thumb = document.createElement("div");
-        thumb.className = "gallery-thumb";
+        thumb.className = className;
         return thumb;
       }),
     };
@@ -249,7 +251,9 @@ describe("gallery-list boundary", () => {
     expect(document.querySelector(".cov-row").textContent).toContain("gear 1/1");
     expect(providers.listRecordCollections).toHaveBeenCalledOnce();
     expect(providers.listRecordCollections.mock.calls[0][3]).toEqual({ refresh: true });
-    document.querySelector(".gallery-row").click();
+    expect(document.querySelector(".gallery-thumb")).toBe(initialTarget);
+    expect(initialTarget.querySelector(".gallery-image")).not.toBeNull();
+    initialTarget.click();
     expect(activate).toHaveBeenCalledOnce();
     expect(showView).toHaveBeenLastCalledWith("editor-view");
     expect(navigate).toHaveBeenCalledWith(gallery);
