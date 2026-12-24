@@ -412,7 +412,7 @@ export async function spaces(ctx) {
   const { panel, agent, did } = ctx;
   const client = spaceClient(agent);
   const status = el("p", { role: "status", class: "muted small" }, "Loading spaces…");
-  const list = el("select", { "aria-label": "Space" });
+  const list = el("select", { "aria-label": "Space", hidden: true });
   const body = el("div");
   const create = button("Create personal space", async () => {
     if (!confirm("Create a personal photo space on your PDS? Your PDS and authorized apps can read its contents."))
@@ -442,7 +442,7 @@ export async function spaces(ctx) {
       return;
     }
     const ref = "at:space/" + match[1] + "/social.grain.group.pool/self";
-    if (!Array.from(list.options).some((o) => o.value === ref)) add(ref);
+    add(ref);
     list.value = ref;
     await show();
   });
@@ -460,13 +460,15 @@ export async function spaces(ctx) {
     el("div", { class: "photo-actions" }, [group, openGroup]),
   ]);
   const files = el("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  const upload = button("Upload to space", () => files.click());
+  const upload = iconButton(icon("upload", 20), "Upload to space", () => files.click());
   files.onchange = () => {
     if (files.files.length) compose({ ...ctx, refresh: show }, [], list.value, [...files.files]);
     files.value = "";
   };
   let urls = [];
   function add(ref) {
+    list.hidden = false;
+    if (Array.from(list.options).some((o) => o.value === ref)) return;
     const [, authority, type, key] = ref.split("/");
     list.append(
       option(
@@ -481,7 +483,8 @@ export async function spaces(ctx) {
   }
   async function show() {
     const space = list.value;
-    upload.disabled = !space;
+    upload.hidden = !space;
+    upload.disabled = true;
     panel.querySelector(".composer")?.remove();
     panel.querySelector(".space-editor")?.remove();
     body.replaceChildren();
@@ -502,6 +505,7 @@ export async function spaces(ctx) {
         client.records(space, did, exifNS),
       ]);
       if (list.value !== space) return;
+      upload.disabled = false;
       status.textContent = images.length ? albums.map((a) => a.value.title).join(" · ") : "No photos here yet.";
       const inspector = el("div");
       body.before(inspector);
@@ -598,28 +602,50 @@ export async function spaces(ctx) {
             });
       }
     } catch (err) {
+      if (list.value !== space) return;
       status.textContent = error(err);
-      upload.disabled = true;
+      retry.hidden = false;
     }
   }
+  const retry = button("Retry", () => spaces(ctx));
+  const warning = el("p", { class: "muted small", role: "status", hidden: true });
   list.onchange = show;
   body.className = "photo-catalog";
-  upload.disabled = true;
+  retry.hidden = create.hidden = upload.hidden = grainSetup.hidden = true;
   panel.replaceChildren(
     el(
       "p",
       { class: "muted small" },
-      "Your personal spaces and Grain spaces you’ve posted to. Space uploads stay separate from your public profile. Anyone with read access can see them.",
+      "Space photos stay off your public profile. Anyone with access to the space can see them.",
     ),
-    el("div", { class: "photo-actions" }, [list, create, upload, files]),
-    grainSetup,
+    el("div", { class: "photo-actions" }, [list, upload, create, files]),
     status,
+    warning,
+    retry,
+    grainSetup,
     body,
   );
-  try {
-    for (const ref of await client.list()) add(ref);
-    await show();
-  } catch (err) {
-    status.textContent = error(err);
+  const results = await Promise.allSettled(SPACE_TYPES.map((type) => client.list(did, type)));
+  if (!panel.isConnected) return;
+  const names = ["personal spaces", "Grain private spaces", "Grain groups"];
+  const missing = [];
+  for (const [index, result] of results.entries()) {
+    if (result.status === "fulfilled") {
+      for (const ref of result.value) add(ref);
+    } else missing.push(names[index]);
   }
+  retry.hidden = !missing.length;
+  if (missing.length === results.length) {
+    status.textContent = error(results[0].reason);
+    return;
+  }
+  create.hidden = results[0].status === "rejected";
+  grainSetup.hidden = false;
+  if (missing.length) {
+    warning.textContent = "Couldn’t load " + missing.join(" or ") + ".";
+    warning.hidden = false;
+  }
+  if (list.options.length) await show();
+  else if (!missing.length) status.textContent = "No photo spaces found.";
+  else status.textContent = "";
 }

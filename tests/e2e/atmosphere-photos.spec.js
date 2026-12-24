@@ -65,9 +65,13 @@ test("a photographer without Grain edits a nested image and posts process notes 
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
   await page.locator('[data-browser="sources"]').click();
+  await expect(page.locator(".photo-tile").filter({ hasText: "Frost" })).toBeVisible();
+  await expect(page.getByLabel("Browse my records")).toHaveCount(0);
+  await page.getByText("Find photos by link", { exact: true }).click();
   await page.getByLabel("Publication link").fill(source.uri);
   await page.getByRole("button", { name: "Find photos" }).click();
-  await page.locator(".photo-tile").filter({ hasText: "Frost" }).click();
+  await page.locator(".photo-link-search .photo-tile").filter({ hasText: "Frost" }).click();
+  await page.getByRole("button", { name: "Add and edit" }).click();
   await expect(page.locator("#photo-inspector").getByLabel("Alt text")).toHaveValue("Frost");
   expect((await records(request, entry))[0].value.target.selector).toBe("/assets/0/original");
   await page
@@ -98,7 +102,11 @@ test("a photographer without Grain edits a nested image and posts process notes 
 
 test("two images in a post have independent edits, mixed galleries and a public viewer", async ({ page, request }) => {
   const { seed, image, blob } = await fixture(request);
-  await seed("social.grain.photo", { photo: blob, alt: "Third photo" });
+  await seed("social.grain.photo", {
+    photo: blob,
+    alt: "Third photo",
+    caption: "A long view across the river toward the far shore, with a boathouse and a stand of trees on the bank.",
+  });
   const original = await seed(post, {
     text: "Waterfront",
     embed: {
@@ -130,13 +138,26 @@ test("two images in a post have independent edits, mixed galleries and a public 
   const tab = (name) => page.locator('[data-browser="' + name + '"]').click();
   const tile = (label) => page.locator(".photo-tile").filter({ hasText: label });
   for (const label of ["First view", "Second view"]) {
-    await tab("sources");
-    await page.getByRole("button", { name: "Browse", exact: true }).click();
+    if (label === "Second view") {
+      await tab("sources");
+      await expect(tile("First view")).toHaveCount(0);
+    } else {
+      await expect(page.getByRole("button", { name: "Upload photo", exact: true }).locator("svg")).toBeVisible();
+      await page.getByLabel("Photo source", { exact: true }).selectOption("Bluesky");
+      await expect(tile("Third photo")).toHaveCount(0);
+      await tile(label).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    }
     await expect(tile(label)).toBeVisible();
     expect(await records(request, entry)).toHaveLength(label === "First view" ? 0 : 1);
     await tile(label).click();
+    await page.getByRole("button", { name: "Add and edit" }).click();
     const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
     await expect(fields.getByLabel("Alt text")).toHaveValue(label);
+    for (const name of ["Add workflow", "Scene graph", "Replace image"]) {
+      await expect(fields.getByRole("button", { name, exact: true }).locator("svg")).toBeVisible();
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (label === "First view") {
       await fields.getByLabel("Alt text").fill("Riverbank");
       await fields.locator("summary", { hasText: "Exposure and EXIF" }).click();
@@ -219,11 +240,26 @@ test("two images in a post have independent edits, mixed galleries and a public 
   }
   await page.goto("/?profile=alice.test");
   await expect(page.locator(".teaser")).toHaveCount(3);
+  if (page.viewportSize().width < 500) await page.setViewportSize({ width: 320, height: 680 });
+  const sections = page.locator(".profile-options");
+  await sections.locator("summary").click();
+  const gear = sections.getByRole("button", { name: "Gear" });
+  const refine = sections.getByRole("button", { name: "Refine" });
+  await expect(gear).toBeVisible();
+  expect((await gear.boundingBox()).y).toBeCloseTo((await refine.boundingBox()).y, 0);
+  await gear.click();
+  await expect(gear).toHaveAttribute("aria-pressed", "false");
+  await gear.click();
+  await sections.locator("summary").click();
   await page.locator(".teaser").filter({ hasText: "Mixed sources" }).click();
   const viewer = page.getByRole("dialog", { name: "Mixed sources" });
   await expect(viewer.locator("img")).toHaveAttribute("alt", "Riverbank");
   await viewer.getByRole("button", { name: "Next photo" }).click();
   await expect(viewer.locator("img")).toHaveAttribute("alt", "Third photo");
+  const grain = viewer.getByRole("link", { name: "Grain" });
+  await expect(grain).toHaveCSS("white-space", "nowrap");
+  await expect(grain).toBeInViewport();
+  expect(await viewer.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
   await expect(page.locator("body")).toHaveJSProperty(
@@ -236,18 +272,30 @@ test("personal space creation, upload and editing issue no public record writes"
   const space = "at:space/" + owner + "/app.graycard.gallery.space/personal";
   const uploads = [];
   const calls = [];
+  const types = ["app.graycard.gallery.space", "social.grain.actor.private", "social.grain.group.pool"];
+  const requested = new Set();
+  let denied = true;
   await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
   await page.route(pds + "/xrpc/com.atproto.space.**", async (route) => {
     const url = new URL(route.request().url());
     const method = url.pathname.split(".").pop();
     if (method === "getBlob")
       return route.fulfill({ contentType: "image/png", body: readFileSync("public/apple-touch-icon.png") });
-    if (method === "listSpaces") return route.fulfill({ json: { spaces: [] } });
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (method === "listSpaces") {
+      const type = url.searchParams.get("spaceType");
+      const authority = url.searchParams.get("spaceDid");
+      requested.add(type);
+      if (denied || !types.includes(type) || authority !== (type === types[2] ? null : owner))
+        return route.fulfill({ status: 403, json: { error: "InsufficientScope" } });
+      if (uploads.length && type === types[2])
+        return route.fulfill({ status: 403, json: { error: "InsufficientScope" } });
+      return route.fulfill({ json: { spaces: uploads.length && type === types[0] ? [{ space }] : [] } });
+    }
     if (method === "listRecords")
       return route.fulfill({
         json: { records: uploads.filter((w) => w.collection === url.searchParams.get("collection")) },
       });
-    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
     const input = route.request().postDataJSON();
     calls.push(input);
     if (method === "createSpace") return route.fulfill({ json: { space } });
@@ -267,7 +315,21 @@ test("personal space creation, upload and editing issue no public record writes"
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
   await page.locator('[data-browser="spaces"]').click();
+  const tabs = page.getByRole("navigation", { name: "Photo library" });
+  await expect(tabs).toHaveCSS("border-bottom-width", "0px");
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Spaces");
+  await expect(tabs.locator('[aria-current="page"]')).toHaveCSS("border-bottom-width", "2px");
+  await expect(tabs.locator('[data-browser="photos"]')).toHaveCSS("border-top-width", "0px");
+  await expect(tabs.locator('[data-browser="photos"]')).toHaveCSS("border-bottom-width", "0px");
+  await expect(page.getByText(/denied access to Spaces/)).toBeVisible();
+  await expect(page.locator('select[aria-label="Space"]')).toBeHidden();
+  await expect(page.getByRole("button", { name: "Upload to space" })).toBeHidden();
+  denied = false;
+  requested.clear();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText("No photo spaces found.")).toBeVisible();
+  expect(requested).toEqual(new Set(types));
+  await expect(page.locator('select[aria-label="Space"]')).toBeHidden();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Create personal space" }).click();
   await expect(page.getByRole("button", { name: "Upload to space" })).toBeEnabled();
@@ -298,6 +360,13 @@ test("personal space creation, upload and editing issue no public record writes"
   await page.getByRole("textbox", { name: "Aperture", exact: true }).fill("11");
   await page.getByRole("button", { name: "Save in space" }).click();
   await expect(page.locator(".photo-tile")).toContainText("Print test");
+  await tabs.locator('[data-browser="photos"]').click();
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Photos");
+  await tabs.locator('[data-browser="spaces"]').click();
+  await expect(page.getByText("Couldn’t load Grain groups.")).toBeVisible();
+  await expect(page.locator('select[aria-label="Space"]')).toHaveValue(space);
+  await expect(page.locator(".photo-tile")).toContainText("Print test");
+  await expect(page.getByRole("button", { name: "Upload to space" })).toBeEnabled();
   expect(calls[0].policy.$type).toBe("com.atproto.personalspace.policy");
   expect(calls.slice(1).every((call) => call.space === space)).toBe(true);
   expect(uploads.find((r) => r.collection === "app.graycard.photo.exif").value.fNumber).toBe(11000000);

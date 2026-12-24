@@ -22,6 +22,7 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   gap: 14px;
 }
 .profile-external {
+  white-space: nowrap;
   color: var(--muted);
   font-size: 13px;
   text-decoration: none;
@@ -30,7 +31,8 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   text-decoration: underline;
 }
 .profile-tools,
-.profile-options[open],
+.profile-options[open]:not([hidden]),
+.profile-choices,
 .profile-option,
 .plot-controls,
 .profile-date-fields {
@@ -52,6 +54,13 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   padding-block: 6px;
   font-size: 14px;
   margin: 0;
+}
+.profile-options {
+  min-width: 0;
+  max-width: 100%;
+}
+.profile-choices {
+  gap: 0 6px;
 }
 .profile-options summary {
   padding: 6px;
@@ -521,12 +530,41 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   display: block;
   object-fit: contain;
 }
+.profile-viewer .row > :is(span, button) {
+  flex: none;
+}
 .profile-viewer figcaption {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 1rem;
   padding-top: 0.65rem;
   overflow-wrap: anywhere;
+}
+.profile-viewer figcaption a {
+  justify-self: start;
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  .profile-viewer figcaption {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile-options[open]:not([hidden]) {
+    flex: 1 1 0;
+    gap: 0;
+  }
+  .profile-tools:has(.profile-options[open]) {
+    align-items: flex-start;
+  }
+  .profile-options summary {
+    line-height: 32px;
+  }
+  .profile-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .profile-choices button {
+    min-height: 44px;
+  }
 }
 .profile-viewer .icon-btn {
   min-width: 40px;

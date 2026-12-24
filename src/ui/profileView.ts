@@ -986,7 +986,8 @@ export async function openProfile(handle: string): Promise<void> {
       /* unavailable storage */
     }
     let only = params.get("view") === "galleries";
-    const customize = el("details", { class: "profile-options" }, [el("summary", {}, "Sections")]);
+    const choices = el("div", { class: "profile-choices" });
+    const customize = el("details", { class: "profile-options" }, [el("summary", {}, "Sections"), choices]);
     const toggle = el("button", { type: "button", class: "icon-btn" });
     const reset = el(
       "button",
@@ -1037,7 +1038,7 @@ export async function openProfile(handle: string): Promise<void> {
         choice.replaceChildren(icon(visible ? "check" : "minus", 14), name);
       };
       syncChoice();
-      customize.append(choice);
+      choices.append(choice);
     }
     const share = iconButton(icon("link"), "Copy layout link", async () => {
       const url = new URL(BASE, location.origin);
@@ -1455,7 +1456,13 @@ function locationCells(rows: PhotoFacetMetadata[]): LocationCell[] {
   return [...byCell.values()];
 }
 
-function viewImages(repo: RepoView, photos: Map<string, RecordView>, uris: string[], title: string): void {
+function viewImages(
+  repo: RepoView,
+  photos: Map<string, RecordView>,
+  uris: string[],
+  title: string,
+  galleryUrl?: string,
+): void {
   let current = 0;
   const dialog = el("dialog", { class: "profile-viewer", "aria-label": title });
   const stage = el("figure", { "aria-live": "polite" });
@@ -1475,7 +1482,15 @@ function viewImages(repo: RepoView, photos: Map<string, RecordView>, uris: strin
       el("figcaption", {}, [
         el("span", {}, photo?.value.caption || photo?.value.alt || title),
         source
-          ? el("a", { href: sourceUrl(source), target: "_blank", rel: "noopener noreferrer" }, sourceName(source))
+          ? el(
+              "a",
+              {
+                href: galleryUrl && collectionOf(source) === grainPhoto ? galleryUrl : sourceUrl(source),
+                target: "_blank",
+                rel: "noopener noreferrer",
+              },
+              sourceName(source),
+            )
           : null,
       ]),
     );
@@ -1554,7 +1569,7 @@ function galleriesCard(
         onclick: (event: MouseEvent) => {
           if (event.ctrlKey || event.metaKey || event.shiftKey || !row.matched.length) return;
           event.preventDefault();
-          viewImages(repo, photoByUri, row.matched, row.g.value.title || "Photos");
+          viewImages(repo, photoByUri, row.matched, row.g.value.title || "Photos", grain ? href : undefined);
         },
       },
       [

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { NS } from "@hypo/lexicon/namespaces";
 import { checkPost, facets, planPosts, renderPost, spaceClient } from "../src/publishing.js";
+import { createDiscovery, additions } from "../src/photoDiscovery.js";
 import { publicationImages } from "../src/externalPhotos.js";
 import {
   linkedEntries,
@@ -141,6 +142,27 @@ describe("publishing", () => {
       collections: [NS.gallery.album, NS.gallery.item, NS.photo.entry, NS.photo.exif],
     });
   });
+  it("limits discovery to the granted type and authority", async () => {
+    const fetchHandler = vi.fn(async (path) => {
+      const query = new URL(path, "https://pds.example").searchParams;
+      const type = query.get("spaceType");
+      const own = type !== SPACE_TYPES[2];
+      if (!type || (own && query.get("spaceDid") !== did) || (!own && query.has("spaceDid")))
+        return new Response("", { status: 403 });
+      return Response.json({
+        spaces: [did, "did:plc:group"].map((authority) => ({ space: "at:space/" + authority + "/" + type + "/self" })),
+      });
+    });
+    const client = spaceClient({ sessionManager: { fetchHandler } });
+    await expect(client.list(did, "unknown")).rejects.toThrow();
+    await expect(client.list(undefined, SPACE_TYPES[0])).rejects.toThrow();
+    expect(fetchHandler).not.toHaveBeenCalled();
+    for (const type of SPACE_TYPES) {
+      const refs = await client.list(did, type);
+      expect(refs).toContain("at:space/" + did + "/" + type + "/self");
+      expect(refs).toHaveLength(type === SPACE_TYPES[2] ? 2 : 1);
+    }
+  });
   it("uses authenticated space requests, including cursors, and fails closed", async () => {
     const space = "at:space/" + did + "/" + SPACE_TYPES[0] + "/id";
     const fetchHandler = vi
@@ -152,9 +174,79 @@ describe("publishing", () => {
     const client = spaceClient({ sessionManager: { fetchHandler } });
     expect(await client.create()).toBe(space);
     expect(JSON.parse(fetchHandler.mock.calls[0][1].body).policy.$type).toBe("com.atproto.personalspace.policy");
-    expect(await client.list()).toEqual([space]);
+    expect(await client.list(did, SPACE_TYPES[0])).toEqual([space]);
+    for (const call of fetchHandler.mock.calls.slice(1)) {
+      const params = new URL(call[0], "https://pds.example").searchParams;
+      expect(params.get("spaceType")).toBe(SPACE_TYPES[0]);
+      expect(params.get("spaceDid")).toBe(did);
+    }
     expect(fetchHandler.mock.calls[2][0]).toContain("cursor=next");
     await expect(client.write(space, did, [])).rejects.toThrow("403");
     expect(fetchHandler.mock.calls.every(([path]) => path.startsWith("/xrpc/com.atproto.space."))).toBe(true);
+  });
+});
+
+describe("personal photo discovery", () => {
+  it("skips administrative collections, text-only pages, previews and foreign posts", async () => {
+    const post = "app.bsky.feed.post";
+    const work = "org.example.portfolio.work";
+    const client = {
+      describe: async () => ({
+        collections: [
+          post,
+          work,
+          "app.bsky.feed.like",
+          "social.grain.gallery",
+          "app.graycard.catalog.cameraType",
+          "app.bsky.actor.profile",
+        ],
+      }),
+      list: vi.fn(async ({ collection, cursor }) => {
+        const uri = "at://" + did + "/" + collection + "/one";
+        if (collection === work) return { records: [{ uri, cid: "rev", value: { thumbnail: blob, original: blob } }] };
+        if (!cursor) return { records: [{ uri, cid: "rev", value: { text: "Hello" } }], cursor: "older" };
+        const value = { embed: { $type: "app.bsky.embed.images", images: [{ image: blob, alt: "Pier" }] } };
+        return {
+          records: [
+            { uri, cid: "rev", value },
+            { uri: uri.replace(did, "did:plc:foreign"), cid: "rev", value },
+          ],
+        };
+      }),
+    };
+    const discovery = createDiscovery(client, did);
+    await Promise.all([discovery.initial(), discovery.initial()]);
+    expect(client.list).toHaveBeenCalledTimes(3);
+    const photos = [...discovery.photos.values()];
+    expect(photos.map((p) => p.value.target.selector).sort()).toEqual(["/embed/images/0/image", "/original"]);
+    expect(discovery.hasMore()).toBe(false);
+    expect(
+      additions(
+        { records: [photos[0]], identities: [{ value: { primary: photos[0].uri, alternate: photos[1].uri } }] },
+        photos,
+      ),
+    ).toEqual([]);
+  });
+  it("bounds requests for sparse accounts and can continue after a source fails", async () => {
+    let page = 0;
+    const discovery = createDiscovery(
+      {
+        describe: async () => ({ collections: ["app.zeens.post", "org.example.photo"] }),
+        list: async ({ collection }) => {
+          if (collection === "org.example.photo") throw new Error("Unavailable");
+          return ++page <= 5
+            ? { records: [], cursor: String(page) }
+            : { records: [{ uri: "at://" + did + "/app.zeens.post/older", cid: "rev", value: { image: blob } }] };
+        },
+      },
+      did,
+    );
+    await discovery.initial();
+    expect(page).toBe(5);
+    expect(discovery.incomplete).toBe(true);
+    expect(discovery.hasMore("Zeens")).toBe(true);
+    await discovery.more("Zeens");
+    expect(discovery.photos.size).toBe(1);
+    expect(discovery.hasMore()).toBe(false);
   });
 });

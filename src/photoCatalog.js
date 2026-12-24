@@ -14,7 +14,9 @@ export const sourceName = (source) => {
   if (ns === grainPhoto) return "Grain";
   if (ns === "app.bsky.feed.post") return "Bluesky";
   if (ns === "app.zeens.post") return "Zeens";
-  return ns || "Hypo";
+  if (!ns || ns.startsWith("app.graycard.")) return "Hypo";
+  const app = ns.split(".")[1] || ns;
+  return app.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 };
 export function sourceUrl(uri) {
   const [, , , ns, key] = uri.split("/");

@@ -429,3 +429,33 @@
 .date-range .field {
   flex: 1;
 }
+
+.photo-tabs {
+  display: flex;
+  gap: clamp(0.5rem, 2vw, 1.5rem);
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.photo-tabs button {
+  min-height: 44px;
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.photo-tabs button:hover,
+.photo-tabs button[aria-current="page"] {
+  color: var(--text);
+}
+.photo-tabs button[aria-current="page"] {
+  border-bottom: 2px solid var(--accent);
+  padding-top: 2px;
+}
+@media (max-width: 430px) {
+  .photo-tabs {
+    justify-content: space-between;
+  }
+}

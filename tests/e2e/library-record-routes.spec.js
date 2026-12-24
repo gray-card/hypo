@@ -113,6 +113,14 @@ test("a rejected reserve load keeps the roll, quantity, and workflow consistent 
   const rollCollection = "app.graycard.instance.filmRoll";
   const runCollection = "app.graycard.workflow.run";
   const stageCollection = "app.graycard.workflow.stage";
+  await login(page);
+  await page.goto("/library/film");
+
+  const row = page.locator("#library-body .gear-row").filter({ hasText: "batch 2241" });
+  await expect(row.locator(".qty-badge")).toHaveText("×10");
+  const shortcut = page.locator('nav[aria-label="Primary"]:visible [data-section="rolls"]');
+  await expect(shortcut).toBeHidden();
+  // Reject the roll transaction only after startup migrations have finished.
   await page.route(
     "**/xrpc/com.atproto.repo.applyWrites",
     async (route) => {
@@ -127,13 +135,6 @@ test("a rejected reserve load keeps the roll, quantity, and workflow consistent 
     },
     { times: 1 },
   );
-  await login(page);
-  await page.goto("/library/film");
-
-  const row = page.locator("#library-body .gear-row").filter({ hasText: "batch 2241" });
-  await expect(row.locator(".qty-badge")).toHaveText("×10");
-  const shortcut = page.locator('nav[aria-label="Primary"]:visible [data-section="rolls"]');
-  await expect(shortcut).toBeHidden();
   await row.getByRole("button", { name: "Load", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /Load .*Tri-X 400/ });
   const camera = `at://${REPO}/app.graycard.instance.camera/camera-a`;
