@@ -31,8 +31,6 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   text-decoration: underline;
 }
 .profile-tools,
-.profile-options[open]:not([hidden]),
-.profile-choices,
 .profile-option,
 .plot-controls,
 .profile-date-fields {
@@ -55,17 +53,28 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   font-size: 14px;
   margin: 0;
 }
-.profile-options {
-  min-width: 0;
-  max-width: 100%;
-}
+.profile-visibility,
 .profile-choices {
-  gap: 0 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
 }
-.profile-options summary {
-  padding: 6px;
-  cursor: pointer;
-  font-size: 14px;
+.profile-visibility .icon-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+}
+.profile-choices button[aria-pressed="true"] {
+  color: var(--text);
+}
+.profile-choices button[aria-pressed="false"]::after {
+  content: "";
+  position: absolute;
+  width: 25px;
+  height: 2px;
+  background: currentColor;
+  transform: rotate(-45deg);
+  box-shadow: 0 0 0 1.5px var(--bg);
 }
 .profile-gear {
   display: grid;
@@ -103,8 +112,7 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
 }
 #profile-body .profile-option,
 #profile-body .gear-more,
-.gear-categories button,
-.profile-options button {
+.gear-categories button {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -149,8 +157,7 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   display: block;
   font-size: 12px;
 }
-#profile-body .profile-option:hover,
-.profile-options button:hover {
+#profile-body .profile-option:hover {
   background: var(--surface-2);
 }
 #profile-body .profile-option[aria-pressed]:not([aria-pressed="false"]) {
@@ -158,12 +165,8 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   box-shadow: inset 2px 0 var(--accent);
 }
 .profile-option svg,
-#profile-body .gear-more,
-.profile-options button[aria-pressed="true"] svg {
+#profile-body .gear-more {
   color: var(--accent);
-}
-.profile-options button[aria-pressed="false"] {
-  color: var(--muted);
 }
 .gear-more:hover {
   text-decoration: underline;
@@ -486,7 +489,6 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   #profile-body .profile-option,
   #profile-body .gear-more,
   .gear-categories button,
-  .profile-options button,
   #profile-body .collapse-summary {
     min-height: 44px;
   }
@@ -547,23 +549,6 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
 @media (max-width: 540px) {
   .profile-viewer figcaption {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .profile-options[open]:not([hidden]) {
-    flex: 1 1 0;
-    gap: 0;
-  }
-  .profile-tools:has(.profile-options[open]) {
-    align-items: flex-start;
-  }
-  .profile-options summary {
-    line-height: 32px;
-  }
-  .profile-choices {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .profile-choices button {
-    min-height: 44px;
   }
 }
 .profile-viewer .icon-btn {

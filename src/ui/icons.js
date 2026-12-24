@@ -3,6 +3,8 @@ const NS = "http://www.w3.org/2000/svg";
 
 const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/>',
+  sliders:
+    '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
   histogram: '<path d="M3 3v18h18M7 17v-4m6 4V5m6 12V9" />',
   link: '<path d="m10 13 4-4m-2 8-1.5 1.5a5 5 0 0 1-7-7L7 8a5 5 0 0 1 7 0M12 7l1.5-1.5a5 5 0 0 1 7 7L17 16a5 5 0 0 1-7 0"/>',
   minus: '<path d="M5 12h14"/>',

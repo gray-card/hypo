@@ -986,8 +986,13 @@ export async function openProfile(handle: string): Promise<void> {
       /* unavailable storage */
     }
     let only = params.get("view") === "galleries";
-    const choices = el("div", { class: "profile-choices" });
-    const customize = el("details", { class: "profile-options" }, [el("summary", {}, "Sections"), choices]);
+    const sectionIcons: Record<string, string> = {
+      Gear: "camera",
+      Refine: "sliders",
+      Workflows: "workflow",
+      Search: "search",
+    };
+    const choices = el("div", { class: "profile-choices", role: "group", "aria-label": "Visible sections" });
     const toggle = el("button", { type: "button", class: "icon-btn" });
     const reset = el(
       "button",
@@ -1007,7 +1012,7 @@ export async function openProfile(handle: string): Promise<void> {
     const count = el("span", { role: "status", class: "muted small" });
     const display = () => {
       for (const [name, panel] of panels) panel.hidden = only || hidden.has(name);
-      customize.hidden = only;
+      choices.hidden = only;
       toggle.title = only ? "Show setup" : "Galleries only";
       toggle.setAttribute("aria-label", toggle.title);
       toggle.replaceChildren(icon(only ? "layers" : "grid"));
@@ -1021,6 +1026,8 @@ export async function openProfile(handle: string): Promise<void> {
     for (const name of panels.keys()) {
       const choice = el("button", {
         type: "button",
+        class: "icon-btn",
+        "aria-label": name,
         onclick: () => {
           toggleSet(hidden, name);
           syncChoice();
@@ -1035,7 +1042,8 @@ export async function openProfile(handle: string): Promise<void> {
       const syncChoice = () => {
         const visible = !hidden.has(name);
         choice.setAttribute("aria-pressed", String(visible));
-        choice.replaceChildren(icon(visible ? "check" : "minus", 14), name);
+        choice.title = (visible ? "Hide " : "Show ") + name;
+        choice.replaceChildren(icon(sectionIcons[name], 20));
       };
       syncChoice();
       choices.append(choice);
@@ -1059,7 +1067,12 @@ export async function openProfile(handle: string): Promise<void> {
       }
     });
     body.append(
-      el("div", { class: "profile-tools" }, [toggle, customize, count, reset, handleSearch]),
+      el("div", { class: "profile-tools" }, [
+        el("div", { class: "profile-visibility" }, [toggle, choices]),
+        count,
+        reset,
+        handleSearch,
+      ]),
       ...panels.values(),
       galleriesMount,
     );

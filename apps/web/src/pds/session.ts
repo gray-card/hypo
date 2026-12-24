@@ -1,11 +1,12 @@
 import { $ } from "@hypo/ui";
 import { createSessionAgent, loadBrowserOAuthClient } from "@hypo/pds/session";
 
+import { requestAccount, accountCallback } from "./account-window.ts";
+import { installHandleAutocomplete } from "../views/handle-autocomplete.ts";
 import { siteOrigin } from "../site.ts";
 
 const CLIENT_METADATA_URL = siteOrigin + "/client-metadata.json";
 const HANDLE_RESOLVER = "https://bsky.social";
-const TYPEAHEAD_ENDPOINT = "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead";
 const E2E_SCOPE = "repo:* e2e";
 const CALLBACK_PARAMETERS = ["code", "state", "iss", "error", "error_description"];
 
@@ -16,11 +17,9 @@ interface OAuthSession {
 }
 
 interface OAuthClient {
-  init(): Promise<{ session?: OAuthSession } | undefined>;
-  signIn(
-    handle: string,
-    options: { scope: string; display?: "popup"; signal?: AbortSignal },
-  ): Promise<OAuthSession | undefined>;
+  init(): Promise<{ session?: OAuthSession; state?: string | null } | undefined>;
+  authorize?(handle: string, options: { scope: string; state: string; signal?: AbortSignal }): Promise<URL>;
+  signIn(handle: string, options: { scope: string }): Promise<OAuthSession | undefined>;
   restore?(did: string): Promise<OAuthSession>;
   revoke?(did: string): Promise<unknown>;
 }
@@ -94,86 +93,6 @@ function loopbackClientId(location: LocationLike, scope: string): string {
   );
 }
 
-function installHandleAutocomplete(endpoint: string, fetchImpl: typeof globalThis.fetch, delayMs: number): void {
-  const input = $("#handle") as HTMLInputElement | null;
-  const list = $("#handle-suggestions") as HTMLUListElement | null;
-  if (!input || !list) return;
-
-  let items: Array<string | { handle: string }> = [];
-  let index = -1;
-  let debounce: ReturnType<typeof setTimeout> | undefined;
-  let abort: AbortController | undefined;
-
-  const nameOf = (item: string | { handle: string }) => (typeof item === "string" ? item : item.handle);
-  const hide = () => {
-    list.classList.add("hidden");
-    list.replaceChildren();
-    index = -1;
-    items = [];
-  };
-  const choose = (itemIndex: number) => {
-    const item = items[itemIndex];
-    if (!item) return;
-    input.value = nameOf(item);
-    hide();
-  };
-  const render = () => {
-    list.replaceChildren(
-      ...items.map((item, itemIndex) => {
-        const option = document.createElement("li");
-        option.className = "handle-option" + (itemIndex === index ? " active" : "");
-        option.textContent = nameOf(item);
-        option.addEventListener("mousedown", (event) => event.preventDefault());
-        option.addEventListener("click", () => choose(itemIndex));
-        return option;
-      }),
-    );
-    list.classList.toggle("hidden", !items.length);
-  };
-
-  input.addEventListener("input", () => {
-    clearTimeout(debounce);
-    debounce = setTimeout(async () => {
-      const query = input.value.trim();
-      if (query.length < 2) {
-        hide();
-        return;
-      }
-      abort?.abort();
-      abort = new AbortController();
-      try {
-        const response = await fetchImpl(`${endpoint}?q=${encodeURIComponent(query)}&limit=8`, {
-          signal: abort.signal,
-        });
-        const payload = (await response.json()) as { actors?: Array<string | { handle: string }> };
-        items = payload.actors || [];
-        index = -1;
-        render();
-      } catch {
-        // An aborted or offline lookup leaves the current input untouched.
-      }
-    }, delayMs);
-  });
-
-  input.addEventListener("keydown", (event) => {
-    if (list.classList.contains("hidden") || !items.length) return;
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      index = (index + 1) % items.length;
-      render();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      index = (index - 1 + items.length) % items.length;
-      render();
-    } else if (event.key === "Enter" && index >= 0) {
-      event.preventDefault();
-      choose(index);
-    } else if (event.key === "Escape") {
-      hide();
-    }
-  });
-}
-
 /** Own the OAuth client, restored session, and login controls at the PDS/app boundary. */
 export function createSessionController(options: SessionControllerOptions) {
   const browserLocation = options.location || window.location;
@@ -233,9 +152,13 @@ export function createSessionController(options: SessionControllerOptions) {
     return fixtureAgent || makeAgent(other);
   }
   async function addAccount(input: string, signal?: AbortSignal) {
-    if (!oauthClient || !did) throw new Error("Sign in first.");
-    const result = await oauthClient.signIn(input.trim().replace(/^@/, ""), { scope, display: "popup", signal });
-    if (!result?.did) throw new Error("Sign-in didn’t finish.");
+    const client = oauthClient;
+    if (!client?.authorize || !client.restore || !did) throw new Error("Sign in first.");
+    const handle = input.trim().replace(/^@/, "");
+    const id = await requestAccount(did, (state) => client.authorize!(handle, { scope, state, signal }), signal);
+    if (localStorage.getItem(activeKey) !== did) throw new Error("The library account changed. Reload Hypo.");
+    const result = await client.restore(id);
+    if (result?.did !== id) throw new Error("The restored account did not match the selected account.");
     let name = result.handle || "";
     if (!name) {
       try {
@@ -304,7 +227,22 @@ export function createSessionController(options: SessionControllerOptions) {
     if (preferred && client.restore && accounts.has(preferred) && !callback) {
       return { session: await restore(preferred) };
     }
-    return client.init();
+    try {
+      const result = await client.init();
+      if (
+        accountCallback(result?.state, preferred, result?.session?.did, () => {
+          // A phone may discard the original tab entirely during authorization.
+          const added = result!.session!;
+          accounts.set(added.did, added.handle || accounts.get(added.did) || "");
+          localStorage.setItem(key, JSON.stringify([...accounts]));
+        })
+      )
+        return "account-window" as const;
+      return result;
+    } catch (error) {
+      if (accountCallback((error as { state?: unknown })?.state, preferred)) return "account-window" as const;
+      throw error;
+    }
   }
   const bootstrap = async () => {
     if (browserLocation.hostname === "localhost") {
@@ -319,6 +257,7 @@ export function createSessionController(options: SessionControllerOptions) {
       oauthClient = runtime.oauthClient;
       fixtureAgent = runtime.agent;
       const result = await initialize(oauthClient);
+      if (result === "account-window") return result;
       if (result?.session) await acceptSession(result.session, runtime.agent);
       else await options.onLoggedOut();
       return;
@@ -333,7 +272,7 @@ export function createSessionController(options: SessionControllerOptions) {
       handleResolver: options.handleResolver || HANDLE_RESOLVER,
     });
 
-    let result: { session?: OAuthSession } | undefined;
+    let result: Awaited<ReturnType<typeof initialize>>;
     try {
       result = await initialize(oauthClient);
     } catch (error) {
@@ -342,6 +281,7 @@ export function createSessionController(options: SessionControllerOptions) {
       await options.onLoggedOut();
       return;
     }
+    if (result === "account-window") return result;
     if (result?.session) await acceptSession(result.session);
     else await options.onLoggedOut();
   };
@@ -380,11 +320,9 @@ export function createSessionController(options: SessionControllerOptions) {
         if (error) error.textContent = reason instanceof Error ? reason.message : String(reason);
       }
     });
-    installHandleAutocomplete(
-      options.typeaheadEndpoint || TYPEAHEAD_ENDPOINT,
-      fetchImpl,
-      options.autocompleteDelayMs ?? 200,
-    );
+    const list = $("#handle-suggestions") as HTMLUListElement | null;
+    if (input && list)
+      installHandleAutocomplete(input, list, options.typeaheadEndpoint, fetchImpl, options.autocompleteDelayMs ?? 200);
   };
 
   return {

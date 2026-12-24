@@ -100,7 +100,10 @@ test("a photographer without Grain edits a nested image and posts process notes 
   await expect(page.getByRole("dialog").locator("img")).toHaveAttribute("alt", "Frost");
 });
 
-test("two images in a post have independent edits, mixed galleries and a public viewer", async ({ page, request }) => {
+test("two images in a post have independent edits, mixed galleries and a public viewer", async ({
+  page,
+  request,
+}, testInfo) => {
   const { seed, image, blob } = await fixture(request);
   await seed("social.grain.photo", {
     photo: blob,
@@ -241,16 +244,24 @@ test("two images in a post have independent edits, mixed galleries and a public 
   await page.goto("/?profile=alice.test");
   await expect(page.locator(".teaser")).toHaveCount(3);
   if (page.viewportSize().width < 500) await page.setViewportSize({ width: 320, height: 680 });
-  const sections = page.locator(".profile-options");
-  await sections.locator("summary").click();
+  const sections = page.getByRole("group", { name: "Visible sections" });
   const gear = sections.getByRole("button", { name: "Gear" });
   const refine = sections.getByRole("button", { name: "Refine" });
   await expect(gear).toBeVisible();
+  await expect(sections.getByRole("button")).toHaveCount(4);
   expect((await gear.boundingBox()).y).toBeCloseTo((await refine.boundingBox()).y, 0);
+  await expect(sections.locator("summary")).toHaveCount(0);
+  expect(
+    await sections
+      .getByRole("button")
+      .evaluateAll((nodes) => new Set(nodes.map((n) => n.getBoundingClientRect().y)).size),
+  ).toBe(1);
   await gear.click();
+  await expect(gear).toHaveAttribute("title", "Show Gear");
+  expect(await gear.evaluate((node) => getComputedStyle(node, "::after").transform)).not.toBe("none");
   await expect(gear).toHaveAttribute("aria-pressed", "false");
+  await page.locator(".profile-visibility").screenshot({ path: testInfo.outputPath("visibility.png"), scale: "css" });
   await gear.click();
-  await sections.locator("summary").click();
   await page.locator(".teaser").filter({ hasText: "Mixed sources" }).click();
   const viewer = page.getByRole("dialog", { name: "Mixed sources" });
   await expect(viewer.locator("img")).toHaveAttribute("alt", "Riverbank");
@@ -403,8 +414,17 @@ test("one photo can be posted to separate accounts and a failed account retried 
   for (const service of ["Grain", "Bluesky"]) await editor.getByRole("button", { name: service, exact: true }).click();
   await editor.getByLabel("Grain gallery title").fill("Dusk");
   await editor.getByLabel("Bluesky text").fill("Last light");
-  await editor.getByText("Add account", { exact: true }).click();
-  await editor.getByLabel("Account handle").fill("photo.test");
+  await editor.getByRole("button", { name: "Add another account" }).click();
+  await page.route("**/app.bsky.actor.searchActorsTypeahead**", (route) =>
+    route.fulfill({ json: { actors: [{ handle: "photo.test" }] } }),
+  );
+  const handle = editor.getByRole("combobox", { name: "Account handle" });
+  await handle.fill("pho");
+  await expect(handle).toHaveAttribute("aria-expanded", "true");
+  await handle.press("ArrowDown");
+  await handle.press("Enter");
+  await expect(handle).toHaveValue("photo.test");
+  await expect(handle).toHaveAttribute("aria-expanded", "false");
   await editor.getByRole("button", { name: "Sign in", exact: true }).click();
   const bluesky = editor.getByRole("group", { name: "Post to Bluesky as" });
   await bluesky.getByRole("button", { name: "@photo.test" }).click();
@@ -473,8 +493,18 @@ test("guided setup can start with photos, preview metadata and remember differen
   await wizard.getByRole("button", { name: /Start with photos/ }).click();
   const guide = page.locator(".wizard");
   await guide.getByRole("button", { name: "Next" }).click();
-  await guide.getByText("Add account", { exact: true }).click();
-  await guide.getByLabel("Account handle").fill("photo.test");
+  await guide.getByRole("button", { name: "Add another account" }).click();
+  await page.route("**/app.bsky.actor.searchActorsTypeahead**", (route) =>
+    route.fulfill({ json: { actors: [{ handle: "photo.test" }] } }),
+  );
+  const handle = guide.getByRole("combobox", { name: "Account handle" });
+  await expect(handle).toBeFocused();
+  await handle.fill("@pho");
+  const suggestion = guide.getByRole("option", { name: "photo.test" });
+  await expect(suggestion).toBeVisible();
+  if (testInfo.project.use.hasTouch) await suggestion.tap();
+  else await suggestion.click();
+  await expect(handle).toHaveValue("photo.test");
   await guide.getByRole("button", { name: "Sign in" }).click();
   const bsky = guide.getByRole("group", { name: "Bluesky" });
   await bsky.getByRole("button", { name: "@photo.test" }).click();

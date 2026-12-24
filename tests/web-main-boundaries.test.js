@@ -322,7 +322,7 @@ describe("publishing accounts", () => {
     const photo = { did: "did:plc:photo", handle: "photo.test" };
     const client = {
       init: vi.fn(async () => ({ session: alice })),
-      signIn: vi.fn(async () => photo),
+      authorize: vi.fn(async () => new URL("https://issuer.test/authorize")),
       restore: vi.fn(async (did) => (did === alice.did ? alice : photo)),
       revoke: vi.fn(),
     };
@@ -342,11 +342,31 @@ describe("publishing accounts", () => {
     };
     const original = createSessionController(options);
     await original.bootstrap();
-    await original.addAccount("@photo.test");
-    expect(client.signIn).toHaveBeenCalledWith(
+    const popup = { location: { replace: vi.fn() }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(popup);
+    const close = vi.spyOn(window, "close").mockImplementation(() => {});
+    const pending = original.addAccount("@photo.test");
+    await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalled());
+    expect(client.authorize).toHaveBeenCalledWith(
       "photo.test",
-      expect.objectContaining({ scope: "repo:one", display: "popup" }),
+      expect.objectContaining({ scope: "repo:one", state: expect.any(String) }),
     );
+    const state = client.authorize.mock.calls[0][1].state;
+    client.init.mockResolvedValueOnce({ session: photo, state });
+    const callback = createSessionController({
+      ...options,
+      location: { ...options.location, href: options.location.origin + "/#code=test&state=opaque" },
+    });
+    expect(await callback.bootstrap()).toBe("account-window");
+    expect(localStorage.getItem("hypo:library-account")).toBe(alice.did);
+    expect(localStorage.getItem(state)).toBe(photo.did);
+    // No broadcast or storage event reaches the original tab while suspended.
+    document.dispatchEvent(new Event("visibilitychange"));
+    await expect(pending).resolves.toBe(photo.did);
+    expect(localStorage.getItem(state)).toBeNull();
+    expect(client.revoke).not.toHaveBeenCalled();
+    open.mockRestore();
+    close.mockRestore();
     expect(auth).toHaveBeenCalledOnce();
     expect(await original.accountAgent(photo.did)).toEqual({ owner: photo.did });
     const restored = createSessionController(options);

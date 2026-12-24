@@ -1,12 +1,14 @@
 import { el, openModal, userFacingError } from "./dom.js";
 import { icon } from "./icons.js";
 import { iconButton } from "../../apps/web/src/views/icon-button.ts";
+import { installHandleAutocomplete } from "../../apps/web/src/views/handle-autocomplete.ts";
 import "../styles/views/accounts.css";
 
-export function addAccountForm(accounts, added) {
+export function addAccountForm(accounts, added, signal) {
   const input = el("input", {
     type: "text",
     required: true,
+    autocomplete: "off",
     placeholder: "handle.example",
     "aria-label": "Account handle",
     autocapitalize: "none",
@@ -14,25 +16,38 @@ export function addAccountForm(accounts, added) {
   });
   const submit = el("button", { type: "submit", class: "small-btn" }, "Sign in");
   const status = el("div", { role: "status", class: "small muted" });
-  const form = el("form", { class: "account-form" }, [input, submit]);
-  const disclosure = el("details", { class: "add-account" }, [el("summary", {}, "Add account"), form, status]);
+  const list = el("ul", { class: "handle-suggestions hidden", role: "listbox", id: "handles-" + crypto.randomUUID() });
+  const hide = installHandleAutocomplete(input, list);
+  const start = el("button", { type: "button", class: "add-account-btn" }, [icon("plus"), "Add another account"]);
+  const cancel = iconButton(icon("x"), "Cancel adding account", () => reset());
+  const form = el("form", { class: "account-form", hidden: true }, [input, list, submit, cancel]);
+  const container = el("div", { class: "add-account" }, [start, form, status]);
   let pending;
-  disclosure.ontoggle = () => {
-    if (disclosure.open) input.focus();
-    else pending?.abort();
+  signal?.addEventListener("abort", () => pending?.abort(), { once: true });
+  start.onclick = () => {
+    start.hidden = true;
+    form.hidden = false;
+    input.focus();
   };
+  function reset() {
+    pending?.abort();
+    hide();
+    form.hidden = true;
+    start.hidden = false;
+    input.value = status.textContent = "";
+    start.focus();
+  }
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (!input.value.trim() || pending) return;
     const controller = (pending = new AbortController());
-    status.textContent = "Finish signing in in the new window. Allow pop-ups if it didn’t open.";
+    hide();
+    status.textContent = "Finish signing in on the account page.";
     input.disabled = submit.disabled = true;
     try {
       const id = await accounts.addAccount(input.value, controller.signal);
-      if (!disclosure.isConnected) return;
-      disclosure.open = false;
-      input.value = "";
-      status.textContent = "";
+      if (!container.isConnected || controller.signal.aborted) return;
+      reset();
       added(id);
     } catch (error) {
       status.textContent = controller.signal.aborted ? "" : userFacingError(error);
@@ -41,19 +56,18 @@ export function addAccountForm(accounts, added) {
       input.disabled = submit.disabled = false;
     }
   };
-  return disclosure;
+  return container;
 }
 
 export function manageAccounts(accounts, guard) {
   const list = el("div", { class: "account-list" });
   const status = el("p", { role: "status", class: "small muted" });
-  const add = addAccountForm(accounts, render);
+  const controller = new AbortController();
+  const add = addAccountForm(accounts, render, controller.signal);
   openModal("Accounts", [list, add, status], null, {
     hideSave: true,
     cancelLabel: "Done",
-    onClose: () => {
-      add.open = false;
-    },
+    onClose: () => controller.abort(),
   });
   async function run(action) {
     status.textContent = "";
