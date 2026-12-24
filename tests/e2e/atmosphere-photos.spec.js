@@ -236,18 +236,30 @@ test("personal space creation, upload and editing issue no public record writes"
   const space = "at:space/" + owner + "/app.graycard.gallery.space/personal";
   const uploads = [];
   const calls = [];
+  const types = ["app.graycard.gallery.space", "social.grain.actor.private", "social.grain.group.pool"];
+  const requested = new Set();
+  let denied = true;
   await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
   await page.route(pds + "/xrpc/com.atproto.space.**", async (route) => {
     const url = new URL(route.request().url());
     const method = url.pathname.split(".").pop();
     if (method === "getBlob")
       return route.fulfill({ contentType: "image/png", body: readFileSync("public/apple-touch-icon.png") });
-    if (method === "listSpaces") return route.fulfill({ json: { spaces: [] } });
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (method === "listSpaces") {
+      const type = url.searchParams.get("spaceType");
+      const authority = url.searchParams.get("spaceDid");
+      requested.add(type);
+      if (denied || !types.includes(type) || authority !== (type === types[2] ? null : owner))
+        return route.fulfill({ status: 403, json: { error: "InsufficientScope" } });
+      if (uploads.length && type === types[2])
+        return route.fulfill({ status: 403, json: { error: "InsufficientScope" } });
+      return route.fulfill({ json: { spaces: uploads.length && type === types[0] ? [{ space }] : [] } });
+    }
     if (method === "listRecords")
       return route.fulfill({
         json: { records: uploads.filter((w) => w.collection === url.searchParams.get("collection")) },
       });
-    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
     const input = route.request().postDataJSON();
     calls.push(input);
     if (method === "createSpace") return route.fulfill({ json: { space } });
@@ -267,7 +279,21 @@ test("personal space creation, upload and editing issue no public record writes"
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
   await page.locator('[data-browser="spaces"]').click();
+  const tabs = page.getByRole("navigation", { name: "Photo library" });
+  await expect(tabs).toHaveCSS("border-bottom-width", "0px");
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Spaces");
+  await expect(tabs.locator('[aria-current="page"]')).toHaveCSS("border-bottom-width", "2px");
+  await expect(tabs.locator('[data-browser="photos"]')).toHaveCSS("border-top-width", "0px");
+  await expect(tabs.locator('[data-browser="photos"]')).toHaveCSS("border-bottom-width", "0px");
+  await expect(page.getByText(/denied access to Spaces/)).toBeVisible();
+  await expect(page.locator('select[aria-label="Space"]')).toBeHidden();
+  await expect(page.getByRole("button", { name: "Upload to space" })).toBeHidden();
+  denied = false;
+  requested.clear();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText("No photo spaces found.")).toBeVisible();
+  expect(requested).toEqual(new Set(types));
+  await expect(page.locator('select[aria-label="Space"]')).toBeHidden();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Create personal space" }).click();
   await expect(page.getByRole("button", { name: "Upload to space" })).toBeEnabled();
@@ -298,6 +324,13 @@ test("personal space creation, upload and editing issue no public record writes"
   await page.getByRole("textbox", { name: "Aperture", exact: true }).fill("11");
   await page.getByRole("button", { name: "Save in space" }).click();
   await expect(page.locator(".photo-tile")).toContainText("Print test");
+  await tabs.locator('[data-browser="photos"]').click();
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Photos");
+  await tabs.locator('[data-browser="spaces"]').click();
+  await expect(page.getByText("Couldn’t load Grain groups.")).toBeVisible();
+  await expect(page.locator('select[aria-label="Space"]')).toHaveValue(space);
+  await expect(page.locator(".photo-tile")).toContainText("Print test");
+  await expect(page.getByRole("button", { name: "Upload to space" })).toBeEnabled();
   expect(calls[0].policy.$type).toBe("com.atproto.personalspace.policy");
   expect(calls.slice(1).every((call) => call.space === space)).toBe(true);
   expect(uploads.find((r) => r.collection === "app.graycard.photo.exif").value.fNumber).toBe(11000000);

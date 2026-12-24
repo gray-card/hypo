@@ -141,6 +141,27 @@ describe("publishing", () => {
       collections: [NS.gallery.album, NS.gallery.item, NS.photo.entry, NS.photo.exif],
     });
   });
+  it("limits discovery to the granted type and authority", async () => {
+    const fetchHandler = vi.fn(async (path) => {
+      const query = new URL(path, "https://pds.example").searchParams;
+      const type = query.get("spaceType");
+      const own = type !== SPACE_TYPES[2];
+      if (!type || (own && query.get("spaceDid") !== did) || (!own && query.has("spaceDid")))
+        return new Response("", { status: 403 });
+      return Response.json({
+        spaces: [did, "did:plc:group"].map((authority) => ({ space: "at:space/" + authority + "/" + type + "/self" })),
+      });
+    });
+    const client = spaceClient({ sessionManager: { fetchHandler } });
+    await expect(client.list(did, "unknown")).rejects.toThrow();
+    await expect(client.list(undefined, SPACE_TYPES[0])).rejects.toThrow();
+    expect(fetchHandler).not.toHaveBeenCalled();
+    for (const type of SPACE_TYPES) {
+      const refs = await client.list(did, type);
+      expect(refs).toContain("at:space/" + did + "/" + type + "/self");
+      expect(refs).toHaveLength(type === SPACE_TYPES[2] ? 2 : 1);
+    }
+  });
   it("uses authenticated space requests, including cursors, and fails closed", async () => {
     const space = "at:space/" + did + "/" + SPACE_TYPES[0] + "/id";
     const fetchHandler = vi
@@ -152,7 +173,12 @@ describe("publishing", () => {
     const client = spaceClient({ sessionManager: { fetchHandler } });
     expect(await client.create()).toBe(space);
     expect(JSON.parse(fetchHandler.mock.calls[0][1].body).policy.$type).toBe("com.atproto.personalspace.policy");
-    expect(await client.list()).toEqual([space]);
+    expect(await client.list(did, SPACE_TYPES[0])).toEqual([space]);
+    for (const call of fetchHandler.mock.calls.slice(1)) {
+      const params = new URL(call[0], "https://pds.example").searchParams;
+      expect(params.get("spaceType")).toBe(SPACE_TYPES[0]);
+      expect(params.get("spaceDid")).toBe(did);
+    }
     expect(fetchHandler.mock.calls[2][0]).toContain("cursor=next");
     await expect(client.write(space, did, [])).rejects.toThrow("403");
     expect(fetchHandler.mock.calls.every(([path]) => path.startsWith("/xrpc/com.atproto.space."))).toBe(true);

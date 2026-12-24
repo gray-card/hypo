@@ -109,10 +109,16 @@ export function spaceClient(agent) {
         ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) }
         : { method: "GET" },
     );
-    if (!res.ok)
-      throw new Error(
-        "Spaces request failed (" + res.status + "). Check PDS support, membership and sign-in permissions.",
-      );
+    if (!res.ok) {
+      if (res.status === 401 || (res.status === 403 && method === "listSpaces"))
+        throw new Error(
+          "Your server denied access to Spaces (" + res.status + "). Sign out and sign in again to review permissions.",
+        );
+      if (res.status === 403) throw new Error("Your server denied this action (403). Check your access to this space.");
+      if (method === "listSpaces" && [404, 501].includes(res.status))
+        throw new Error("Your account’s server doesn’t offer Spaces.");
+      throw new Error("Couldn’t complete the Spaces request (" + res.status + ").");
+    }
     return blob ? res.blob() : res.json();
   }
   async function pages(method, params, key) {
@@ -134,10 +140,27 @@ export function spaceClient(agent) {
           true,
         )
       ).space,
-    list: async () =>
-      (await pages("listSpaces", {}, "spaces"))
+    // The PDS checks the query filters against the OAuth grant. An omitted
+    // filter requests a wildcard, which only group authorities allow.
+    list: async (did, spaceType) => {
+      if (!did || !SPACE_TYPES.includes(spaceType)) throw new Error("Choose a supported space type and account.");
+      const group = spaceType === SPACE_TYPES[2];
+      const params = group ? { spaceType } : { spaceType, spaceDid: did };
+      const entries = await pages("listSpaces", params, "spaces");
+      return entries
         .map((s) => s.space)
-        .filter((s) => SPACE_TYPES.includes(s.split("/")[2])),
+        .filter((ref) => {
+          const [scheme, authority, type, key, ...rest] = ref.split("/");
+          return (
+            scheme === "at:space" &&
+            authority &&
+            (group || authority === did) &&
+            type === spaceType &&
+            key &&
+            !rest.length
+          );
+        });
+    },
     records: (space, repo, collection) => pages("listRecords", { space, repo, collection }, "records"),
     blob: (space, repo, cid) => call("getBlob", { space, repo, cid }, false, true),
     write: (space, repo, writes) => {
