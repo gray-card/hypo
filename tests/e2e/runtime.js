@@ -31,6 +31,7 @@ function sessionFor(value) {
     handle: value.handle,
     async signOut() {
       localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY + ":" + value.did);
     },
   };
 }
@@ -47,15 +48,23 @@ function createOAuthClient(pdsOrigin) {
         return undefined;
       }
     },
-    async signIn(handle) {
+    async restore(did) {
+      const value = JSON.parse(localStorage.getItem(SESSION_KEY + ":" + did) || "null");
+      if (!value) throw new Error("Sign in again.");
+      return sessionFor(value);
+    },
+    async signIn(handle, options) {
       const result = await xrpc(pdsOrigin, "com.atproto.identity.resolveHandle", {
         params: { handle },
       });
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ did: result.data.did, handle }));
+      const value = { did: result.data.did, handle };
+      localStorage.setItem(SESSION_KEY + ":" + value.did, JSON.stringify(value));
+      if (options.display === "popup") return sessionFor(value);
+      localStorage.setItem(SESSION_KEY, JSON.stringify(value));
       location.reload();
     },
-    async revoke() {
-      localStorage.removeItem(SESSION_KEY);
+    async revoke(did) {
+      localStorage.removeItem(SESSION_KEY + ":" + did);
     },
   };
 }

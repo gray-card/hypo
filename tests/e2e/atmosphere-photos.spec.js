@@ -380,3 +380,147 @@ test("personal space creation, upload and editing issue no public record writes"
   ])
     expect(await records(request, ns)).toHaveLength(0);
 });
+
+test("one photo can be posted to separate accounts and a failed account retried independently", async ({
+  page,
+  request,
+}) => {
+  const { seed, blob, image } = await fixture(request);
+  await page.route(pds + "/xrpc/com.atproto.sync.getBlob**", (route) =>
+    route.fulfill({ contentType: "image/png", body: image }),
+  );
+  await seed("social.grain.photo", { photo: blob, alt: "Lake at dusk" });
+  await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await page.getByRole("button", { name: "Select photos", exact: true }).click();
+  await page.locator(".photo-tile").filter({ hasText: "Lake at dusk" }).click();
+  await page.getByRole("button", { name: "Post selected" }).click();
+  const editor = page.locator(".composer");
+  for (const service of ["Grain", "Bluesky"]) await editor.getByRole("button", { name: service, exact: true }).click();
+  await editor.getByLabel("Grain gallery title").fill("Dusk");
+  await editor.getByLabel("Bluesky text").fill("Last light");
+  await editor.getByText("Add account", { exact: true }).click();
+  await editor.getByLabel("Account handle").fill("photo.test");
+  await editor.getByRole("button", { name: "Sign in", exact: true }).click();
+  const bluesky = editor.getByRole("group", { name: "Post to Bluesky as" });
+  await bluesky.getByRole("button", { name: "@photo.test" }).click();
+  await bluesky.getByRole("button", { name: "@alice.test" }).click();
+  await bluesky.getByRole("button", { name: "Use by default" }).click();
+  await expect(editor.getByLabel("Bluesky text")).toHaveValue("Last light");
+  await editor
+    .locator(".destination-accounts")
+    .screenshot({ path: test.info().outputPath("post-as.png"), scale: "css" });
+  let fail = true;
+  const writes = [];
+  await page.route("**/xrpc/com.atproto.repo.applyWrites", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.repo === "did:plc:photo") {
+      writes.push(body);
+      if (fail) {
+        fail = false;
+        return route.fulfill({ status: 503, json: { error: "Unavailable", message: "Try again" } });
+      }
+    }
+    return route.continue();
+  });
+  const confirmations = [];
+  page.on("dialog", async (d) => {
+    confirmations.push(d.message());
+    await d.accept();
+  });
+  await editor.getByRole("button", { name: "Publish", exact: true }).click();
+  await editor.getByRole("button", { name: "Retry unconfirmed posts" }).click();
+  await expect(editor.getByRole("heading", { level: 2 })).toContainText("Published to");
+  expect(confirmations[0]).toContain("Grain · @alice.test");
+  expect(confirmations[0]).toContain("Bluesky · @photo.test");
+  expect(confirmations[1]).not.toContain("alice.test");
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toEqual(writes[1]);
+  expect(JSON.stringify(writes)).not.toContain(owner);
+  expect(await records(request, post)).toHaveLength(0);
+  expect(await records(request, "social.grain.gallery")).toHaveLength(1);
+  const second = await request.get(pds + "/xrpc/com.atproto.repo.listRecords", {
+    params: { repo: "did:plc:photo", collection: post },
+  });
+  expect((await second.json()).records[0].value.text).toContain("Last light");
+  await page.reload();
+  await expect(page.locator(".photo-tile").filter({ hasText: "Lake at dusk" })).toBeVisible();
+  await page.getByRole("button", { name: "New post", exact: true }).click();
+  await editor.getByRole("button", { name: "Bluesky", exact: true }).click();
+  await expect(bluesky.getByRole("button", { name: "@photo.test" })).toHaveAttribute("aria-pressed", "true");
+  await expect(bluesky.getByRole("button", { name: "@alice.test" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("guided setup can start with photos, preview metadata and remember different accounts", async ({
+  page,
+  request,
+}, testInfo) => {
+  await fixture(request);
+  await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator("#account-btn:visible, #bottom-account:visible").first().click();
+  await page.getByRole("menuitem", { name: "Guided setup" }).click();
+  const wizard = page.getByRole("dialog", { name: "Set up Hypo" });
+  await expect(wizard).toBeVisible();
+  await wizard.screenshot({ path: testInfo.outputPath("setup-start.png"), scale: "css" });
+  await wizard.getByRole("button", { name: /Start with photos/ }).click();
+  const guide = page.locator(".wizard");
+  await guide.getByRole("button", { name: "Next" }).click();
+  await guide.getByText("Add account", { exact: true }).click();
+  await guide.getByLabel("Account handle").fill("photo.test");
+  await guide.getByRole("button", { name: "Sign in" }).click();
+  const bsky = guide.getByRole("group", { name: "Bluesky" });
+  await bsky.getByRole("button", { name: "@photo.test" }).click();
+  await bsky.getByRole("button", { name: "@alice.test" }).click();
+  await expect(guide).toBeVisible();
+  await guide.screenshot({ path: testInfo.outputPath("posting-accounts.png"), scale: "css" });
+  await guide.getByText("Try a caption with sample data").click();
+  await guide.getByLabel("Sample caption").fill("Still water");
+  await expect(guide.locator(".sample-caption")).toContainText("Still water");
+  await guide.getByLabel("Sample format").selectOption("Film and processing");
+  await expect(guide.locator(".sample-caption")).toContainText("Tri-X");
+  expect(await guide.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await guide.getByRole("button", { name: "Continue" }).click();
+  await guide.getByRole("button", { name: "Review" }).click();
+  await expect(guide.locator(".wizard-post-summary").filter({ hasText: "Bluesky" })).toContainText("@photo.test");
+  await guide.getByRole("button", { name: "Open photos" }).click();
+  await expect(page.getByRole("button", { name: "New post", exact: true })).toBeVisible();
+  expect(await records(request, post)).toHaveLength(0);
+});
+
+test("a photographer can set up a digital library without film gear or publishing workflows", async ({
+  page,
+  request,
+}) => {
+  await fixture(request);
+  await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator("#account-btn:visible,#bottom-account:visible").first().click();
+  await page.getByRole("menuitem", { name: "Guided setup" }).click();
+  const guide = page.locator(".wizard");
+  await guide.getByRole("button", { name: "Set up equipment" }).click();
+  await guide.locator(".wizard-practice").filter({ hasText: "Digital" }).click();
+  const next = guide.getByRole("button", { name: "Next", exact: true });
+  for (const heading of ["Add your cameras", "Add your lenses", "Add useful extras", "Choose reusable workflows"]) {
+    await next.click();
+    await expect(guide.locator(".wizard-title")).toHaveText(heading);
+  }
+  await expect(guide.locator(".wizard-choice input:checked")).toHaveCount(0);
+  await guide.locator(".wizard-choice").first().click();
+  await guide.locator(".wizard-choice").first().click();
+  await next.click();
+  await guide.getByRole("button", { name: "Back" }).click();
+  await expect(guide.locator(".wizard-choice input:checked")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+});

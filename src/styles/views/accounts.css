@@ -1,0 +1,115 @@
+.account-form,
+.account-line,
+.post-as button[aria-pressed] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.account-form input,
+.account-line strong {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.account-line {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.add-account summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.post-as {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.post-as legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.post-as button[aria-pressed] {
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.post-as button[aria-pressed="true"] {
+  color: var(--text);
+}
+.post-as button[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+.post-as button svg {
+  flex: none;
+}
+.post-as button:hover {
+  color: var(--accent);
+}
+.post-as .small-btn {
+  margin: 2px 0 8px;
+}
+@media (max-width: 620px) {
+  .post-as button[aria-pressed],
+  .account-form button,
+  .add-account summary {
+    min-height: 44px;
+  }
+}
+.destination-accounts:empty,
+.post-drafts:empty,
+.publication-results:empty {
+  display: none;
+}
+.destination-accounts .post-as,
+.wizard-destinations .post-as {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  padding: 4px 0;
+}
+.destination-accounts .post-as legend {
+  font-weight: 600;
+  color: var(--text);
+}
+.post-as button span {
+  min-width: 0;
+}
+.post-as .small-btn {
+  margin: 0 0 0 auto;
+}
+.post-drafts section {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--border);
+  min-width: 0;
+}
+.post-drafts section > * {
+  min-width: 0;
+  margin: 0;
+}
+.post-drafts section h3 {
+  font-size: 16px;
+}
+.post-drafts .post-preview:empty {
+  display: none;
+}
+.wizard .sample-caption {
+  white-space: pre-wrap;
+  margin: 6px 0;
+}
+.wizard-post-summary {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 8px;
+}

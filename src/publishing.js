@@ -211,8 +211,14 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
     });
     return (space ? space + "/" : "at://") + did + "/" + collection + "/" + key;
   }
-  const link = (primary, alternate, extra = {}) => {
-    if (!space && primary !== alternate) create(NS.photo.identity, { primary, alternate, ...extra });
+  // A cross-account upload gets its own local primary. Linking identities
+  // publicly across accounts would disclose their relationship.
+  const localPrimary = new Map();
+  const link = (image, alternate, extra = {}) => {
+    if (space) return;
+    const primary = image.primary?.startsWith("at://" + did + "/") ? image.primary : localPrimary.get(image);
+    if (!primary) localPrimary.set(image, alternate);
+    else if (primary !== alternate) create(NS.photo.identity, { primary, alternate, ...extra });
   };
   for (const { provider, text, title = "" } of drafts) {
     if (Boolean(space) !== (provider === "space") || (!space && !Object.hasOwn(platforms, provider)))
@@ -229,7 +235,7 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
       for (const [position, img] of images.entries()) {
         const { primary, blob, aspectRatio, alt, exif } = img;
         const item =
-          !space && primary.includes("/social.grain.photo/")
+          !space && primary?.startsWith("at://" + did + "/social.grain.photo/")
             ? primary
             : create(native ? PHOTO : "social.grain.photo", {
                 [native ? "image" : "photo"]: normalizeBlobRef(blob),
@@ -253,7 +259,7 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
             if (exif[key] != null) safe[key] = exif[key];
           create(native ? EXIF : "social.grain.photo.exif", safe);
         }
-        link(primary, item);
+        link(img, item);
       }
     } else {
       const zeens = provider === "zeens";
@@ -289,7 +295,7 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
           blobCid: normalizeBlobRef(img.blob).ref.$link,
           blobOwner: did,
         });
-        link(img.primary, "at://" + did + "/" + PHOTO + "/" + key, { publication, selector });
+        link(img, "at://" + did + "/" + PHOTO + "/" + key, { publication, selector });
       }
     }
   }
@@ -353,7 +359,11 @@ export function publishingValidator(collection, record) {
 
 export async function publish(agent, did, drafts, images, options) {
   const writes = await planPosts(did, drafts, images, options);
-  if (options.space) return spaceClient(agent).write(options.space, did, writes);
+  return submitPosts(agent, did, writes, options.space);
+}
+
+export async function submitPosts(agent, did, writes, space) {
+  if (space) return spaceClient(agent).write(space, did, writes);
   return new RepoClient(new AtprotoAgentAdapter(agent), { validator: publishingValidator }).applyWrites({
     repo: did,
     writes,

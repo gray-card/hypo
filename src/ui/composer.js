@@ -3,7 +3,8 @@ import { el, field, userFacingError } from "./dom.js";
 import { iconButton } from "../../apps/web/src/views/icon-button.ts";
 import { icon } from "./icons.js";
 import { lazyThumb } from "./lazy.js";
-import { spaceClient, platforms, templates, checkPost, renderPost, publish } from "../publishing.js";
+import { spaceClient, platforms, templates, checkPost, renderPost, planPosts, submitPosts } from "../publishing.js";
+import { accountChoice, addAccountForm } from "./accounts.js";
 import { SPACE_TYPES } from "../oauthScope.js";
 import { TID } from "@atproto/common-web";
 import { PHOTO, ALBUM, EXIF, collectionOf } from "../photoCatalog.js";
@@ -172,7 +173,7 @@ function processChooser(store, photos, change) {
 }
 const error = (err) => userFacingError(err) || "Couldn’t complete that action.";
 export async function compose(ctx, photos = [], space = null, files = []) {
-  const { panel, agent, did } = ctx;
+  const { panel, agent, did, accounts } = ctx;
   const root = el("section", { class: "composer" });
   const close = iconButton(icon("x"), "Close composer", () => root.remove());
   const status = el("p", { class: "small muted", role: "status" }, "Loading metadata…");
@@ -184,6 +185,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
   );
   root.scrollIntoView({ block: "start" });
   try {
+    await ctx.prepareLibrary?.();
     const [store, [exposures]] = await Promise.all([
       readLibraryStore({ refreshIfCold: true }),
       listPhotoCollections(agent, did, [COLLECTIONS.exif], { refresh: false }),
@@ -260,54 +262,101 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     const film = el("input", { type: "checkbox" });
     const include = el("input", { type: "checkbox" });
     const details = el("pre", { class: "sample-fields" });
-    const destinations = el("div", { class: "post-destinations" });
+    const destinations = el("div", { class: "post-destinations", role: "group", "aria-label": "Post to" });
     const drafts = new Map(),
       savedText = new Map();
-    const previews = el("div");
+    const accountRows = el("div", { class: "destination-accounts" });
+    const previews = el("div", { class: "post-drafts" });
+    const libraryAccount = { did, label: did };
+    const successes = new Set();
+    const preparedPosts = new Map();
+    const results = el("div", { role: "status", class: "publication-results" });
+    const destinationsByAccount = () => {
+      const targets = new Map();
+      for (const draft of drafts.values()) {
+        for (const account of draft.choice?.values() || [libraryAccount]) {
+          if (!targets.has(account.did)) targets.set(account.did, { ...account, posts: [] });
+          targets.get(account.did).posts.push({ provider: draft.provider, text: draft.text, title: draft.title.value });
+        }
+      }
+      return [...targets.values()];
+    };
+    const describe = (target) =>
+      space || target.posts.map((p) => platforms[p.provider]).join(", ") + " · " + target.label;
+    let locked = false;
     const submit = button(space ? "Publish in this space" : "Publish", async () => {
-      update();
+      if (!locked) update();
       if (submit.disabled) return;
-      const posts = [...drafts.values()].map((d) => ({ provider: d.provider, text: d.text, title: d.title.value }));
+      const targets = destinationsByAccount().filter((target) => !successes.has(target.did));
       if (
-        !confirm(
-          space
-            ? "Publish to " + space + "?"
-            : "Publish publicly to " + posts.map((p) => platforms[p.provider]).join(", ") + "?",
-        )
+        !targets.length ||
+        !confirm(space ? "Publish to " + space + "?" : "Publish publicly?\n\n" + targets.map(describe).join("\n"))
       )
         return;
-      submit.disabled = true;
-      close.disabled = true;
+      submit.disabled = close.disabled = true;
       const options = { space, film: drafts.has("zeens") && film.checked, includeExif: include.checked };
       const descriptions = alt.map((a) => a.value);
       root.inert = true;
+      status.textContent = "Checking accounts…";
       try {
-        const images = [];
-        for (const [i, p] of items.entries()) {
-          status.textContent = "Preparing image " + (i + 1) + " of " + items.length + "…";
-          let file = p.file;
-          if (!file) {
-            const data = await blobBytes(agent, did, p.value.photo);
-            if (!data) throw new Error("Image unavailable");
-            file = new File([data.bytes], "image", { type: data.type });
+        // Resolve every destination before uploading or publishing anything.
+        const clients = await Promise.all(targets.map((t) => (t.did === did ? agent : accounts.accountAgent(t.did))));
+        const originals = [];
+        if (targets.some((t) => !preparedPosts.has(t.did))) {
+          for (const [i, p] of items.entries()) {
+            status.textContent = "Reading photo " + (i + 1) + " of " + items.length + "…";
+            if (p.file) originals.push(p.file);
+            else {
+              const data = await blobBytes(agent, did, p.value.photo);
+              if (!data) throw new Error("Image unavailable");
+              originals.push(new File([data.bytes], "image", { type: data.type }));
+            }
           }
-          const prepared = await prepareAndUploadPhoto(agent, file);
-          images.push({ ...prepared, primary: p.uri, alt: descriptions[i], exif: exposuresByItem[i] });
         }
+        const messages = targets.map((t) => el("p", { class: "small" }, describe(t) + " …"));
+        results.append(...messages);
         status.textContent = "Publishing…";
-        await publish(agent, did, posts, images, options);
+        const outcomes = await Promise.allSettled(
+          targets.map(async (target, index) => {
+            const client = clients[index];
+            if (!preparedPosts.has(target.did)) {
+              const images = [];
+              for (const [i, file] of originals.entries()) {
+                const prepared = await prepareAndUploadPhoto(client, file);
+                images.push({ ...prepared, primary: items[i].uri, alt: descriptions[i], exif: exposuresByItem[i] });
+              }
+              // Retry with the exact same record keys if a response is lost.
+              preparedPosts.set(target.did, await planPosts(target.did, target.posts, images, options));
+            }
+            await submitPosts(client, target.did, preparedPosts.get(target.did), space);
+            successes.add(target.did);
+            messages[index].textContent = "Published to " + describe(target);
+          }),
+        );
+        if (outcomes.some((o) => o.status === "rejected")) {
+          outcomes.forEach((o, i) => {
+            if (o.status === "rejected") messages[i].textContent = describe(targets[i]) + " — " + error(o.reason);
+          });
+          locked = true;
+          for (const child of root.children)
+            if (![root.firstChild, results, status, submit].includes(child)) child.inert = true;
+          status.textContent = "Check unconfirmed posts before retrying. Confirmed accounts will be skipped.";
+          submit.textContent = "Retry unconfirmed posts";
+          submit.disabled = false;
+          return;
+        }
         root.replaceChildren(
           el(
             "h2",
             {},
-            space ? "Published in this space" : "Published to " + posts.map((p) => platforms[p.provider]).join(", "),
+            space ? "Published in this space" : "Published to " + destinationsByAccount().map(describe).join(" · "),
           ),
           close,
         );
         if (space) ctx.refresh?.();
         else ctx.refreshPhotos?.();
       } catch (err) {
-        status.textContent = error(err) + " Check your posts before retrying.";
+        status.textContent = error(err);
         submit.disabled = false;
       } finally {
         root.inert = false;
@@ -315,6 +364,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
       }
     });
     function update() {
+      if (locked) return;
       let valid = drafts.size > 0;
       const index = Number(choose.value);
       const data = metadata(store, items[index], exposuresByItem[index], picker.selected);
@@ -323,12 +373,15 @@ export async function compose(ctx, photos = [], space = null, files = []) {
       status.textContent = items.length > 30 ? "Choose up to 30 photos." : "";
       if (items.length > 30) valid = false;
       for (const draft of drafts.values()) {
+        if (draft.choice && !draft.choice.values().length) valid = false;
         try {
           draft.text = renderPost(pattern.value, { ...data, service: draft.provider }, draft.body.value);
           const result = checkPost(draft.provider, draft.text, draft.title.value, items.length);
           draft.preview.textContent = draft.text;
           draft.count.textContent = join(result.count, result.problem);
           if (result.problem) valid = false;
+          if (draft.choice && !draft.choice.values().length)
+            draft.count.textContent = "Choose an account for " + platforms[draft.provider] + ".";
         } catch (err) {
           draft.count.textContent = error(err);
           draft.preview.textContent = "";
@@ -340,12 +393,14 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     function toggle(provider, label, control) {
       if (drafts.has(provider)) {
         savedText.set(provider, drafts.get(provider));
+        drafts.get(provider).choice?.node.remove();
         drafts.get(provider).node.remove();
         drafts.delete(provider);
         control.setAttribute("aria-pressed", "false");
       } else {
         if (savedText.has(provider)) {
           const prior = savedText.get(provider);
+          if (prior.choice) accountRows.append(prior.choice.node);
           previews.append(prior.node);
           drafts.set(provider, prior);
           control.setAttribute("aria-pressed", "true");
@@ -355,9 +410,11 @@ export async function compose(ctx, photos = [], space = null, files = []) {
           const body = el("textarea", { rows: 2, placeholder: "Write a caption…", "aria-label": label + " text" });
           const preview = el("p", { class: "post-preview" });
           const count = el("span", { class: "small muted", role: "status" });
+          const choice = !space && accounts ? accountChoice(accounts, did, provider, label, update) : null;
+          if (choice) accountRows.append(choice.node);
           const node = el("section", {}, [el("h3", {}, label), gallery ? title : null, body, preview, count]);
           previews.append(node);
-          drafts.set(provider, { node, provider, title, body, preview, count });
+          drafts.set(provider, { node, provider, title, body, preview, count, choice });
           control?.setAttribute("aria-pressed", "true");
         }
       }
@@ -367,7 +424,15 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     }
     root.append(
       attach,
-      items.length > 1 ? choose : el("span"),
+      destinations,
+      !space && accounts
+        ? addAccountForm(accounts, () => {
+            for (const d of [...drafts.values(), ...savedText.values()]) d.choice?.render();
+            update();
+          })
+        : null,
+      accountRows,
+      items.length > 1 ? choose : null,
       picker.node,
       el("div", { class: "photo-actions" }, [preset, storeTemplate]),
       pattern,
@@ -380,7 +445,6 @@ export async function compose(ctx, photos = [], space = null, files = []) {
         ),
         details,
       ]),
-      destinations,
       el("label", { hidden: true }, [film, " Mark as film on Zeens"]),
       el("label", { hidden: true }, [
         include,
@@ -389,6 +453,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
           : " Include camera, lens and exposure records (Grain, Zeens or Flashes for Bluesky)",
       ]),
       previews,
+      results,
       status,
       submit,
     );

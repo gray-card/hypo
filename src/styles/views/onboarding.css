@@ -1,322 +1,260 @@
-/* ===== onboarding wizard ===== */
+body:has(.wizard-overlay) {
+  overflow: hidden;
+}
 .wizard-overlay {
   position: fixed;
   inset: 0;
   z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 50%);
+}
+.wizard.card {
+  width: min(36rem, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.wizard > * {
+  min-width: 0;
+}
+.wizard-nav {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: color-mix(in oklch, var(--bg) 78%, transparent);
-  backdrop-filter: blur(8px);
-  animation: menu-in 0.2s ease;
+  gap: 12px;
+  margin-top: 8px;
 }
-.wizard {
-  width: 100%;
-  max-width: 580px;
-  max-height: 92vh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
+.wizard-nav .wizard-progress {
+  flex: 1;
+  margin: 0;
+}
+.wizard-title:first-child {
+  margin-top: 20px;
+}
+.wizard-route + .wizard-route {
+  margin-top: -12px;
+  border-top: 0;
+}
+.wizard-route + .wizard-foot {
+  border: 0;
+  margin-top: -12px;
 }
 .wizard-progress {
-  display: grid;
-  gap: 7px;
+  margin-top: 18px;
   color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.02em;
-}
-.wizard-progress-copy strong {
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
 }
 .wizard-track {
   height: 3px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--surface-2);
+  margin-top: 8px;
+  background: var(--border);
 }
 .wizard-track span {
   display: block;
   height: 100%;
-  border-radius: inherit;
   background: var(--accent);
-  transition: width 0.2s ease;
-}
-.wizard-hero {
-  display: flex;
-  justify-content: center;
-  color: var(--accent);
-  margin: 8px 0 2px;
-}
-.wizard-hero .icon {
-  width: 40px;
-  height: 40px;
 }
 .wizard-title {
-  margin: 0;
-  text-align: center;
   font-size: 22px;
-  letter-spacing: -0.02em;
+  margin: 4px 0 0;
+  line-height: 1.25;
 }
 .wizard-title:focus {
   outline: none;
 }
-.wizard-sub {
-  max-width: 50ch;
-  margin: 0 auto;
-  text-align: center;
+.wizard-sub,
+.wizard p {
+  margin: 0;
   line-height: 1.5;
 }
-.wizard-practices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
+.wizard .status:empty,
+.wizard-callout:empty,
+.wizard-empty {
+  display: none;
 }
-.wizard-practice {
-  position: relative;
-  display: grid;
-  grid-template-columns: 28px 1fr;
-  align-items: start;
-  gap: 9px;
-  min-height: 78px;
-  padding: 12px;
+.wizard-route,
+.wizard-practice,
+.wizard-choice,
+.wizard-added li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
   cursor: pointer;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+}
+.wizard-route {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+}
+.wizard-route:is(:hover, :focus-visible),
+.wizard-practice:hover,
+.wizard-choice:hover {
   background: var(--surface-2);
-}
-.wizard-practice:hover {
-  border-color: color-mix(in oklch, var(--accent) 65%, var(--border));
-}
-.wizard-practice.selected {
-  border-color: var(--accent);
-  background: color-mix(in oklch, var(--accent) 10%, var(--surface-2));
-}
-.wizard-practice > input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.wizard-practice-icon {
-  display: grid;
-  place-items: center;
   color: var(--accent);
 }
-.wizard-practice strong,
-.wizard-practice small,
-.wizard-choice strong,
-.wizard-choice small {
+.wizard-choice:has(:focus-visible),
+.wizard-practice:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.wizard :is(.wizard-practice, .wizard-choice) input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.wizard :is(.wizard-practice, .wizard-choice)::after {
+  content: "";
+  width: 16px;
+  flex: none;
+  margin-left: auto;
+}
+.wizard :is(.wizard-practice, .wizard-choice):has(:checked)::after {
+  content: "✓";
+  color: var(--accent);
+  font-weight: 700;
+}
+.wizard :is(.wizard-practice, .wizard-choice):has(:checked) strong {
+  color: var(--accent);
+}
+.wizard :is(svg, .wizard-practice-icon) {
+  flex: none;
+}
+.wizard :is(strong, small) {
   display: block;
 }
-.wizard-practice small,
-.wizard-choice small {
-  margin-top: 3px;
-  line-height: 1.35;
+.wizard small {
+  color: var(--muted);
+  line-height: 1.4;
+  margin-top: 2px;
 }
-.wizard-radio-group {
+.wizard-radio-group,
+.wizard-add-grid,
+.wizard-next-actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px 14px;
+  flex-wrap: wrap;
   margin: 0;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 .wizard-radio-group legend {
-  padding: 0 5px;
-  color: var(--muted);
-  font-size: 12px;
+  padding: 0 0 6px;
   font-weight: 600;
 }
 .wizard-added {
   list-style: none;
-  margin: 6px 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  margin: 0;
 }
 .wizard-added li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  font-size: 14px;
-}
-.wizard-added .icon {
-  color: var(--accent);
-  flex: none;
+  cursor: default;
 }
 .wizard-added-name {
-  min-width: 0;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wizard-added .icon-btn {
-  padding: 5px;
-}
-.wizard-empty {
-  margin: 2px 0;
-  padding: 16px;
-  text-align: center;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
-}
-.wizard-add-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 8px;
+  min-width: 0;
 }
 .wizard-add {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
-  width: 100%;
   min-height: 44px;
-  padding: 10px;
-  border: 1px dashed var(--border);
-  background: none;
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
+  background: transparent;
+  color: var(--accent);
+  border: 0;
+  padding: 4px;
 }
-.wizard-add:hover {
-  border-color: var(--accent);
+.wizard :is(button, summary) {
+  max-width: 100%;
+  white-space: normal;
+  min-height: 40px;
+  height: auto;
+}
+.wizard-callout,
+.wizard-topic,
+.wizard-summary-group {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wizard .wizard-callout.warning {
   color: var(--accent);
 }
-.wizard-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
+.wizard-topic {
+  margin-block: -6px;
+  border-bottom: 1px solid var(--border);
 }
-.wizard-choice {
-  position: relative;
-  text-align: left;
-  padding: 14px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.wizard-choice:hover {
-  border-color: var(--accent);
-}
-.wizard-choice.chosen {
-  border-color: var(--accent);
-  background: color-mix(in oklch, var(--accent) 12%, var(--surface-2));
-}
-.wizard-choice > input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.wizard-callout {
-  padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: color-mix(in oklch, var(--accent) 5%, var(--surface));
-  font-size: 13px;
-}
-.wizard-callout.warning {
-  border-color: color-mix(in oklch, #d69a34 55%, var(--border));
-  background: color-mix(in oklch, #d69a34 8%, var(--surface));
-}
-.wizard-callout.ok {
-  border-color: color-mix(in oklch, var(--accent) 35%, var(--border));
-}
-.wizard-callout > p {
-  margin: 3px 0;
-}
-.wizard-callout summary {
+.wizard summary {
   cursor: pointer;
   font-weight: 600;
+  padding: 10px 0;
 }
-.wizard-recipe-list {
-  margin: 9px 0;
-  padding-left: 20px;
-  line-height: 1.45;
+.wizard-topic p {
+  padding-bottom: 12px;
+  color: var(--muted);
+}
+.wizard-recipe-list,
+.wizard-summary-group ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.wizard-summary-group h3 {
+  margin: 0;
+  font-size: 15px;
 }
 .wizard-summary {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 12px;
 }
-.wizard-summary-group {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+.wizard-destinations {
+  display: grid;
+  gap: 10px;
 }
-.wizard-summary-group h3 {
-  margin: 0 0 5px;
-  color: var(--muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.wizard-destinations .post-as {
+  border-bottom: 1px solid var(--border);
 }
-.wizard-summary-group ul {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-  line-height: 1.5;
+.wizard-destinations .post-as legend {
+  color: var(--text);
+  font-weight: 600;
 }
 .wizard-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
-}
-.wizard-foot.end {
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
 }
 .wizard-next-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  margin-bottom: 18px;
 }
-
 @media (max-width: 640px) {
-  .wizard-overlay {
-    padding: 0;
-    align-items: stretch;
-  }
-  .wizard {
-    max-width: none;
-    max-height: none;
+  .wizard.card {
+    width: 100%;
+    max-height: 100dvh;
     border-radius: 0;
-    padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
-    justify-content: flex-start;
+    padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
   }
-  .wizard-practices,
-  .wizard-choices,
-  .wizard-summary,
-  .wizard-next-actions {
-    grid-template-columns: 1fr;
+  .wizard :is(button, summary) {
+    min-height: 44px;
   }
-  .wizard-foot {
-    position: sticky;
-    bottom: calc(-1 * max(20px, env(safe-area-inset-bottom)));
-    margin: 6px -16px calc(-1 * max(20px, env(safe-area-inset-bottom)));
-    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    background: color-mix(in oklch, var(--surface) 94%, transparent);
-    backdrop-filter: blur(10px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wizard-overlay,
-  .wizard-track span {
-    animation: none;
-    transition: none;
+  .wizard-foot button {
+    padding-inline: 10px;
   }
 }

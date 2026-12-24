@@ -311,3 +311,53 @@ describe("application shell boundary", () => {
     expect(document.querySelector("#account-menu").classList.contains("hidden")).toBe(true);
   });
 });
+
+describe("publishing accounts", () => {
+  it("pins the library across popup sign-in, rejects mismatched sessions and removes only the chosen account", async () => {
+    const alice = { did: "did:plc:alice", handle: "alice.test" };
+    const photo = { did: "did:plc:photo", handle: "photo.test" };
+    const client = {
+      init: vi.fn(async () => ({ session: alice })),
+      signIn: vi.fn(async () => photo),
+      restore: vi.fn(async (did) => (did === alice.did ? alice : photo)),
+      revoke: vi.fn(),
+    };
+    const auth = vi.fn();
+    const options = {
+      location: {
+        hostname: "hypo.graycard.app",
+        origin: "https://hypo.graycard.app",
+        href: "https://hypo.graycard.app/photos",
+        reload: vi.fn(),
+      },
+      loadScope: async () => "repo:one",
+      loadBrowserClient: async () => client,
+      createAgent: async (session) => ({ owner: session.did }),
+      onAuthenticated: auth,
+      onLoggedOut: vi.fn(),
+    };
+    const original = createSessionController(options);
+    await original.bootstrap();
+    await original.addAccount("@photo.test");
+    expect(client.signIn).toHaveBeenCalledWith(
+      "photo.test",
+      expect.objectContaining({ scope: "repo:one", display: "popup" }),
+    );
+    expect(auth).toHaveBeenCalledOnce();
+    expect(await original.accountAgent(photo.did)).toEqual({ owner: photo.did });
+    const restored = createSessionController(options);
+    await restored.bootstrap();
+    expect(auth.mock.lastCall[0].did).toBe(alice.did);
+    expect(restored.listAccounts().map((a) => a.label)).toEqual(["@alice.test", "@photo.test"]);
+    client.restore.mockResolvedValueOnce(alice);
+    await expect(restored.accountAgent(photo.did)).rejects.toThrow(/did not match/);
+    await restored.switchAccount(photo.did);
+    const switched = createSessionController(options);
+    await switched.bootstrap();
+    expect(auth.mock.lastCall[0].did).toBe(photo.did);
+    await switched.removeAccount(alice.did);
+    expect(client.revoke).toHaveBeenCalledWith(alice.did);
+    await expect(switched.accountAgent(alice.did)).rejects.toThrow();
+    expect(switched.listAccounts()).toEqual([{ active: true, did: photo.did, label: "@photo.test" }]);
+  });
+});

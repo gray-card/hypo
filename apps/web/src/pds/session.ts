@@ -11,12 +11,17 @@ const CALLBACK_PARAMETERS = ["code", "state", "iss", "error", "error_description
 
 interface OAuthSession {
   did: string;
+  handle?: string;
   signOut?: () => Promise<unknown>;
 }
 
 interface OAuthClient {
   init(): Promise<{ session?: OAuthSession } | undefined>;
-  signIn(handle: string, options: { scope: string }): Promise<unknown>;
+  signIn(
+    handle: string,
+    options: { scope: string; display?: "popup"; signal?: AbortSignal },
+  ): Promise<OAuthSession | undefined>;
+  restore?(did: string): Promise<OAuthSession>;
   revoke?(did: string): Promise<unknown>;
 }
 
@@ -185,6 +190,89 @@ export function createSessionController(options: SessionControllerOptions) {
   let oauthClient: OAuthClient | null = null;
   let session: OAuthSession | null = null;
   let did: string | null = null;
+  let activeAgent: unknown;
+  let fixtureAgent: unknown;
+  // Only public identifiers live here. OAuth owns each account's credentials.
+  const key = "hypo:accounts:v1";
+  const activeKey = "hypo:library-account";
+  const accounts = new Map<string, string>();
+  try {
+    const entries = JSON.parse(localStorage.getItem(key) || "[]");
+    for (const [id, label] of entries)
+      if (typeof id === "string" && id.startsWith("did:") && typeof label === "string") accounts.set(id, label);
+  } catch {
+    /* No remembered accounts. */
+  }
+  function persist() {
+    try {
+      localStorage.setItem(key, JSON.stringify([...accounts]));
+      if (did) localStorage.setItem(activeKey, did);
+      else localStorage.setItem(activeKey, "signed-out");
+    } catch {
+      /* In-memory only. */
+    }
+  }
+  function listAccounts(handle?: string | null) {
+    if (did && handle && handle !== accounts.get(did)) {
+      accounts.set(did, handle);
+      persist();
+    }
+    return [...accounts]
+      .map(([id, name]) => ({ did: id, label: name ? "@" + name : id, active: id === did }))
+      .sort((a, b) => Number(b.active) - Number(a.active));
+  }
+  async function restore(id: string) {
+    if (!accounts.has(id) || !oauthClient?.restore) throw new Error("Sign in to this account again.");
+    const result = await oauthClient.restore(id);
+    if (result?.did !== id) throw new Error("The restored account did not match the selected account.");
+    return result;
+  }
+  async function accountAgent(id: string) {
+    if (id === did && activeAgent) return activeAgent;
+    const other = await restore(id);
+    return fixtureAgent || makeAgent(other);
+  }
+  async function addAccount(input: string, signal?: AbortSignal) {
+    if (!oauthClient || !did) throw new Error("Sign in first.");
+    const result = await oauthClient.signIn(input.trim().replace(/^@/, ""), { scope, display: "popup", signal });
+    if (!result?.did) throw new Error("Sign-in didn’t finish.");
+    let name = result.handle || "";
+    if (!name) {
+      try {
+        const agent = (await makeAgent(result)) as {
+          com: {
+            atproto: {
+              repo: {
+                describeRepo(input: {
+                  repo: string;
+                }): Promise<{ data: { did: string; handle: string; handleIsCorrect: boolean } }>;
+              };
+            };
+          };
+        };
+        const { data } = await agent.com.atproto.repo.describeRepo({ repo: result.did });
+        if (data.did === result.did && data.handleIsCorrect && data.handle !== "handle.invalid") name = data.handle;
+      } catch {
+        /* Show the verified DID if the handle is unavailable. */
+      }
+    }
+    accounts.set(result.did, name);
+    persist();
+    return result.did;
+  }
+  async function switchAccount(id: string) {
+    await restore(id);
+    // A fresh app instance keeps drafts, caches and the outbox scoped to the library owner.
+    localStorage.setItem(activeKey, id);
+    browserLocation.href = browserLocation.origin + "/";
+  }
+  async function removeAccount(id: string) {
+    if (!accounts.has(id) || id === did) throw new Error("Use Sign out for the current account.");
+    if (!oauthClient?.revoke) throw new Error("Unable to sign out.");
+    await oauthClient.revoke(id);
+    accounts.delete(id);
+    persist();
+  }
 
   const clearOAuthCallbackParams = () => {
     const next = stripOAuthCallbackParams(browserLocation.href);
@@ -195,9 +283,29 @@ export function createSessionController(options: SessionControllerOptions) {
     session = nextSession;
     did = nextSession.did;
     const agent = injectedAgent || (await makeAgent(nextSession));
+    activeAgent = agent;
+    accounts.set(did, nextSession.handle || accounts.get(did) || "");
+    persist();
     await options.onAuthenticated({ agent, did: nextSession.did, session: nextSession });
   };
 
+  async function initialize(client: OAuthClient) {
+    // restore() also changes the browser SDK's default account. Explicitly
+    // resume the library owner, except when handling an OAuth redirect.
+    let preferred: string | null = null;
+    try {
+      preferred = localStorage.getItem(activeKey);
+    } catch {
+      /* Storage disabled */
+    }
+    const hash = new URLSearchParams(new URL(browserLocation.href).hash.slice(1));
+    const callback = stripOAuthCallbackParams(browserLocation.href) || hash.has("state") || hash.has("code");
+    if (!callback && preferred === "signed-out") return undefined;
+    if (preferred && client.restore && accounts.has(preferred) && !callback) {
+      return { session: await restore(preferred) };
+    }
+    return client.init();
+  }
   const bootstrap = async () => {
     if (browserLocation.hostname === "localhost") {
       browserLocation.href = browserLocation.href.replace("localhost", "127.0.0.1");
@@ -209,7 +317,8 @@ export function createSessionController(options: SessionControllerOptions) {
       const runtime = await e2e.loadRuntime(e2e.pdsOrigin);
       scope = E2E_SCOPE;
       oauthClient = runtime.oauthClient;
-      const result = await oauthClient.init();
+      fixtureAgent = runtime.agent;
+      const result = await initialize(oauthClient);
       if (result?.session) await acceptSession(result.session, runtime.agent);
       else await options.onLoggedOut();
       return;
@@ -226,7 +335,7 @@ export function createSessionController(options: SessionControllerOptions) {
 
     let result: { session?: OAuthSession } | undefined;
     try {
-      result = await oauthClient.init();
+      result = await initialize(oauthClient);
     } catch (error) {
       clearOAuthCallbackParams();
       logger.warn("OAuth init could not resume a session:", error instanceof Error ? error.message : error);
@@ -239,6 +348,7 @@ export function createSessionController(options: SessionControllerOptions) {
 
   const signIn = async (handle: string) => {
     if (!oauthClient) throw new Error("OAuth is not ready yet.");
+    if (fixtureAgent) localStorage.removeItem(activeKey);
     return oauthClient.signIn(handle, { scope });
   };
 
@@ -249,6 +359,10 @@ export function createSessionController(options: SessionControllerOptions) {
     } catch {
       // Revocation is best-effort; local reload still clears the active view.
     }
+    if (did) accounts.delete(did);
+    did = null;
+    activeAgent = null;
+    persist();
     browserLocation.reload();
   };
 
@@ -273,5 +387,16 @@ export function createSessionController(options: SessionControllerOptions) {
     );
   };
 
-  return { bootstrap, clearOAuthCallbackParams, installLoginControls, signIn, signOut };
+  return {
+    bootstrap,
+    clearOAuthCallbackParams,
+    installLoginControls,
+    signIn,
+    signOut,
+    listAccounts,
+    addAccount,
+    switchAccount,
+    removeAccount,
+    accountAgent,
+  };
 }

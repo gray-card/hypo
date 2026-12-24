@@ -447,6 +447,13 @@ const shell = createShell({
     refreshAccountData,
     openBundle: () => openBundleModal(agent, did),
     openSettings,
+    guidedSetup: () => appBootstrap.startOnboarding(),
+    manageAccounts: async () =>
+      (await import("./ui/accounts.js")).manageAccounts(
+        accountActions,
+        () =>
+          guardLeave() && (!document.querySelector(".composer") || confirm("Close this draft and switch libraries?")),
+      ),
     signOut: () => sessionController.signOut(),
     openShortcuts,
     openPalette,
@@ -497,7 +504,13 @@ const appBootstrap = createAppBootstrap({
     shell.showLoggedOut();
   },
   loadOutbox: loadOutboxModule,
-  loadOnboarding: loadOnboardingModule,
+  loadOnboarding: async () => {
+    const [onboarding] = await Promise.all([loadOnboardingModule(), loadLibraryModule().then(initializeLibrary)]);
+    return {
+      ...onboarding,
+      openOnboarding: (options) => onboarding.openOnboarding({ ...options, accounts: accountActions }),
+    };
+  },
   libraryFeature,
   prefetchFollowing: (viewer) => loadFollowingModule().then((module) => module.prefetchFollowing(viewer)),
   openLibraryRecord: async (target) => (await libraryFeature()).openLibraryRecordRoute(target),
@@ -540,6 +553,14 @@ const sessionController = createSessionController({
   onLoggedOut: appBootstrap.onLoggedOut,
 });
 
+const accountActions = {
+  list: () => sessionController.listAccounts(shell.handle()),
+  addAccount: sessionController.addAccount,
+  accountAgent: sessionController.accountAgent,
+  switchAccount: sessionController.switchAccount,
+  removeAccount: sessionController.removeAccount,
+};
+
 function setActiveSection(name) {
   activeSection = name;
   shell.updateNavigation(name, hasRolls);
@@ -566,6 +587,7 @@ function navigateSection(name) {
   const routeName = {
     photos: "photos",
     sources: "sources",
+    spaces: "spaces",
     setup: "home",
     rolls: "rolls",
     sessions: "sessions",
@@ -628,7 +650,15 @@ async function loadGalleries() {
   const session = agent;
   const { openBrowser } = await import("./ui/photos.js");
   if (session === agent && panel.isConnected && router.current().name === route)
-    return openBrowser({ panel, agent, did, route, navigate: navigateGallery });
+    return openBrowser({
+      panel,
+      agent,
+      did,
+      route,
+      accounts: accountActions,
+      prepareLibrary: () => loadLibraryModule().then(initializeLibrary),
+      navigate: navigateGallery,
+    });
 }
 
 function navigatePhotos(dir) {
@@ -664,7 +694,7 @@ installPreloadRecovery({
 
 /* ---------- wiring ---------- */
 $("#library-reload")?.addEventListener("click", openLibrary);
-$("#guided-setup")?.addEventListener("click", appBootstrap.startOnboarding);
+
 $("#back")?.addEventListener("click", () =>
   router.navigate(router.current().name === "photo" ? "photos" : "galleries"),
 );

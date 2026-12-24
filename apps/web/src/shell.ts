@@ -17,6 +17,8 @@ interface ShellActions {
   refreshAccountData(): unknown;
   openBundle(): unknown;
   openSettings(): unknown;
+  guidedSetup?(): unknown;
+  manageAccounts?(): unknown;
   signOut(): unknown;
   openShortcuts(): unknown;
   openPalette(): unknown;
@@ -167,8 +169,9 @@ export function createShell(options: ShellOptions) {
       menuItem("refresh", "Refresh from PDS", options.actions.refreshAccountData),
       menuItem("download", "Export / import bundle", options.actions.openBundle),
       menuItem("gear", "Settings", options.actions.openSettings),
+      menuItem("book", "Guided setup", () => options.actions.guidedSetup?.()),
       el("div", { class: "menu-sep" }),
-      menuItem("users", "Switch account", () => options.showView("login-view")),
+      menuItem("users", "Accounts", options.actions.manageAccounts || (() => options.showView("login-view"))),
       menuItem("x", "Sign out", options.actions.signOut, true),
     );
   };
