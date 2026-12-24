@@ -1,0 +1,37 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.photo.identity",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "A photographer-reviewed or co-published pair of records depicting one photo. The primary photo provides its display and editable metadata. Removing the link restores both records.",
+      "record": {
+        "type": "object",
+        "required": ["primary", "alternate", "createdAt"],
+        "properties": {
+          "primary": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "alternate": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "publication": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "selector": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

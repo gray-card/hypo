@@ -9,7 +9,7 @@ hide_title: true
 
 # Lexicon NSIDs
 
-This index covers 65 NSIDs: 61 record collections and 4 definition-only namespaces. Each page resolves refs, field shapes, constraints, and known values from the source JSON.
+This index covers 70 NSIDs: 66 record collections and 4 definition-only namespaces. Each page resolves refs, field shapes, constraints, and known values from the source JSON.
 
 > `knownValues` are open suggestions in the AT Protocol lexicon model. Clients should preserve unfamiliar string values.
 
@@ -52,7 +52,9 @@ This index covers 65 NSIDs: 61 record collections and 4 definition-only namespac
 
 | NSID                                                                  | Kind     | Definitions | Summary                                                                                               |
 | --------------------------------------------------------------------- | -------- | ----------- | ----------------------------------------------------------------------------------------------------- |
+| [`app.graycard.gallery.album`](./app.graycard.gallery.album.md)       | `record` | 1           | An ordered public gallery that can contain images from different publications.                        |
 | [`app.graycard.gallery.defaults`](./app.graycard.gallery.defaults.md) | `record` | 1           | Default gear/film/location/workflow applied to a gallery's photos that lack their own capture record. |
+| [`app.graycard.gallery.item`](./app.graycard.gallery.item.md)         | `record` | 1           | Membership of a Hypo or Grain image in a Hypo gallery.                                                |
 
 ## Instances
 
@@ -87,11 +89,14 @@ This index covers 65 NSIDs: 61 record collections and 4 definition-only namespac
 
 ## Photos
 
-| NSID                                                              | Kind     | Definitions | Summary                                                                                                                                                |
-| ----------------------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`app.graycard.photo.capture`](./app.graycard.photo.capture.md)   | `record` | 1           | Per-photo graycard capture metadata (gear, film, frame, location) layered onto a grain photo.                                                          |
-| [`app.graycard.photo.link`](./app.graycard.photo.link.md)         | `record` | 3           | Links one image occurrence in a publication to a roll, exposure, shoot, or workflow. Hypo uses a deterministic record key for each target and subject. |
-| [`app.graycard.photo.workflow`](./app.graycard.photo.workflow.md) | `record` | 1           | Links a photo to the workflow run that produced it.                                                                                                    |
+| NSID                                                              | Kind     | Definitions | Summary                                                                                                                                                                             |
+| ----------------------------------------------------------------- | -------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`app.graycard.photo.capture`](./app.graycard.photo.capture.md)   | `record` | 1           | Per-photo graycard capture metadata (gear, film, frame, location) layered onto a grain photo.                                                                                       |
+| [`app.graycard.photo.entry`](./app.graycard.photo.entry.md)       | `record` | 1           | One independently editable image. A target identifies its published occurrence. A local image is an original upload or a replacement for display in Hypo. At least one is required. |
+| [`app.graycard.photo.exif`](./app.graycard.photo.exif.md)         | `record` | 1           | Exposure and equipment for a Hypo image. Numeric EXIF values use millionths, including exposure time in seconds.                                                                    |
+| [`app.graycard.photo.identity`](./app.graycard.photo.identity.md) | `record` | 1           | A photographer-reviewed or co-published pair of records depicting one photo. The primary photo provides its display and editable metadata. Removing the link restores both records. |
+| [`app.graycard.photo.link`](./app.graycard.photo.link.md)         | `record` | 3           | Links one image occurrence in a publication to a roll, exposure, shoot, or workflow. Hypo uses a deterministic record key for each target and subject.                              |
+| [`app.graycard.photo.workflow`](./app.graycard.photo.workflow.md) | `record` | 1           | Links a photo to the workflow run that produced it.                                                                                                                                 |
 
 ## Print
 

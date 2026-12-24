@@ -44,6 +44,11 @@ export const WRITTEN_COLLECTIONS = [
   // per-photo graycard metadata
   NS.photo.capture,
   NS.photo.link,
+  NS.photo.entry,
+  NS.photo.identity,
+  NS.photo.exif,
+  NS.gallery.album,
+  NS.gallery.item,
   NS.photo.workflow,
   // gallery defaults
   NS.gallery.defaults,
@@ -65,4 +70,36 @@ export const WRITTEN_COLLECTIONS = [
 
 // the OAuth scope string: base `atproto`, one repo write-scope per collection, and
 // blob uploads. (A `repo:` scope covers create+update+delete for that collection.)
-export const OAUTH_SCOPE = ["atproto", ...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`), "blob:*/*"].join(" ");
+// Social posts are create-only. Spaces grant no access to unrelated collections.
+export const POST_SCOPES = [
+  "app.bsky.feed.post",
+  "app.zeens.post",
+  "app.zeens.postMeta",
+  "blue.flashes.photo.exif",
+].map((name) => "repo:" + name + "?action=create");
+export const SPACE_TYPES = ["app.graycard.gallery.space", "social.grain.actor.private", "social.grain.group.pool"];
+export const SPACE_SCOPES = SPACE_TYPES.map((name) => {
+  const own = name === SPACE_TYPES[0];
+  const collections = own
+    ? [NS.gallery.album, NS.gallery.item, NS.photo.entry, NS.photo.exif]
+    : ["social.grain.gallery", "social.grain.gallery.item", "social.grain.photo", "social.grain.photo.exif"];
+  return (
+    "space:" +
+    name +
+    "?" +
+    [
+      own ? "manage=create" : name === SPACE_TYPES[2] ? "authority=*" : "authority=self",
+      "action=read_self",
+      "action=create",
+      "action=update",
+      ...collections.map((ns) => "collection=" + ns),
+    ].join("&")
+  );
+});
+export const OAUTH_SCOPE = [
+  "atproto",
+  ...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`),
+  ...POST_SCOPES,
+  ...SPACE_SCOPES,
+  "blob:*/*",
+].join(" ");

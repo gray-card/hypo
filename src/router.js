@@ -3,6 +3,11 @@
 
 const ROUTES = [
   { name: "home", parts: [] },
+  { name: "photos", parts: ["photos"] },
+  { name: "spaces", parts: ["spaces"] },
+  { name: "sources", parts: ["sources"] },
+  { name: "album", parts: ["album", ":rkey"] },
+  { name: "photo", parts: ["photo", ":provider", ":rkey"] },
   { name: "galleries", parts: ["galleries"] },
   { name: "rolls", parts: ["rolls"] },
   { name: "sessions", parts: ["sessions"] },
@@ -74,7 +79,14 @@ export function routePath(name, params = {}, { base = "/" } = {}) {
 export function createRouter({ window: browser = globalThis.window, base = "/" } = {}) {
   if (!browser?.history || !browser?.location) throw new TypeError("A browser window is required");
   const listeners = new Set();
-  const current = () => matchRoute(browser.location.pathname, { base });
+  const current = () => {
+    const route = matchRoute(browser.location.pathname, { base });
+    // A static host returns 200 at the app root, including to link-preview clients.
+    const handle = new URLSearchParams(browser.location.search).get("profile");
+    if (route.name === "home" && handle && /^[a-zA-Z0-9.:%-]+$/.test(handle))
+      return { name: "profile", params: { handle }, pathname: browser.location.pathname };
+    return route;
+  };
   const notify = () => {
     const route = current();
     listeners.forEach((listener) => listener(route));

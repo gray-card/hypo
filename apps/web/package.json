@@ -2,5 +2,8 @@
   "name": "@hypo/web",
   "private": true,
   "version": "1.13.0",
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "liquidjs": "^10.31.1"
+  }
 }

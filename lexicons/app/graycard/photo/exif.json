@@ -1,0 +1,69 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.photo.exif",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Exposure and equipment for a Hypo image. Numeric EXIF values use millionths, including exposure time in seconds.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["photo", "createdAt"],
+        "properties": {
+          "photo": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "dateTimeOriginal": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "make": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "lensMake": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "lensModel": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "flash": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "fNumber": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "iSO": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "exposureTime": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "focalLengthIn35mmFormat": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

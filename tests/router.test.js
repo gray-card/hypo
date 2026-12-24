@@ -33,6 +33,11 @@ describe("route contract", () => {
     });
     expect(routeNames).toEqual([
       "home",
+      "photos",
+      "spaces",
+      "sources",
+      "album",
+      "photo",
       "galleries",
       "rolls",
       "sessions",

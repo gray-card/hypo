@@ -75,7 +75,11 @@ export function defaultStagePayload(kind: string, photoUri?: string | null): Wor
     input: base.input,
     ...(base.output ? { output: base.output } : {}),
   };
-  if (stageKind === "output" && photoUri) payload.target = { service: "social.grain", ref: photoUri };
+  if (stageKind === "output" && photoUri)
+    payload.target = {
+      service: photoUri.includes("/app.graycard.photo.entry/") ? "app.graycard" : "social.grain",
+      ref: photoUri,
+    };
   if (stageKind === "other") payload.kind = kind === "other" ? "custom" : kind;
   return payload;
 }

@@ -137,7 +137,7 @@ describe("Grain image preparation", () => {
     });
 
     await expect(prepareAndUploadPhoto({}, new File(["raw"], "scan.jpg", { type: "image/jpeg" }))).rejects.toThrow(
-      /PDS reported an uploaded blob over Grain's 1 MB limit/i,
+      /PDS reported an uploaded blob over the 1 MB upload limit/i,
     );
   });
 
@@ -145,7 +145,7 @@ describe("Grain image preparation", () => {
     encodedSize = () => GRAIN_IMAGE_HARD_LIMIT_BYTES + 3;
 
     await expect(prepareAndUploadPhoto({}, new File(["raw"], "scan.jpg", { type: "image/jpeg" }))).rejects.toThrow(
-      /over Grain's 1 MB limit/i,
+      /over the 1 MB upload limit/i,
     );
     expect(new Set(renderCalls.map((call) => `${call.width}x${call.height}`)).size).toBeGreaterThan(1);
     expect(grainMocks.uploadImage).not.toHaveBeenCalled();

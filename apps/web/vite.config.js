@@ -53,6 +53,7 @@ export default defineConfig(({ command, mode }) => {
       "import.meta.env.VITE_E2E_PDS_ORIGIN": JSON.stringify(e2ePdsOrigin),
     },
     optimizeDeps: {
+      include: ["liquidjs"],
       // Panproto resolves its wasm-bindgen glue relative to its own module.
       // Prebundling changes that base URL and breaks the first lazy load.
       exclude: ["@panproto/core", "@panproto/core/panproto_wasm.js"],

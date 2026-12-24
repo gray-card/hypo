@@ -1,3 +1,4 @@
+import { isEntry, grainPhoto, collectionOf, sourceName, sourceUrl } from "../photoCatalog.js";
 // editor.ts: gallery editor, workflow builder, photo cards
 
 import {
@@ -748,12 +749,29 @@ export async function openGallery(galleryUri: string): Promise<void> {
     phase.clear();
   }
   body.replaceChildren();
-  const galleryHeader = buildGalleryHeader();
+  const single = isEntry(galleryUri) || collectionOf(galleryUri) === grainPhoto;
+  const back = $("#back");
+  const label = single ? "Back to library photos" : "Back to galleries";
+  back?.setAttribute("aria-label", label);
+  back?.setAttribute("title", label);
+  const galleryHeader = single ? el("div", { class: "gallery-header" }) : buildGalleryHeader();
   body.append(galleryHeader);
-  const galleryTools = el("div", { class: "gallery-tools" }, [
-    galleryHeader.querySelector("details"),
-    buildDefaultsCard(),
-  ]);
+  if (single) {
+    const source = ctx.detail.gallery.value.target?.source;
+    galleryHeader.append(el("h1", { class: "view-title" }, "Photo"));
+    if (source)
+      galleryHeader.append(
+        el("p", { class: "muted small" }, [
+          el("a", { href: sourceUrl(source), target: "_blank", rel: "noopener noreferrer" }, sourceName(source)),
+          " · Changes are public in Hypo. The original stays unchanged.",
+        ]),
+      );
+  }
+  const galleryTools = el(
+    "div",
+    { class: "gallery-tools" },
+    single ? [] : [galleryHeader.querySelector("details"), buildDefaultsCard()],
+  );
   galleryHeader.append(galleryTools);
   const workflowMount = el("div", { "data-editor-section": "workflow-templates" });
   galleryTools.append(workflowMount);
@@ -856,9 +874,28 @@ export async function openGallery(galleryUri: string): Promise<void> {
   const rules = buildBatchCard();
   rules.id = "gallery-batch-rules";
   rules.hidden = true;
-  const batchTools = el("div", { id: "gallery-batch-tools" }, [rules]);
+  const remove = iconButton(icon("minus"), "Remove selected from gallery", async () => {
+    if (!selected.size || !requireSavedDrafts("removing photos")) return;
+    if (!confirm("Remove " + selected.size + " from this gallery? The photos will stay in your library.")) return;
+    remove.disabled = true;
+    try {
+      const { deleteRecord } = await import("../graycard.js");
+      for (const { item, photo } of photos)
+        if (selected.has(photo.uri)) await deleteRecord(context.agent, context.did, item.uri, item.cid);
+      if (ctx === context && galleryOpenRevision === revision) await openGallery(galleryUri);
+    } catch (error) {
+      toast(String(error), "error");
+      remove.disabled = false;
+    }
+  });
+  remove.hidden = true;
+  const batchTools = el("div", { id: "gallery-batch-tools" }, [
+    rules,
+    collectionOf(galleryUri) === NS.gallery.album ? remove : null,
+  ]);
   selectionChanged = () => {
     linkFrames.textContent = selected.size ? `Link frames (${selected.size})` : "Link frames";
+    remove.hidden = collectionOf(galleryUri) !== NS.gallery.album || !selected.size;
     rules.hidden = selected.size === 0;
     rules.open = false;
     rules.querySelector(".batch-preview")!.textContent = "Preview batch changes.";
@@ -868,7 +905,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
   setMode(gridMode);
   wireReorder(photosWrap);
   body.append(el("div", { class: "gallery-workspace" }, [photosWrap, inspector.node]));
-  inspector.showSinglePhoto();
+  inspector.showSinglePhoto(single);
   if (!photos.length) photosWrap.append(el("p", { class: "muted" }, "This gallery has no photos."));
   ensureSaveBar();
   ensureSelectBar();
@@ -2013,6 +2050,13 @@ function mountPhotoFields(
     markDirty();
   });
 
+  const caption = isEntry(p.photo.uri)
+    ? el("textarea", { rows: "2", maxlength: "10000", "aria-label": "Caption" }, p.photo.value?.caption || "")
+    : null;
+  caption?.addEventListener("input", () => {
+    altDirty = true;
+    markDirty();
+  });
   const fileIn = el("input", {
     type: "file",
     accept: "image/*",
@@ -2090,7 +2134,8 @@ function mountPhotoFields(
     }
     suggestions.check();
     if (altDirty && p.photo?.value) {
-      const photoCid = await savePhotoAlt(ctx.agent, ctx.did, p.photo, altArea.value);
+      const photoCid = await savePhotoAlt(ctx.agent, ctx.did, p.photo, altArea.value, caption?.value);
+      if (caption) p.photo.value.caption = caption.value;
       if (photoCid) p.photo.cid = photoCid;
       p.photo.value.alt = altArea.value;
     }
@@ -2366,6 +2411,7 @@ function mountPhotoFields(
   fields.append(...fieldNodes);
   const altField = altArea.closest(".field")!;
   fields.prepend(lazyThumb(ctx.agent, ctx.did, p.photo?.value?.photo, "inspector-preview", photoName), altField);
+  if (caption) altField.after(el("label", { class: "field" }, ["Caption", caption]));
   const workflow = el("details", { class: "form-disclosure", "data-photo-section": "workflow" }, [
     el("summary", {}, "Workflow"),
     wfSummary,

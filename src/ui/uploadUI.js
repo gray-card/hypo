@@ -2,7 +2,15 @@
 // photos to the user's PDS and (optionally) linking the whole set to their gear.
 
 import { el, field, toast, userFacingError } from "./dom.js";
-import { uploadImage, createGallery, createPhoto, addGalleryItem, saveExif } from "../grain.js";
+import {
+  uploadImage,
+  createEntry,
+  createAlbum,
+  createGallery,
+  createPhoto,
+  addGalleryItem,
+  saveExif,
+} from "../grain.js";
 import { instanceLabel, saveGalleryDefaults } from "../graycard.js";
 import { fileToExifForm } from "../readExif.js";
 import { instanceSelect, getStore, refreshStore } from "./library.js";
@@ -102,7 +110,7 @@ function initialDimensions(img) {
 
 function preparationError(reason) {
   return new Error(
-    `Hypo couldn't prepare this image for Grain (${reason}). Try exporting it as a smaller JPEG, PNG, or WebP file.`,
+    `Hypo couldn't prepare this image (${reason}). Try exporting it as a smaller JPEG, PNG, or WebP file.`,
   );
 }
 
@@ -122,7 +130,7 @@ export async function prepareUpload(file) {
       smallest = encoded.smallest;
       if (encoded.best) {
         if (encoded.best.blob.size > GRAIN_IMAGE_HARD_LIMIT_BYTES) {
-          throw preparationError("the processed file is still over Grain's 1 MB limit");
+          throw preparationError("the processed file is still over the 1 MB upload limit");
         }
         return encoded.best;
       }
@@ -137,7 +145,7 @@ export async function prepareUpload(file) {
     }
 
     if (smallest && smallest.blob.size <= GRAIN_IMAGE_HARD_LIMIT_BYTES) return smallest;
-    throw preparationError("the processed file is still over Grain's 1 MB limit");
+    throw preparationError("the processed file is still over the 1 MB upload limit");
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("Hypo couldn't prepare")) throw error;
     throw preparationError("browser image processing failed");
@@ -149,18 +157,18 @@ export async function prepareUpload(file) {
 export async function prepareAndUploadPhoto(agent, file) {
   const prepared = await prepareUpload(file);
   if (prepared.blob.size > GRAIN_IMAGE_HARD_LIMIT_BYTES) {
-    throw preparationError("the processed file is still over Grain's 1 MB limit");
+    throw preparationError("the processed file is still over the 1 MB upload limit");
   }
   const blob = await uploadImage(agent, prepared.blob);
   if (Number(blob?.size) > GRAIN_IMAGE_HARD_LIMIT_BYTES) {
-    throw preparationError("the PDS reported an uploaded blob over Grain's 1 MB limit");
+    throw preparationError("the PDS reported an uploaded blob over the 1 MB upload limit");
   }
   return { blob, aspectRatio: { width: prepared.width, height: prepared.height } };
 }
 
 // Read EXIF from the ORIGINAL file (canvas downscaling strips it) and persist it,
 // but only when there is something worth recording.
-async function copyExif(agent, did, photoUri, file) {
+export async function copyExif(agent, did, photoUri, file) {
   try {
     const form = await fileToExifForm(file);
     if (form && Object.values(form).some((v) => v != null && v !== "")) {
@@ -237,6 +245,10 @@ export async function openUploadModal(agent, did, onDone) {
     [fill],
   );
 
+  const destination = el("select", {}, [
+    el("option", { value: "hypo" }, "Hypo"),
+    el("option", { value: "grain" }, "Grain"),
+  ]);
   const saveBtn = el("button", {}, "Create gallery");
   saveBtn.addEventListener("click", async () => {
     const files = [...(fileIn.files || [])];
@@ -247,11 +259,14 @@ export async function openUploadModal(agent, did, onDone) {
     saveBtn.disabled = true;
     barWrap.classList.remove("hidden");
     try {
-      const gallery = await createGallery(agent, did, { title: titleIn.value, description: descIn.value });
+      const native = destination.value === "hypo";
+      const gallery = native
+        ? await createAlbum(agent, did, titleIn.value, descIn.value)
+        : await createGallery(agent, did, { title: titleIn.value, description: descIn.value });
       let i = 0;
       for (const f of files) {
         const { blob, aspectRatio } = await prepareAndUploadPhoto(agent, f);
-        const photo = await createPhoto(agent, did, { blob, aspectRatio });
+        const photo = await (native ? createEntry : createPhoto)(agent, did, { blob, aspectRatio });
         await addGalleryItem(agent, did, { gallery, item: photo, position: i });
         await copyExif(agent, did, photo, f); // EXIF from the original file
         i++;
@@ -285,6 +300,7 @@ export async function openUploadModal(agent, did, onDone) {
       { class: "muted small" },
       "Photos upload to your own atproto repo (PDS). Linking gear here tags every photo at once.",
     ),
+    field("Publish to", destination),
     field("Title", titleIn),
     field("Description", descIn),
     field("Photos", el("div", {}, [fileIn, fileInfo])),

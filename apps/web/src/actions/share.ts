@@ -27,7 +27,7 @@ export interface ShareActionServices {
 /** Build setup sharing around injected identity and browser capabilities. */
 export function createShareActions(services: ShareActionServices) {
   const shareSetup = (): void => {
-    const url = `${siteOrigin}/profile/${services.profileIdentifier()}`;
+    const url = `${siteOrigin}/?profile=${encodeURIComponent(services.profileIdentifier() || "")}`;
     const urlInput = el("input", {
       type: "text",
       readonly: "",

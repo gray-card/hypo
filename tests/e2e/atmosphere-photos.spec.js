@@ -1,0 +1,313 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+
+const owner = "did:plc:alice";
+const pds = "http://127.0.0.1:2584";
+const entry = "app.graycard.photo.entry";
+const post = "app.bsky.feed.post";
+const records = async (request, collection) =>
+  (
+    await (
+      await request.get(pds + "/xrpc/com.atproto.repo.listRecords", { params: { repo: owner, collection } })
+    ).json()
+  ).records;
+
+async function fixture(request) {
+  expect((await request.post(pds + "/__fixture__/reset")).ok()).toBeTruthy();
+  const image = readFileSync("public/apple-touch-icon.png");
+  const { blob } = await (
+    await request.post(pds + "/xrpc/com.atproto.repo.uploadBlob", {
+      data: image,
+      headers: { "content-type": "image/png" },
+    })
+  ).json();
+  async function seed(collection, value) {
+    const response = await request.post(pds + "/xrpc/com.atproto.repo.createRecord", {
+      data: {
+        repo: owner,
+        collection,
+        rkey: "original",
+        record: { $type: collection, createdAt: "2026-01-01T00:00:00.000Z", ...value },
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+    return (await records(request, collection))[0];
+  }
+  return { seed, image, blob };
+}
+
+test("a photographer without Grain edits a nested image and posts process notes without images", async ({
+  page,
+  request,
+}, testInfo) => {
+  const { seed, image, blob } = await fixture(request);
+  const source = await seed("org.example.portfolio.work", {
+    assets: [{ alt: "Frost", original: blob }],
+    title: "Winter",
+  });
+  await seed("app.graycard.process.digitizeSession", {
+    method: "raw-export",
+    software: "darktable",
+    fileFormat: "TIFF",
+  });
+  await page.route("https://public.api.bsky.app/**", (route) =>
+    route.fulfill({ json: { did: owner, handle: "alice.test" } }),
+  );
+  await page.route("https://plc.directory/**", (route) =>
+    route.fulfill({ json: { service: [{ id: "#atproto_pds", serviceEndpoint: pds }] } }),
+  );
+  await page.route(pds + "/xrpc/com.atproto.sync.getBlob**", (route) =>
+    route.fulfill({ contentType: "image/png", body: image }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await page.locator('[data-browser="sources"]').click();
+  await page.getByLabel("Publication link").fill(source.uri);
+  await page.getByRole("button", { name: "Find photos" }).click();
+  await page.locator(".photo-tile").filter({ hasText: "Frost" }).click();
+  await expect(page.locator("#photo-inspector").getByLabel("Alt text")).toHaveValue("Frost");
+  expect((await records(request, entry))[0].value.target.selector).toBe("/assets/0/original");
+  await page
+    .getByRole("button", { name: /Back to (library )?photos/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "New post", exact: true }).click();
+  const composer = page.locator(".composer");
+  await composer.getByLabel("Filter metadata records").fill("darktable");
+  await composer.getByLabel("Add process or shoot").selectOption({ index: 1 });
+  await composer.getByRole("button", { name: "Bluesky", exact: true }).click();
+  await composer.getByLabel("Bluesky text").fill("Export settings");
+  await expect(composer.locator(".post-preview")).toContainText("darktable TIFF");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await testInfo.attach("process-composer", { body: await composer.screenshot(), contentType: "image/png" });
+  page.once("dialog", (dialog) => dialog.accept());
+  await composer.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(composer).toContainText("Published to Bluesky");
+  const [publication] = await records(request, post);
+  expect(publication.value.text).toBe("Export settings\n\ndarktable TIFF");
+  expect(publication.value.embed).toBeUndefined();
+  expect(await records(request, "social.grain.photo")).toHaveLength(0);
+  await page.goto("/?profile=alice.test");
+  await expect(page.locator(".teaser")).toHaveCount(1);
+  await page.locator(".teaser").click();
+  await expect(page.getByRole("dialog").locator("img")).toHaveAttribute("alt", "Frost");
+});
+
+test("two images in a post have independent edits, mixed galleries and a public viewer", async ({ page, request }) => {
+  const { seed, image, blob } = await fixture(request);
+  await seed("social.grain.photo", { photo: blob, alt: "Third photo" });
+  const original = await seed(post, {
+    text: "Waterfront",
+    embed: {
+      $type: "app.bsky.embed.images",
+      images: [
+        { image: blob, alt: "First view" },
+        { image: blob, alt: "Second view" },
+      ],
+    },
+  });
+  const actor = { did: owner, handle: "alice.test" };
+  const publication = { ...original, record: original.value, author: actor, embed: { images: [{}, {}] } };
+  await page.route("https://public.api.bsky.app/**", (route) =>
+    route.fulfill({
+      json: route.request().url().includes("getAuthorFeed") ? { feed: [{ post: publication }] } : actor,
+    }),
+  );
+  await page.route("https://plc.directory/**", (route) =>
+    route.fulfill({ json: { service: [{ id: "#atproto_pds", serviceEndpoint: pds }] } }),
+  );
+  await page.route(pds + "/xrpc/com.atproto.sync.getBlob**", (route) =>
+    route.fulfill({ contentType: "image/png", body: image }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  const tab = (name) => page.locator('[data-browser="' + name + '"]').click();
+  const tile = (label) => page.locator(".photo-tile").filter({ hasText: label });
+  for (const label of ["First view", "Second view"]) {
+    await tab("sources");
+    await page.getByRole("button", { name: "Browse", exact: true }).click();
+    await expect(tile(label)).toBeVisible();
+    expect(await records(request, entry)).toHaveLength(label === "First view" ? 0 : 1);
+    await tile(label).click();
+    const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
+    await expect(fields.getByLabel("Alt text")).toHaveValue(label);
+    if (label === "First view") {
+      await fields.getByLabel("Alt text").fill("Riverbank");
+      await fields.locator("summary", { hasText: "Exposure and EXIF" }).click();
+      await fields.getByLabel("Aperture", { exact: true }).fill("5.6");
+      await page.getByRole("button", { name: "Save changes", exact: true }).click();
+      await expect
+        .poll(async () => (await records(request, "app.graycard.photo.exif"))[0]?.value.fNumber)
+        .toBe(5600000);
+    }
+    await page
+      .getByRole("button", { name: /Back to (library )?photos/ })
+      .first()
+      .click();
+  }
+  expect(await records(request, post)).toEqual([original]);
+  const saved = await records(request, entry);
+  expect(saved).toHaveLength(2);
+  expect(saved.map((r) => r.value.target.selector).sort()).toEqual(["/embed/images/0/image", "/embed/images/1/image"]);
+  expect(saved.every((r) => !r.value.photo && !r.value.image)).toBeTruthy();
+  await page.getByRole("button", { name: "Select photos", exact: true }).click();
+  await tile("Riverbank").click();
+  await tile("Third photo").click();
+  await page.getByRole("button", { name: "Add to gallery (2)" }).click();
+  await page.getByPlaceholder("Gallery title").fill("Mixed sources");
+  await page.getByRole("button", { name: "Add photos", exact: true }).click();
+  await expect(page.locator(".gallery-title")).toHaveText("Mixed sources");
+  await expect(page.locator("#photos .photo-card")).toHaveCount(2);
+  await page.getByRole("button", { name: "Back to galleries" }).click();
+  await tab("photos");
+  await page.getByRole("button", { name: "Select photos", exact: true }).click();
+  await tile("Riverbank").click();
+  await expect(page.getByRole("button", { name: "Add to gallery (1)" })).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator(".photo-tile")
+        .evaluateAll((nodes) => nodes.every((node) => node.scrollWidth <= node.clientWidth + 1)),
+    )
+    .toBeTruthy();
+  await page.getByRole("button", { name: "Post selected" }).click();
+  await expect(page.locator(".composer")).toBeVisible();
+  const postUI = page.locator(".composer");
+  for (const service of ["Bluesky", "Grain", "Zeens"])
+    await postUI.getByRole("button", { name: service, exact: true }).click();
+  await postUI.getByLabel("Grain gallery title").fill("Windows");
+  await postUI.getByLabel("Liquid template").fill("{{ alt }} · {{ aperture }}");
+  await postUI.getByRole("checkbox", { name: /Include camera/ }).check();
+  await postUI.getByLabel("Bluesky text").fill("x".repeat(300));
+  const publish = postUI.getByRole("button", { name: "Publish", exact: true });
+  await expect(publish).toBeDisabled();
+  await postUI.getByLabel("Bluesky text").fill("Reflections #believeinfilm");
+  await expect(publish).toBeEnabled();
+  page.once("dialog", (dialog) => dialog.accept());
+  await publish.click();
+  await expect(postUI).toContainText("Published to");
+  expect((await records(request, "app.zeens.post"))[0].value.text).toBe("Riverbank · 5.6");
+  expect((await records(request, "blue.flashes.photo.exif"))[0].value.fNumber).toBe("5.6");
+  expect((await records(request, "app.zeens.postMeta"))[0].value.images[0].exif.aperture).toBe("5.6");
+  expect(await records(request, "app.graycard.photo.identity")).toHaveLength(3);
+  await expect(page.locator(".photo-tile")).toHaveCount(3);
+  await page.getByRole("button", { name: "Review duplicate photos" }).click();
+  await expect(page.locator(".match-pair")).toHaveCount(2);
+  await page.getByRole("button", { name: "Accept all", exact: true }).click();
+  await expect(page.locator(".photo-tile")).toHaveCount(1);
+  await page.getByRole("button", { name: "Review duplicate photos" }).click();
+  await page.getByText("Linked copies", { exact: true }).click();
+  for (let count = 2; count <= 3; count++) {
+    const manual = page
+      .locator(".composer details .row")
+      .filter({ hasText: "original" })
+      .or(
+        page
+          .locator(".composer details .row")
+          .filter({ hasNotText: "app.bsky.feed.post" })
+          .filter({ hasNotText: "app.zeens.post" })
+          .filter({ hasNotText: "social.grain.photo" }),
+      );
+    await manual.first().getByRole("button", { name: "Unlink" }).click();
+    await expect(page.locator(".photo-tile")).toHaveCount(count);
+  }
+  await page.goto("/?profile=alice.test");
+  await expect(page.locator(".teaser")).toHaveCount(3);
+  await page.locator(".teaser").filter({ hasText: "Mixed sources" }).click();
+  const viewer = page.getByRole("dialog", { name: "Mixed sources" });
+  await expect(viewer.locator("img")).toHaveAttribute("alt", "Riverbank");
+  await viewer.getByRole("button", { name: "Next photo" }).click();
+  await expect(viewer.locator("img")).toHaveAttribute("alt", "Third photo");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(page.locator("body")).toHaveJSProperty(
+    "scrollWidth",
+    await page.evaluate(() => document.documentElement.clientWidth),
+  );
+});
+test("personal space creation, upload and editing issue no public record writes", async ({ page, request }) => {
+  await request.post(pds + "/__fixture__/reset");
+  const space = "at:space/" + owner + "/app.graycard.gallery.space/personal";
+  const uploads = [];
+  const calls = [];
+  await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
+  await page.route(pds + "/xrpc/com.atproto.space.**", async (route) => {
+    const url = new URL(route.request().url());
+    const method = url.pathname.split(".").pop();
+    if (method === "getBlob")
+      return route.fulfill({ contentType: "image/png", body: readFileSync("public/apple-touch-icon.png") });
+    if (method === "listSpaces") return route.fulfill({ json: { spaces: [] } });
+    if (method === "listRecords")
+      return route.fulfill({
+        json: { records: uploads.filter((w) => w.collection === url.searchParams.get("collection")) },
+      });
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    const input = route.request().postDataJSON();
+    calls.push(input);
+    if (method === "createSpace") return route.fulfill({ json: { space } });
+    if (method === "applyWrites") {
+      for (const w of input.writes) {
+        const existing = uploads.find((r) => r.rkey === w.rkey);
+        if (existing) existing.value = w.value;
+        else uploads.push({ ...w, cid: "revision" });
+      }
+      return route.fulfill({ json: { results: [] } });
+    }
+    return route.fulfill({ status: 403 });
+  });
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await page.locator('[data-browser="spaces"]').click();
+  await expect(page.getByText("No photo spaces found.")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Create personal space" }).click();
+  await expect(page.getByRole("button", { name: "Upload to space" })).toBeEnabled();
+  // One little-endian TIFF Make tag in a JPEG APP1 segment.
+  const jpeg = await page.evaluate(() => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1]);
+  const raw = Buffer.from(jpeg, "base64");
+  const make = Buffer.from(
+    "ffe1002845786966000049492a000800000001000f010200060000001a000000000000004e696b6f6e00",
+    "hex",
+  );
+  await page.locator("#photo-browser input[type=file]").setInputFiles({
+    name: "private.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.concat([raw.subarray(0, 2), make, raw.subarray(2)]),
+  });
+  await page.locator(".composer input[placeholder='Gallery title']").fill("Private");
+  await page.getByLabel("Image 1 alt text").fill("Darkroom");
+  await page.getByLabel("Liquid template").fill("{{ alt }} · {{ camera }}");
+  await expect(page.locator(".post-preview")).toHaveText("Darkroom · Nikon");
+  const optIn = page.getByRole("checkbox", { name: /Include camera/ });
+  await expect(optIn).not.toBeChecked();
+  await optIn.check();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Publish in this space" }).click();
+  await page.locator(".photo-tile").filter({ hasText: "Darkroom" }).click();
+  await expect(page.getByRole("textbox", { name: "Camera make", exact: true })).toHaveValue("Nikon");
+  await page.getByRole("textbox", { name: "Alt text", exact: true }).fill("Print test");
+  await page.getByRole("textbox", { name: "Aperture", exact: true }).fill("11");
+  await page.getByRole("button", { name: "Save in space" }).click();
+  await expect(page.locator(".photo-tile")).toContainText("Print test");
+  expect(calls[0].policy.$type).toBe("com.atproto.personalspace.policy");
+  expect(calls.slice(1).every((call) => call.space === space)).toBe(true);
+  expect(uploads.find((r) => r.collection === "app.graycard.photo.exif").value.fNumber).toBe(11000000);
+  for (const ns of [
+    entry,
+    "app.graycard.photo.exif",
+    "app.graycard.photo.identity",
+    "app.graycard.gallery.album",
+    "social.grain.photo",
+    post,
+  ])
+    expect(await records(request, ns)).toHaveLength(0);
+});

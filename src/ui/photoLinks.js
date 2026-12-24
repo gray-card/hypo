@@ -202,7 +202,7 @@ function imageLabel(target) {
 export function openPhotoLinks(subject, services, replacement = null) {
   const input = el("input", {
     type: "text",
-    placeholder: "https://bsky.app/profile/…/post/…",
+    placeholder: "Bluesky post URL or at:// record",
     "aria-label": "Post URL or photo AT-URI",
   });
   const grid = el("div", { class: "linked-photo-grid" });

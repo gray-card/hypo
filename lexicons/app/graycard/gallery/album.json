@@ -1,0 +1,33 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.gallery.album",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "An ordered public gallery that can contain images from different publications.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["title", "createdAt"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

@@ -459,10 +459,7 @@ describe("profile view TypeScript compatibility facade", () => {
 
     await vi.waitFor(() => expect(document.querySelectorAll(".search-hit")).toHaveLength(2));
     const links = [...document.querySelectorAll(".search-hit")];
-    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual([
-      "View A gray card on Grain",
-      "View Photo 2 on Grain",
-    ]);
+    expect(links.map((link) => link.getAttribute("aria-label"))).toEqual(["View A gray card", "View Photo 2"]);
     expect(links.every((link) => link.querySelector(".search-cell").getAttribute("aria-hidden") === "true")).toBe(true);
   });
 });

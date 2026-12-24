@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.gallery.space",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "any",
+      "title": "Hypo personal photographs",
+      "description": "A personal collection of galleries, photographs and exposure details on the photographer's PDS.",
+      "collections": [
+        "app.graycard.gallery.album",
+        "app.graycard.gallery.item",
+        "app.graycard.photo.entry",
+        "app.graycard.photo.exif"
+      ]
+    }
+  }
+}

@@ -25,7 +25,9 @@ export const NS = {
     "recipe": "app.graycard.edit.recipe"
   },
   "gallery": {
-    "defaults": "app.graycard.gallery.defaults"
+    "album": "app.graycard.gallery.album",
+    "defaults": "app.graycard.gallery.defaults",
+    "item": "app.graycard.gallery.item"
   },
   "instance": {
     "camera": "app.graycard.instance.camera",
@@ -53,6 +55,9 @@ export const NS = {
   },
   "photo": {
     "capture": "app.graycard.photo.capture",
+    "entry": "app.graycard.photo.entry",
+    "exif": "app.graycard.photo.exif",
+    "identity": "app.graycard.photo.identity",
     "link": "app.graycard.photo.link",
     "workflow": "app.graycard.photo.workflow"
   },
@@ -107,7 +112,9 @@ export const RECORD_NSID_LIST = [
   "app.graycard.catalog.scannerType",
   "app.graycard.catalog.scanProfile",
   "app.graycard.edit.recipe",
+  "app.graycard.gallery.album",
   "app.graycard.gallery.defaults",
+  "app.graycard.gallery.item",
   "app.graycard.instance.camera",
   "app.graycard.instance.chemistry",
   "app.graycard.instance.enlarger",
@@ -129,6 +136,9 @@ export const RECORD_NSID_LIST = [
   "app.graycard.meter.calibration",
   "app.graycard.meter.reading",
   "app.graycard.photo.capture",
+  "app.graycard.photo.entry",
+  "app.graycard.photo.exif",
+  "app.graycard.photo.identity",
   "app.graycard.photo.link",
   "app.graycard.photo.workflow",
   "app.graycard.print.exposurePlan",

@@ -40,10 +40,12 @@ test.beforeEach(async ({ request }) => {
 test("a browser gallery upload writes a canonical, Grain-sized photo record", async ({ page, request }) => {
   await login(page);
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await page.locator('[data-browser="galleries"]').click();
   await expect(page.getByRole("heading", { name: "Your galleries" })).toBeVisible();
   await page.getByRole("button", { name: "New gallery", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "New gallery" });
+  await dialog.getByLabel("Publish to").selectOption("grain");
   await dialog.getByPlaceholder("Gallery title").fill("Conformance upload");
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="4000" height="3000" viewBox="0 0 4000 3000">

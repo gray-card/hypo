@@ -1,0 +1,6 @@
+{
+  "$type": "app.graycard.photo.exif",
+  "photo": "at://did:plc:example/app.graycard.photo.entry/example",
+  "iSO": 400000000,
+  "createdAt": "2026-09-20T14:00:00.000Z"
+}

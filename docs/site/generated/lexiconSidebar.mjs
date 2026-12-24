@@ -44,7 +44,11 @@ export const lexiconSidebarItems = [
     type: "category",
     label: "Gallery",
     collapsed: true,
-    items: ["reference/lexicons/app.graycard.gallery.defaults"],
+    items: [
+      "reference/lexicons/app.graycard.gallery.album",
+      "reference/lexicons/app.graycard.gallery.defaults",
+      "reference/lexicons/app.graycard.gallery.item",
+    ],
   },
   {
     type: "category",
@@ -87,6 +91,9 @@ export const lexiconSidebarItems = [
     collapsed: true,
     items: [
       "reference/lexicons/app.graycard.photo.capture",
+      "reference/lexicons/app.graycard.photo.entry",
+      "reference/lexicons/app.graycard.photo.exif",
+      "reference/lexicons/app.graycard.photo.identity",
       "reference/lexicons/app.graycard.photo.link",
       "reference/lexicons/app.graycard.photo.workflow",
     ],

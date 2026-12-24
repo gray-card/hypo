@@ -414,7 +414,19 @@ function watchRolls(session) {
           shell.updateNavigation(activeSection, hasRolls);
         });
       // These entry routes skip the Library load that normally populates the store.
-      if (["galleries", "following", "discover", "profile", "profileSection", "meter"].includes(route)) {
+      if (
+        [
+          "galleries",
+          "photos",
+          "sources",
+          "spaces",
+          "following",
+          "discover",
+          "profile",
+          "profileSection",
+          "meter",
+        ].includes(route)
+      ) {
         return grain.listRecords(session.agent, session.did, collection, { refresh: true });
       }
     })
@@ -428,7 +440,7 @@ const shell = createShell({
   showView,
   withTransition,
   actions: {
-    navigateSection,
+    navigateSection: (name) => (name === "galleries" ? router.navigate("photos") : navigateSection(name)),
     navigateProfile,
     shareSetup,
     openConflictTray,
@@ -451,7 +463,7 @@ const galleryList = createGalleryListView({
     const [grain, graycard, lazy] = await Promise.all([loadGrain(), loadGraycard(), loadLazyThumbModule()]);
     return {
       getGalleries: grain.getGalleries,
-      listRecordCollections: grain.listRecordCollections,
+      listRecordCollections: grain.listPhotoCollections,
       collections: grain.COLLECTIONS,
       ns: graycard.NS,
       lazyThumb: lazy.lazyThumb,
@@ -473,12 +485,14 @@ const appBootstrap = createAppBootstrap({
   router,
   session: () => ({ agent, did }),
   setSession: (session) => {
+    if (did !== session.did) $("#photo-browser")?.replaceChildren();
     agent = session.agent;
     did = session.did;
     watchRolls(session);
   },
   showAuthenticated: (nextDid) => shell.showAuthenticated(nextDid),
   showLoggedOut: () => {
+    $("#photo-browser")?.replaceChildren();
     watchRolls(null);
     shell.showLoggedOut();
   },
@@ -550,6 +564,8 @@ async function showProfile(seg) {
 
 function navigateSection(name) {
   const routeName = {
+    photos: "photos",
+    sources: "sources",
     setup: "home",
     rolls: "rolls",
     sessions: "sessions",
@@ -577,6 +593,12 @@ function navigateSession({ kind, rkey }) {
 }
 
 function navigateGallery(uri) {
+  const [, , owner, collection, key] = String(uri).split("/");
+  if (owner === did && key) {
+    if (collection === "app.graycard.gallery.album") return router.navigate("album", { rkey: key });
+    if (["app.graycard.photo.entry", "social.grain.photo"].includes(collection))
+      return router.navigate("photo", { provider: collection === "social.grain.photo" ? "grain" : "hypo", rkey: key });
+  }
   const match = /^at:\/\/[^/]+\/social\.grain\.gallery\/([^/]+)$/.exec(String(uri || ""));
   if (!match) {
     showView("editor-view");
@@ -589,7 +611,24 @@ function navigateGallery(uri) {
 }
 
 async function loadGalleries() {
-  return galleryList.load();
+  const route = router.current().name;
+  const library = ["photos", "sources", "spaces"].includes(route);
+  const mount = $("#photo-browser");
+  const panel = el("div");
+  mount.replaceChildren(panel);
+  $("#gallery-browser").classList.toggle("hidden", library);
+  for (const button of document.querySelectorAll("[data-browser]")) {
+    const name = button.dataset.browser;
+    if (name === route) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+    button.onclick = () => router.navigate(name);
+  }
+  if (!library) return galleryList.load();
+  panel.textContent = "Loading " + route + "…";
+  const session = agent;
+  const { openBrowser } = await import("./ui/photos.js");
+  if (session === agent && panel.isConnected && router.current().name === route)
+    return openBrowser({ panel, agent, did, route, navigate: navigateGallery });
 }
 
 function navigatePhotos(dir) {
@@ -626,7 +665,9 @@ installPreloadRecovery({
 /* ---------- wiring ---------- */
 $("#library-reload")?.addEventListener("click", openLibrary);
 $("#guided-setup")?.addEventListener("click", appBootstrap.startOnboarding);
-$("#back")?.addEventListener("click", () => navigateSection("galleries"));
+$("#back")?.addEventListener("click", () =>
+  router.navigate(router.current().name === "photo" ? "photos" : "galleries"),
+);
 
 shell.install(SECTIONS);
 galleryList.install();

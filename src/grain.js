@@ -1,9 +1,7 @@
 // grain.js
-// read/write adapter for the current photo/gallery provider, grain.social,
-// stored in the user's own atproto repo. This is the one concrete provider;
-// the rest of the app references a linked photo generically by its AT-URI, so
-// another photo source could be added here without changing the data model.
-//
+// Public photo and gallery adapters. Only provider writers turn shared
+// display values into records stored in the photographer's repository.
+// Grain
 // record types (all in the user's own pds):
 //   social.grain.gallery        -> title, description, facets, createdAt, updatedAt
 //   social.grain.gallery.item   -> links a gallery to a photo (gallery uri, item uri, position)
@@ -13,11 +11,30 @@
 // grain stores all numeric exif fields scaled by 1,000,000 (see lexicon note),
 // so we divide on read and multiply on write.
 
+import {
+  PHOTO,
+  EXIF,
+  ALBUM,
+  MEMBER,
+  isEntry,
+  collectionOf,
+  displayEntry,
+  storedEntry,
+  entryKey,
+  linkedEntries,
+  photoGroups,
+} from "./photoCatalog.js";
+import { NS } from "@hypo/lexicon/namespaces";
 import { repoClient } from "./pds.js";
 import * as outbox from "./outbox.js";
 import { normalizeBlobRef, normalizeRecordBlobRefs } from "@hypo/pds";
 import { RecordStore, openRepositoryRecordCache } from "@hypo/store";
-import { decodeSchemaRecord, recoverKnownWriterRecord } from "./schemaRuntime.js";
+import {
+  decodeSchemaRecord,
+  recoverKnownWriterRecord,
+  prepareSchemaWrite,
+  validateSchemaRecordForWrite,
+} from "./schemaRuntime.js";
 import { canonicalizeAndValidateGrainRecord } from "./grainValidation.js";
 
 export const COLLECTIONS = {
@@ -200,15 +217,16 @@ export function normalizeRecordView(record) {
 
 // list the user's photos, newest first (for linking film frames to photos by AT-URI).
 export async function getPhotos(agent, did, { refresh = true } = {}) {
-  const records = await listRecords(agent, did, COLLECTIONS.photo, { refresh });
-  return records
+  const [records] = await listPhotoCollections(agent, did, [COLLECTIONS.photo], { refresh });
+  const groups = photoGroups(records, await listRecords(agent, did, NS.photo.identity));
+  return groups.photos
     .map((r) => ({ uri: r.uri, cid: r.cid, value: r.value }))
     .sort((a, b) => (b.value.createdAt || "").localeCompare(a.value.createdAt || ""));
 }
 
 // list the user's galleries, newest first.
 export async function getGalleries(agent, did, { refresh = true } = {}) {
-  const records = await listRecords(agent, did, COLLECTIONS.gallery, { refresh });
+  const [records] = await listPhotoCollections(agent, did, [COLLECTIONS.gallery], { refresh });
 
   return records
     .map((r) => ({
@@ -220,16 +238,90 @@ export async function getGalleries(agent, did, { refresh = true } = {}) {
     .sort((a, b) => (b.value.createdAt || "").localeCompare(a.value.createdAt || ""));
 }
 
+// Combine both providers at the read boundary. Raw collections and writes
+// always retain their actual NSID and repository.
+export async function listPhotoCollections(agent, did, collections, options) {
+  const aliases = new Map([
+    [COLLECTIONS.gallery, ALBUM],
+    [COLLECTIONS.galleryItem, MEMBER],
+    [COLLECTIONS.exif, EXIF],
+    [COLLECTIONS.photo, PHOTO],
+  ]);
+  const requested = new Set(collections);
+  for (const key of collections) if (aliases.has(key)) requested.add(aliases.get(key));
+  if (requested.has(PHOTO)) {
+    requested.add(NS.photo.link);
+    requested.add(NS.photo.identity);
+  }
+  const raw = await listRecordCollections(agent, did, [...requested], options);
+  const data = new Map([...requested].map((key, i) => [key, raw[i]]));
+  if (requested.has(PHOTO)) {
+    const result = await linkedEntries(did, data.get(PHOTO), data.get(NS.photo.link), data.get(COLLECTIONS.photo));
+    data.set(PHOTO, result.photos);
+  }
+  return collections.map((key) =>
+    aliases.has(key) ? [...data.get(key), ...data.get(aliases.get(key))] : data.get(key),
+  );
+}
+
+export async function writeHypo(agent, did, collection, value, existing, rkey) {
+  const record = validateSchemaRecordForWrite(
+    collection,
+    await prepareSchemaWrite(collection, { ...value, $type: collection }, existing),
+  );
+  const pending = existing?.cid
+    ? outbox.enqueuePut(did, { uri: existing.uri, record, swapRecord: existing.cid })
+    : outbox.enqueue(did, collection, record, { rkey });
+  const result = await flushRecordOperation(agent, did, pending);
+  const ack = result.acknowledgement;
+  if (!ack?.uri) throw new Error("Waiting for this change to sync. Check pending changes before retrying.");
+  return { uri: ack.uri, cid: ack.cid, value: record };
+}
+
+export async function keepPublication(agent, did, image) {
+  const { target, alt, caption, mimeType, aspectRatio } = image;
+  if (target.source.startsWith("at://" + did + "/" + COLLECTIONS.photo + "/")) return target.source;
+  const rkey = await entryKey(target);
+  const uri = "at://" + did + "/" + PHOTO + "/" + rkey;
+  const [local, grain] = await listRecordCollections(agent, did, [PHOTO, COLLECTIONS.photo]);
+  const known = [...local, ...grain];
+  const group = photoGroups([...known, { uri }], await listRecords(agent, did, NS.photo.identity));
+  if (group.root(uri) !== uri) return group.root(uri);
+  if (known.some((r) => r.uri === uri)) return uri;
+  const value = { target, createdAt: new Date().toISOString() };
+  if (alt) value.alt = alt.slice(0, 10000);
+  if (caption) value.caption = caption.slice(0, 10000);
+  if (mimeType) value.mimeType = mimeType;
+  if (aspectRatio) value.aspectRatio = aspectRatio;
+  return (await writeHypo(agent, did, PHOTO, value, null, rkey)).uri;
+}
+
+export async function createAlbum(agent, did, title, description) {
+  const value = { title: title.trim() || "Untitled gallery", createdAt: new Date().toISOString() };
+  if (description?.trim()) value.description = description.trim();
+  return (await writeHypo(agent, did, ALBUM, value)).uri;
+}
+
+export async function createEntry(agent, did, { blob, alt, aspectRatio }) {
+  const value = { image: normalizeBlobRef(blob), createdAt: new Date().toISOString() };
+  if (alt) value.alt = alt.slice(0, 10000);
+  if (aspectRatio) value.aspectRatio = aspectRatio;
+  return (await writeHypo(agent, did, PHOTO, value)).uri;
+}
+
 // load one gallery plus its ordered photos and any exif records.
 export async function getGalleryDetail(agent, did, galleryUri, { refresh = true } = {}) {
   // Fetch independent collections together, retaining the CIDs for subsequent swaps.
-  const [galleries, galleryItems, exifRecords, photoRecords] = await listRecordCollections(
+  const [galleries, galleryItems, exifRecords, photoRecords] = await listPhotoCollections(
     agent,
     did,
     [COLLECTIONS.gallery, COLLECTIONS.galleryItem, COLLECTIONS.exif, COLLECTIONS.photo],
     { refresh },
   );
-  const gallery = galleries.find((record) => record.uri === galleryUri);
+  const standalone = [PHOTO, COLLECTIONS.photo].includes(collectionOf(galleryUri));
+  const gallery = standalone
+    ? photoRecords.find((r) => r.uri === galleryUri)
+    : galleries.find((record) => record.uri === galleryUri);
   if (!gallery) {
     if (!refresh) return getGalleryDetail(agent, did, galleryUri, { refresh: true });
     throw new Error("Gallery record is unavailable");
@@ -237,9 +329,11 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true 
   const rkey = recordRkey(galleryUri);
 
   // all gallery.item rows, then keep only the ones pointing at this gallery.
-  const items = galleryItems
-    .filter((r) => r.value.gallery === galleryUri)
-    .sort((a, b) => (a.value.position ?? 0) - (b.value.position ?? 0));
+  const items = standalone
+    ? [{ uri: galleryUri, cid: gallery.cid, value: { item: galleryUri, position: 0 } }]
+    : galleryItems
+        .filter((r) => r.value.gallery === galleryUri)
+        .sort((a, b) => (a.value.position ?? 0) - (b.value.position ?? 0));
 
   // index exif records by the photo uri they describe.
   const exifByPhoto = new Map();
@@ -255,7 +349,7 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true 
     const record = photosByUri.get(photoUri);
     // A photo record might be missing/deleted. Surface a placeholder.
     const photo = record
-      ? { uri: record.uri, cid: record.cid, value: record.value }
+      ? { ...record, uri: record.uri, cid: record.cid, value: record.value }
       : { uri: photoUri, cid: null, value: null, error: "Photo record is unavailable" };
 
     photos.push({
@@ -289,6 +383,14 @@ export function blobCid(blob) {
   }
 }
 
+async function imageBytes(agent, did, cid, blob) {
+  const owner = blob.sourceOwner;
+  if (!owner || owner === did) return repoClient(agent).getBlob({ did, cid });
+  const { resolvePds } = await import("./profile.js");
+  const { PublicRepoClient } = await import("@hypo/pds");
+  return new PublicRepoClient(await resolvePds(owner)).getBlob({ did: owner, cid });
+}
+
 // build an object url for a photo blob so it can be shown in an <img>.
 export async function blobUrl(agent, did, blob) {
   const cid = blobCid(blob);
@@ -297,7 +399,7 @@ export async function blobUrl(agent, did, blob) {
     return null;
   }
 
-  const bytes = await repoClient(agent).getBlob({ did, cid });
+  const bytes = await imageBytes(agent, did, cid, blob);
   const type = blob.mimeType || "image/jpeg";
 
   return URL.createObjectURL(new Blob([bytes], { type }));
@@ -308,7 +410,7 @@ export async function blobUrl(agent, did, blob) {
 export async function blobBytes(agent, did, blob) {
   const cid = blobCid(blob);
   if (!cid) return null;
-  const bytes = await repoClient(agent).getBlob({ did, cid });
+  const bytes = await imageBytes(agent, did, cid, blob);
   return { bytes, type: blob.mimeType || "image/jpeg" };
 }
 
@@ -433,6 +535,13 @@ export async function createPhoto(agent, did, { blob, alt, aspectRatio }) {
 }
 
 export async function addGalleryItem(agent, did, { gallery, item, position = 0 }) {
+  if (collectionOf(gallery) === ALBUM) {
+    const rkey = await entryKey({ source: gallery, selector: item });
+    return (
+      await writeHypo(agent, did, MEMBER, { gallery, item, position, createdAt: new Date().toISOString() }, null, rkey)
+    ).uri;
+  }
+  if (isEntry(item)) throw new Error("Choose a Hypo gallery for photos from multiple sources.");
   const value = canonicalizeAndValidateGrainRecord(COLLECTIONS.galleryItem, {
     gallery,
     item,
@@ -446,6 +555,8 @@ export async function addGalleryItem(agent, did, { gallery, item, position = 0 }
 
 // update a gallery.item's position (for reordering), preserving everything else.
 export async function setGalleryItemPosition(agent, did, item, position) {
+  if (collectionOf(item.uri) === MEMBER)
+    return (await writeHypo(agent, did, MEMBER, { ...item.value, position }, item)).cid;
   const value = canonicalizeAndValidateGrainRecord(COLLECTIONS.galleryItem, { ...item.value, position });
   const operation = outbox.enqueuePut(did, {
     uri: item.uri,
@@ -464,6 +575,10 @@ export async function saveGallery(agent, did, gallery, { title, description }) {
     updatedAt: new Date().toISOString(),
   };
 
+  if (collectionOf(gallery.uri) === ALBUM) {
+    if (!value.description) delete value.description;
+    return { ...gallery, ...(await writeHypo(agent, did, ALBUM, value, gallery)) };
+  }
   if (value.description === undefined) {
     delete value.description;
   }
@@ -479,11 +594,16 @@ export async function saveGallery(agent, did, gallery, { title, description }) {
 }
 
 // update a photo's alt text, preserving the image blob and everything else.
-export async function savePhotoAlt(agent, did, photo, alt) {
+export async function savePhotoAlt(agent, did, photo, alt, caption = undefined) {
   if (!photo.value) {
     throw new Error("photo record is missing; cannot edit alt text");
   }
 
+  if (isEntry(photo.uri)) {
+    const record = storedEntry({ ...photo.value, alt, updatedAt: new Date().toISOString() });
+    if (caption !== undefined) record.caption = caption;
+    return (await writeHypo(agent, did, PHOTO, record, photo, recordRkey(photo.uri))).cid;
+  }
   let value = { ...photo.value, photo: normalizeBlobRef(photo.value.photo) };
 
   if (alt?.trim()) {
@@ -512,6 +632,12 @@ export async function replacePhoto(agent, did, photo, { blob, aspectRatio }) {
     throw new Error("blob is required to replace a photo");
   }
 
+  if (isEntry(photo.uri)) {
+    const record = storedEntry({ ...photo.value, image: normalizeBlobRef(blob), updatedAt: new Date().toISOString() });
+    if (aspectRatio) record.aspectRatio = aspectRatio;
+    else delete record.aspectRatio;
+    return displayEntry(await writeHypo(agent, did, PHOTO, record, photo, recordRkey(photo.uri)));
+  }
   let value = { ...photo.value, photo: normalizeBlobRef(blob) };
 
   if (aspectRatio) {
@@ -533,6 +659,10 @@ export async function replacePhoto(agent, did, photo, { blob, aspectRatio }) {
 // update an existing exif record (same rkey) or create one if none exists.
 export async function saveExif(agent, did, photoUri, existingExif, form) {
   const createdAt = existingExif?.value?.createdAt;
+  if (isEntry(photoUri)) {
+    const record = formToExifValue(form, photoUri, createdAt);
+    return writeHypo(agent, did, EXIF, record, existingExif, recordRkey(photoUri));
+  }
   const value = canonicalizeAndValidateGrainRecord(COLLECTIONS.exif, formToExifValue(form, photoUri, createdAt));
 
   if (existingExif) {

@@ -14,13 +14,17 @@ export function createPhotoInspector(
   entries: InspectorPhoto[],
   icon: (name: string, size?: number) => Node,
 ) {
+  let standaloneMode = false;
   let active: InspectorPhoto | undefined;
   let returnPosition = { left: 0, top: 0 };
   const compact = () => window.matchMedia("(max-width: 899px)").matches;
   const title = el("h2", { id: "photo-inspector-title", tabindex: "-1" });
   const previous = iconButton(icon("chevronLeft", 20), "Previous photo", () => move(-1));
   const next = iconButton(icon("chevronRight", 20), "Next photo", () => move(1));
-  const closeButton = iconButton(icon("x", 20), "Back to photos", () => close());
+  const closeButton = iconButton(icon("x", 20), "Back to photos", () => {
+    if (standaloneMode) document.getElementById("back")?.click();
+    else close();
+  });
   const node = el(
     "aside",
     {
@@ -151,8 +155,9 @@ export function createPhotoInspector(
     if (active) open(active, false);
   });
   photos.addEventListener("navigate-photo", (event) => move((event as CustomEvent<number>).detail));
-  function showSinglePhoto() {
-    if (entries.length === 1 && !compact()) open(entries[0], false);
+  function showSinglePhoto(standalone = false) {
+    standaloneMode = standalone;
+    if (entries.length === 1 && (standalone || !compact())) open(entries[0], false);
   }
   return { node, close, move, showSinglePhoto, dispose: () => resize?.disconnect() };
 }

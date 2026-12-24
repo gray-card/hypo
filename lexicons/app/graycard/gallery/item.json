@@ -1,0 +1,37 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.gallery.item",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Membership of a Hypo or Grain image in a Hypo gallery.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["gallery", "item", "position", "createdAt"],
+        "properties": {
+          "gallery": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "item": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

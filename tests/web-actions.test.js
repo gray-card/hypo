@@ -155,7 +155,7 @@ describe("web action boundaries", () => {
 
     expect(share).toHaveBeenCalledWith({
       title: "My graycard setup",
-      url: "https://hypo.graycard.app/profile/alice.test",
+      url: "https://hypo.graycard.app/?profile=alice.test",
     });
     expect(toast).toHaveBeenCalledWith("Link copied", "ok");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
