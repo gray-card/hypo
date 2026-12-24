@@ -65,9 +65,13 @@ test("a photographer without Grain edits a nested image and posts process notes 
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
   await page.locator('[data-browser="sources"]').click();
+  await expect(page.locator(".photo-tile").filter({ hasText: "Frost" })).toBeVisible();
+  await expect(page.getByLabel("Browse my records")).toHaveCount(0);
+  await page.getByText("Find photos by link", { exact: true }).click();
   await page.getByLabel("Publication link").fill(source.uri);
   await page.getByRole("button", { name: "Find photos" }).click();
-  await page.locator(".photo-tile").filter({ hasText: "Frost" }).click();
+  await page.locator(".photo-link-search .photo-tile").filter({ hasText: "Frost" }).click();
+  await page.getByRole("button", { name: "Add and edit" }).click();
   await expect(page.locator("#photo-inspector").getByLabel("Alt text")).toHaveValue("Frost");
   expect((await records(request, entry))[0].value.target.selector).toBe("/assets/0/original");
   await page
@@ -98,7 +102,11 @@ test("a photographer without Grain edits a nested image and posts process notes 
 
 test("two images in a post have independent edits, mixed galleries and a public viewer", async ({ page, request }) => {
   const { seed, image, blob } = await fixture(request);
-  await seed("social.grain.photo", { photo: blob, alt: "Third photo" });
+  await seed("social.grain.photo", {
+    photo: blob,
+    alt: "Third photo",
+    caption: "A long view across the river toward the far shore, with a boathouse and a stand of trees on the bank.",
+  });
   const original = await seed(post, {
     text: "Waterfront",
     embed: {
@@ -130,13 +138,26 @@ test("two images in a post have independent edits, mixed galleries and a public 
   const tab = (name) => page.locator('[data-browser="' + name + '"]').click();
   const tile = (label) => page.locator(".photo-tile").filter({ hasText: label });
   for (const label of ["First view", "Second view"]) {
-    await tab("sources");
-    await page.getByRole("button", { name: "Browse", exact: true }).click();
+    if (label === "Second view") {
+      await tab("sources");
+      await expect(tile("First view")).toHaveCount(0);
+    } else {
+      await expect(page.getByRole("button", { name: "Upload photo", exact: true }).locator("svg")).toBeVisible();
+      await page.getByLabel("Photo source", { exact: true }).selectOption("Bluesky");
+      await expect(tile("Third photo")).toHaveCount(0);
+      await tile(label).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    }
     await expect(tile(label)).toBeVisible();
     expect(await records(request, entry)).toHaveLength(label === "First view" ? 0 : 1);
     await tile(label).click();
+    await page.getByRole("button", { name: "Add and edit" }).click();
     const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
     await expect(fields.getByLabel("Alt text")).toHaveValue(label);
+    for (const name of ["Add workflow", "Scene graph", "Replace image"]) {
+      await expect(fields.getByRole("button", { name, exact: true }).locator("svg")).toBeVisible();
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (label === "First view") {
       await fields.getByLabel("Alt text").fill("Riverbank");
       await fields.locator("summary", { hasText: "Exposure and EXIF" }).click();
@@ -219,11 +240,26 @@ test("two images in a post have independent edits, mixed galleries and a public 
   }
   await page.goto("/?profile=alice.test");
   await expect(page.locator(".teaser")).toHaveCount(3);
+  if (page.viewportSize().width < 500) await page.setViewportSize({ width: 320, height: 680 });
+  const sections = page.locator(".profile-options");
+  await sections.locator("summary").click();
+  const gear = sections.getByRole("button", { name: "Gear" });
+  const refine = sections.getByRole("button", { name: "Refine" });
+  await expect(gear).toBeVisible();
+  expect((await gear.boundingBox()).y).toBeCloseTo((await refine.boundingBox()).y, 0);
+  await gear.click();
+  await expect(gear).toHaveAttribute("aria-pressed", "false");
+  await gear.click();
+  await sections.locator("summary").click();
   await page.locator(".teaser").filter({ hasText: "Mixed sources" }).click();
   const viewer = page.getByRole("dialog", { name: "Mixed sources" });
   await expect(viewer.locator("img")).toHaveAttribute("alt", "Riverbank");
   await viewer.getByRole("button", { name: "Next photo" }).click();
   await expect(viewer.locator("img")).toHaveAttribute("alt", "Third photo");
+  const grain = viewer.getByRole("link", { name: "Grain" });
+  await expect(grain).toHaveCSS("white-space", "nowrap");
+  await expect(grain).toBeInViewport();
+  expect(await viewer.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
   await expect(page.locator("body")).toHaveJSProperty(

@@ -83,6 +83,10 @@
   border: none;
   background: none;
 }
+.gallery-row .cov-badge:is(.full, .partial) {
+  padding: 2px 7px;
+  line-height: 1.4;
+}
 .g-id {
   margin-top: 6px;
 }

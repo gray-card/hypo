@@ -460,7 +460,7 @@ export async function spaces(ctx) {
     el("div", { class: "photo-actions" }, [group, openGroup]),
   ]);
   const files = el("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  const upload = button("Upload to space", () => files.click());
+  const upload = iconButton(icon("upload", 20), "Upload to space", () => files.click());
   files.onchange = () => {
     if (files.files.length) compose({ ...ctx, refresh: show }, [], list.value, [...files.files]);
     files.value = "";

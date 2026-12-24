@@ -75,6 +75,7 @@ function createAgent(pdsOrigin) {
     com: {
       atproto: {
         repo: {
+          describeRepo: query("com.atproto.repo.describeRepo"),
           listRecords: query("com.atproto.repo.listRecords"),
           getRecord: query("com.atproto.repo.getRecord"),
           createRecord: procedure("com.atproto.repo.createRecord"),

@@ -217,11 +217,18 @@ export function normalizeRecordView(record) {
 
 // list the user's photos, newest first (for linking film frames to photos by AT-URI).
 export async function getPhotos(agent, did, { refresh = true } = {}) {
-  const [records] = await listPhotoCollections(agent, did, [COLLECTIONS.photo], { refresh });
-  const groups = photoGroups(records, await listRecords(agent, did, NS.photo.identity));
-  return groups.photos
-    .map((r) => ({ uri: r.uri, cid: r.cid, value: r.value }))
+  return (await getPhotoLibrary(agent, did, { refresh })).photos;
+}
+
+// Retain the original records for discovery, including copies hidden by identity links.
+export async function getPhotoLibrary(agent, did, { refresh = true } = {}) {
+  const [records, identities] = await listPhotoCollections(agent, did, [COLLECTIONS.photo, NS.photo.identity], {
+    refresh,
+  });
+  const photos = photoGroups(records, identities)
+    .photos.map((r) => ({ uri: r.uri, cid: r.cid, value: r.value }))
     .sort((a, b) => (b.value.createdAt || "").localeCompare(a.value.createdAt || ""));
+  return { photos, records, identities };
 }
 
 // list the user's galleries, newest first.

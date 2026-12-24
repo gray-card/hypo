@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { NS } from "@hypo/lexicon/namespaces";
 import { checkPost, facets, planPosts, renderPost, spaceClient } from "../src/publishing.js";
+import { createDiscovery, additions } from "../src/photoDiscovery.js";
 import { publicationImages } from "../src/externalPhotos.js";
 import {
   linkedEntries,
@@ -182,5 +183,70 @@ describe("publishing", () => {
     expect(fetchHandler.mock.calls[2][0]).toContain("cursor=next");
     await expect(client.write(space, did, [])).rejects.toThrow("403");
     expect(fetchHandler.mock.calls.every(([path]) => path.startsWith("/xrpc/com.atproto.space."))).toBe(true);
+  });
+});
+
+describe("personal photo discovery", () => {
+  it("skips administrative collections, text-only pages, previews and foreign posts", async () => {
+    const post = "app.bsky.feed.post";
+    const work = "org.example.portfolio.work";
+    const client = {
+      describe: async () => ({
+        collections: [
+          post,
+          work,
+          "app.bsky.feed.like",
+          "social.grain.gallery",
+          "app.graycard.catalog.cameraType",
+          "app.bsky.actor.profile",
+        ],
+      }),
+      list: vi.fn(async ({ collection, cursor }) => {
+        const uri = "at://" + did + "/" + collection + "/one";
+        if (collection === work) return { records: [{ uri, cid: "rev", value: { thumbnail: blob, original: blob } }] };
+        if (!cursor) return { records: [{ uri, cid: "rev", value: { text: "Hello" } }], cursor: "older" };
+        const value = { embed: { $type: "app.bsky.embed.images", images: [{ image: blob, alt: "Pier" }] } };
+        return {
+          records: [
+            { uri, cid: "rev", value },
+            { uri: uri.replace(did, "did:plc:foreign"), cid: "rev", value },
+          ],
+        };
+      }),
+    };
+    const discovery = createDiscovery(client, did);
+    await Promise.all([discovery.initial(), discovery.initial()]);
+    expect(client.list).toHaveBeenCalledTimes(3);
+    const photos = [...discovery.photos.values()];
+    expect(photos.map((p) => p.value.target.selector).sort()).toEqual(["/embed/images/0/image", "/original"]);
+    expect(discovery.hasMore()).toBe(false);
+    expect(
+      additions(
+        { records: [photos[0]], identities: [{ value: { primary: photos[0].uri, alternate: photos[1].uri } }] },
+        photos,
+      ),
+    ).toEqual([]);
+  });
+  it("bounds requests for sparse accounts and can continue after a source fails", async () => {
+    let page = 0;
+    const discovery = createDiscovery(
+      {
+        describe: async () => ({ collections: ["app.zeens.post", "org.example.photo"] }),
+        list: async ({ collection }) => {
+          if (collection === "org.example.photo") throw new Error("Unavailable");
+          return ++page <= 5
+            ? { records: [], cursor: String(page) }
+            : { records: [{ uri: "at://" + did + "/app.zeens.post/older", cid: "rev", value: { image: blob } }] };
+        },
+      },
+      did,
+    );
+    await discovery.initial();
+    expect(page).toBe(5);
+    expect(discovery.incomplete).toBe(true);
+    expect(discovery.hasMore("Zeens")).toBe(true);
+    await discovery.more("Zeens");
+    expect(discovery.photos.size).toBe(1);
+    expect(discovery.hasMore()).toBe(false);
   });
 });

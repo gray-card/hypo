@@ -1398,15 +1398,7 @@ function focusWorkflowBuilder(): void {
 
 function photoWorkflowSummary(wf: WorkflowRun, store: EditorStore): HTMLElement {
   if (!wf?.stages?.length) {
-    return el(
-      "button",
-      {
-        type: "button",
-        class: "workflow-empty-link mono small",
-        onclick: focusWorkflowBuilder,
-      },
-      "No workflow · Add one",
-    );
+    return iconButton(icon("workflow", 20), "Add workflow", focusWorkflowBuilder);
   }
   const states = workflowStageProgress(wf, store);
   const completed = states.filter((state) => state.complete).length;
@@ -2199,6 +2191,50 @@ function mountPhotoFields(
     refreshSaveBar();
   };
 
+  let workflowButton = wfSummary;
+  if (wfSummary instanceof HTMLDetailsElement) {
+    wfSummary.dataset.photoSection = "workflow";
+    workflowButton = iconButton(icon("workflow", 20), "Workflow", () => {
+      wfSummary.open = !wfSummary.open;
+    });
+    workflowButton.setAttribute("aria-expanded", String(wfSummary.open));
+    wfSummary.addEventListener("toggle", () => workflowButton.setAttribute("aria-expanded", String(wfSummary.open)));
+  }
+  const actions = el("div", { class: "photo-toolbar", role: "group", "aria-label": "Photo actions" }, [
+    workflowButton,
+    iconButton(icon("scene", 20), "Scene graph", async () => {
+      const { openSceneEditor } = await import("./sceneEditor.js");
+      return openSceneEditor(
+        ctx,
+        { ...p.photo, idx },
+        {
+          // Object detection lives inside the scene-graph modal now (next to Edit).
+          // It writes only the scene graph; alt text has its own Generate button.
+          onAnalyze: p.photo?.value
+            ? async (onProgress?: (message: string) => void) => {
+                const cfg = getVisionConfig();
+                if (!cfg?.apiKey) {
+                  toast("Connect an image-analysis provider first (Settings → Image analysis).", "info", 5000);
+                  return null;
+                }
+                const { analyzePhoto, writeSceneGraph } = await import("../vision.js");
+                const raw = await analyzePhoto(ctx.agent, ctx.did, p.photo.value.photo, cfg, { onProgress });
+                onProgress?.("Looking up types on Wikidata…");
+                const result = await openGroundingModal(raw); // confirm/pick Wikidata groundings, or keep as text
+                if (!result) return null;
+                onProgress?.("Saving scene graph to your PDS…");
+                await writeSceneGraph(ctx.agent, ctx.did, p.photo.uri, result);
+                ctx.store = await refreshStore(); // keep the card's indicators fresh, in place
+                return result;
+              }
+            : null,
+        },
+      );
+    }),
+    p.photo?.value ? iconButton(icon("replace", 20), "Replace image", () => fileIn.click()) : null,
+    isAdvanced() ? iconButton(icon("code", 20), "Inspect", () => openInspector(p.photo)) : null,
+    fileIn,
+  ]);
   const fieldNodes = [
     el("details", { class: "form-disclosure", "data-photo-section": "gear" }, [
       el("summary", {}, "Capture and gear"),
@@ -2340,59 +2376,6 @@ function mountPhotoFields(
       el("summary", {}, "Exposure and EXIF"),
       exifGrid,
     ]),
-    el("div", { class: "row wrap subtle-actions" }, [
-      p.photo?.value
-        ? el(
-            "button",
-            {
-              class: "ghost small-btn",
-              title: "Swap the image file; gallery ID and linked records stay the same",
-              onclick: () => fileIn.click(),
-            },
-            "Replace image",
-          )
-        : null,
-      el(
-        "button",
-        {
-          class: "ghost small-btn",
-          onclick: async () => {
-            const { openSceneEditor } = await import("./sceneEditor.js");
-            return openSceneEditor(
-              ctx,
-              { ...p.photo, idx },
-              {
-                // Object detection lives inside the scene-graph modal now (next to Edit).
-                // It writes only the scene graph; alt text has its own Generate button.
-                onAnalyze: p.photo?.value
-                  ? async (onProgress?: (message: string) => void) => {
-                      const cfg = getVisionConfig();
-                      if (!cfg?.apiKey) {
-                        toast("Connect an image-analysis provider first (Settings → Image analysis).", "info", 5000);
-                        return null;
-                      }
-                      const { analyzePhoto, writeSceneGraph } = await import("../vision.js");
-                      const raw = await analyzePhoto(ctx.agent, ctx.did, p.photo.value.photo, cfg, { onProgress });
-                      onProgress?.("Looking up types on Wikidata…");
-                      const result = await openGroundingModal(raw); // confirm/pick Wikidata groundings, or keep as text
-                      if (!result) return null;
-                      onProgress?.("Saving scene graph to your PDS…");
-                      await writeSceneGraph(ctx.agent, ctx.did, p.photo.uri, result);
-                      ctx.store = await refreshStore(); // keep the card's indicators fresh, in place
-                      return result;
-                    }
-                  : null,
-              },
-            );
-          },
-        },
-        "Scene graph",
-      ),
-      isAdvanced()
-        ? el("button", { class: "ghost small-btn", onclick: () => openInspector(p.photo) }, "Inspect")
-        : null,
-      fileIn,
-    ]),
     el(
       "button",
       {
@@ -2412,19 +2395,8 @@ function mountPhotoFields(
   const altField = altArea.closest(".field")!;
   fields.prepend(lazyThumb(ctx.agent, ctx.did, p.photo?.value?.photo, "inspector-preview", photoName), altField);
   if (caption) altField.after(el("label", { class: "field" }, ["Caption", caption]));
-  const workflow = el("details", { class: "form-disclosure", "data-photo-section": "workflow" }, [
-    el("summary", {}, "Workflow"),
-    wfSummary,
-  ]);
-  const actions = [...fields.children].find((child) => child.classList.contains("subtle-actions"));
-  fields.insertBefore(workflow, actions || fields.querySelector(".photo-save"));
-  if (actions) {
-    const more = el("details", { class: "form-disclosure", "data-photo-section": "actions" }, [
-      el("summary", {}, "More photo actions"),
-    ]);
-    actions.before(more);
-    more.append(actions);
-  }
+  fields.prepend(actions);
+  if (wfSummary instanceof HTMLDetailsElement) actions.after(wfSummary);
   const saveFields = ctl.save;
   ctl.save = async () => {
     try {

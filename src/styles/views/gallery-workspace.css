@@ -435,3 +435,39 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 .has-inspector .photo-edit-hint {
   display: none;
 }
+
+.photo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+.photo-toolbar .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+.photo-toolbar .icon-btn[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.photo-fields .photo-workflow-summary:not([open]) {
+  display: none;
+}
+.gallery-header > h1.view-title {
+  padding-inline-start: 48px;
+}
+.gallery-header a {
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  #editor-view :is(.row, .photo-tools, .section-head, .inspector-heading) {
+    flex-wrap: wrap;
+  }
+  #editor-view button:not(.icon-btn) {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+}

@@ -241,22 +241,6 @@
 .photo-workflow-stages .failed .workflow-stage-state {
   color: var(--danger);
 }
-.workflow-empty-link {
-  appearance: none;
-  display: inline-flex;
-  margin-top: 4px;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 3px;
-}
-.workflow-empty-link:hover {
-  color: var(--accent);
-}
-
 .roll-chip.has-workflow {
   white-space: normal;
   overflow: visible;
