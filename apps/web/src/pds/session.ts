@@ -1,7 +1,9 @@
 import { $ } from "@hypo/ui";
 import { createSessionAgent, loadBrowserOAuthClient } from "@hypo/pds/session";
 
-const CLIENT_METADATA_URL = "https://hypo.graycard.app/client-metadata.json";
+import { siteOrigin } from "../site.ts";
+
+const CLIENT_METADATA_URL = siteOrigin + "/client-metadata.json";
 const HANDLE_RESOLVER = "https://bsky.social";
 const TYPEAHEAD_ENDPOINT = "https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead";
 const E2E_SCOPE = "repo:* e2e";

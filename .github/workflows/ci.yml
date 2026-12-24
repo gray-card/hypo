@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_call:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
   workflow_dispatch:
 
@@ -187,6 +187,9 @@ jobs:
         run: npm run size
       - name: Check Lighthouse performance budget
         run: npm run lighthouse
+      - name: Validate the staging site and OAuth metadata
+        if: github.ref == 'refs/heads/staging' || github.base_ref == 'staging'
+        run: npm run build:staging
       - name: Assemble the release site
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow == 'CI'
         run: |
