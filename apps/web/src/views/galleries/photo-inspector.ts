@@ -73,10 +73,14 @@ export function createPhotoInspector(
       sections(entry).forEach((detail) => {
         detail.open = expanded.has(detail.dataset.photoSection);
       });
+      const previousActions = node.querySelector(".inspector-heading .photo-toolbar");
+      if (previousActions) active.fields.prepend(previousActions);
       active.fields.hidden = true;
       active.card.classList.remove("photo-focused");
       active.control.setAttribute("aria-expanded", "false");
     }
+    const actions = entry.fields.querySelector(".photo-toolbar");
+    if (actions) closeButton.before(actions);
     active = entry;
     node.hidden = false;
     photos.parentElement?.classList.add("has-inspector");
@@ -101,6 +105,8 @@ export function createPhotoInspector(
     node.hidden = true;
     photos.parentElement?.classList.remove("has-inspector");
     if (prior) {
+      const actions = node.querySelector(".inspector-heading .photo-toolbar");
+      if (actions) prior.fields.prepend(actions);
       prior.fields.hidden = true;
       prior.card.classList.remove("photo-focused");
       prior.control.setAttribute("aria-expanded", "false");

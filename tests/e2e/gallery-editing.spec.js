@@ -420,7 +420,7 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
 });
 
 test("contact sheet and inspector fit the viewport", async ({ page }) => {
-  await expect(page).toHaveScreenshot("gallery-contact-sheet.png");
+  await expect.soft(page).toHaveScreenshot("gallery-contact-sheet.png");
   const mobile = page.viewportSize().width < 720;
   if (mobile) {
     const current = page.locator('#bottom-nav [aria-current="page"]');
@@ -510,7 +510,7 @@ for (const theme of ["dark", "light"]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     await page.locator("#gallery-list .gallery-row").filter({ hasText: "Contact sheet" }).click();
-    if (theme === "light") await expect(page).toHaveScreenshot("gallery-contact-sheet-light.png");
+    if (theme === "light") await expect.soft(page).toHaveScreenshot("gallery-contact-sheet-light.png");
     await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
     const fields = page.locator(".photo-fields:not([hidden])");
     if (theme === "light") {
@@ -593,7 +593,7 @@ test("gallery panels respect shared density and remain contained at phone, table
   }
 });
 
-test("photo captions, optional badges, and EXIF values keep aligned rows after editing", async ({ page }) => {
+test("image-only grid stays aligned after editing and list view retains metadata", async ({ page }) => {
   await page.getByRole("button", { name: "Edit Third frame", exact: true }).click();
   const fields = page.locator(".photo-fields:not([hidden])");
   await fields
@@ -607,26 +607,18 @@ test("photo captions, optional badges, and EXIF values keep aligned rows after e
   await expect(page.locator(".save-bar")).toBeHidden();
   await page.getByRole("button", { name: "Back to photos", exact: true }).click();
   const checkAlignment = async () => {
-    const geometry = await page.locator("#photos .photo-card").evaluateAll((cards) =>
-      cards.map((card) => ({
-        readoutOffset:
-          card.querySelector(".photo-readout").getBoundingClientRect().top - card.getBoundingClientRect().top,
-        captionHeight: card.querySelector(".photo-caption").getBoundingClientRect().height,
+    const cards = page.locator("#photos .photo-card");
+    await expect(page.locator("#photos .photo-meta:visible")).toHaveCount(0);
+    const sizes = await cards.evaluateAll((nodes) =>
+      nodes.map((card) => ({
+        height: card.querySelector(".thumb").getBoundingClientRect().height,
         overflow: card.scrollWidth - card.clientWidth,
-        readoutHeight: card.querySelector(".exif-readout").getBoundingClientRect().height,
-        readoutOverflow:
-          card.querySelector(".exif-readout").scrollWidth - card.querySelector(".exif-readout").clientWidth,
       })),
     );
-    // Compare raw CSS pixels: rounding each offset first can put subpixel
-    // differences on opposite sides of an integer boundary in WebKit.
-    for (const dimension of ["readoutOffset", "captionHeight", "readoutHeight"]) {
-      const sizes = geometry.map((card) => card[dimension]);
-      expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
-    }
-    for (const card of geometry) {
-      expect(card.overflow).toBeLessThanOrEqual(1);
-      expect(card.readoutOverflow).toBeLessThanOrEqual(1);
+    for (const { height, overflow } of sizes) {
+      expect(height).toBeGreaterThan(0);
+      expect(Math.abs(height - sizes[0].height)).toBeLessThanOrEqual(1);
+      expect(overflow).toBeLessThanOrEqual(1);
     }
   };
   await checkAlignment();
@@ -692,7 +684,7 @@ test("gallery covers are square and a single photo opens for editing on desktop"
   await expect(editor).toBeHidden();
   await expect(sheet).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   expect((await card.boundingBox()).width).toBeCloseTo((await sheet.boundingBox()).width, 0);
-  await card.locator(".photo-caption").click();
+  await card.locator(".thumb").click();
   await expect(editor).toBeVisible();
   await editor.locator('[data-photo-section="gear"] > summary').click();
   await editor.locator('[data-photo-section="exif"] > summary').click();
@@ -708,4 +700,24 @@ test("gallery covers are square and a single photo opens for editing on desktop"
   await expect(card.locator(".exif-readout")).toBeHidden();
   await card.locator(".photo-caption").click();
   await expect(editor).toBeVisible();
+});
+
+test("share and build a workflow for the active photo without losing its draft", async ({ page }) => {
+  await page.getByRole("button", { name: "Edit Third frame", exact: true }).click();
+  const editor = page.locator("#photo-inspector");
+  await expect(editor.locator(".photo-publications")).toContainText("Grain");
+  await editor.getByLabel("Alt text").fill("Evening");
+  await editor.locator('[data-photo-section="exif"] > summary').click();
+  await editor.getByLabel("Aperture", { exact: true }).fill("8");
+  await editor.getByRole("button", { name: "Share photo" }).click();
+  const post = page.getByRole("dialog", { name: "Share photo" });
+  await post.getByRole("button", { name: "Bluesky", exact: true }).click();
+  await post.getByLabel("Liquid template").fill("{{ alt }} at f/{{ aperture }}");
+  await expect(post.locator(".post-preview")).toContainText("Evening at f/8");
+  await post.getByRole("button", { name: "Close composer" }).click();
+  await editor.getByRole("button", { name: "Add workflow" }).click();
+  const builder = page.getByRole("dialog", { name: "Workflow builder" });
+  await expect(builder.getByRole("button", { name: "Save for photo #3" })).toBeVisible();
+  await builder.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(editor.getByLabel("Alt text")).toHaveValue("Evening");
 });

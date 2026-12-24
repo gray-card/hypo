@@ -109,8 +109,39 @@ describe("capture times", () => {
     expect(ui.pending()).toBeUndefined();
     date.value = "";
     date.dispatchEvent(new Event("input"));
+    // The chosen shoot and roll still constrain each other after clearing the date.
+    expect(roll.options).toHaveLength(2);
+    expect(shoot.options).toHaveLength(2);
+    ui.rollControls.querySelector("button")!.click();
+    ui.shootControls.querySelector("button")!.click();
     expect(roll.options).toHaveLength(5);
     expect(shoot.options).toHaveLength(4);
     expect(ui.links.querySelector("select")).toBeTruthy();
+  });
+});
+
+import { photoSuggestions, shotExif } from "../apps/web/src/views/galleries/metadata-matches.ts";
+import { rollReason } from "../apps/web/src/views/library/session-matches.ts";
+describe("metadata suggestions", () => {
+  it("matches without a timestamp and rules out conflicting gear or a frame linked elsewhere", () => {
+    const v = { roll: "r1", frameNumber: 4, shotAtIso: 400, aperture: "f/8", shutterSpeed: "1/125s" };
+    expect(shotExif(v)).toMatchObject({ iSO: "400", fNumber: "8", exposureTime: "1/125", dateTimeOriginal: "" });
+    const choices = photoSuggestions(
+      "",
+      rolls,
+      shoots,
+      [rec("right", v), rec("wrong", { ...v, camera: "other" }), rec("used", { ...v, photo: "taken" })],
+      { photo: "free", roll: "r1", frame: "4", shoot: "" },
+      { iso: "400", aperture: "8", shutter: "0.008", cameras: ["cam"] },
+    );
+    expect(choices.results.map((r) => r.shot.uri)).toEqual(["right"]);
+  });
+  it("uses photographic milestones, not record creation dates", () => {
+    expect(rollReason("development", rolls[3], time, "")).toBe("");
+    expect(rollReason("shoot", rolls[0], time, time)).toBe("Loaded during shoot");
+    expect(rollReason("digitization", rec("film", { developedAt: "2026-01-12" }), time, "")).toBe("");
+    expect(rollReason("digitization", rec("film", { developedAt: "2026-01-05" }), time, "")).toBe(
+      "Developed 2026-01-05",
+    );
   });
 });

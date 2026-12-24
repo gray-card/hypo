@@ -4,7 +4,7 @@ import { icon } from "./icons.js";
 import { lazyThumb } from "./lazy.js";
 import { lookupPublication } from "../externalPhotos.js";
 import { additions, discoveryFor } from "../photoDiscovery.js";
-import { ALBUM, MEMBER, sourceName, isEntry, displayEntry } from "../photoCatalog.js";
+import { ALBUM, MEMBER, sourceName, catalogLabels, displayEntry } from "../photoCatalog.js";
 import { addGalleryItem, createAlbum, createEntry, getPhotoLibrary, keepPublication, listRecords } from "../grain.js";
 import "../styles/views/photos.css";
 
@@ -12,11 +12,11 @@ const action = (label, onclick) => el("button", { class: "small-btn", type: "but
 const option = (value, label) => el("option", { value }, label);
 const statusNode = () => el("p", { class: "muted small", role: "status" });
 function tile(image, label, description, onclick) {
-  return el("button", { type: "button", class: "photo-tile", onclick }, [
-    image,
-    el("strong", {}, label),
-    description ? el("span", { class: "muted small" }, description) : null,
-  ]);
+  return el(
+    "button",
+    { type: "button", class: "photo-tile", "aria-label": [label, description].filter(Boolean).join(" · "), onclick },
+    [image],
+  );
 }
 
 export async function openBrowser(ctx) {
@@ -29,6 +29,7 @@ export async function openBrowser(ctx) {
   const grid = el("div", { class: "photo-catalog" });
   const selection = new Set();
   let library,
+    labels,
     discovery,
     finding = false,
     candidates = [],
@@ -42,7 +43,35 @@ export async function openBrowser(ctx) {
     render();
   });
   const refresh = iconButton(icon("refresh"), "Refresh photos", () => load(true));
-  const upload = iconButton(icon("upload", 20), "Upload photo", () => file.click());
+  const upload = iconButton(icon("plus", 20), "Add or share photos", () => {
+    const choose = (name, run) =>
+      action(name, () => {
+        dialog.close();
+        run();
+      });
+    const dialog = openModal(
+      "Add or share photos",
+      [
+        el("div", { class: "photo-choices" }, [
+          choose("Post photos from this device", () => postFiles.click()),
+          choose("Post photos from my library", () => {
+            selecting = true;
+            render();
+          }),
+          choose("Write a post without photos", async () => (await import("./composer.js")).compose(ctx, [])),
+          choose("Upload photo to my Hypo profile", () => file.click()),
+        ]),
+      ],
+      null,
+      { hideSave: true },
+    );
+  });
+  const postFiles = el("input", { type: "file", multiple: true, accept: "image/*", hidden: true });
+  postFiles.onchange = async () => {
+    const files = Array.from(postFiles.files);
+    postFiles.value = "";
+    if (files.length) (await import("./composer.js")).compose(ctx, [], null, files);
+  };
   const file = el("input", { type: "file", accept: "image/*", hidden: true });
   file.onchange = async () => {
     const image = file.files[0];
@@ -79,18 +108,33 @@ export async function openBrowser(ctx) {
   let moreLocal = false;
   ctx.refreshPhotos = () => load(true);
   const selected = () => {
-    const byUri = new Map(photos.map((p) => [p.uri, p]));
+    const byUri = new Map([...photos, ...candidates].map((p) => [p.uri, p]));
     return [...selection].map((uri) => byUri.get(uri)).filter(Boolean);
   };
   const compose = async () => (await import("./composer.js")).compose(ctx, selected());
-  const match = async () => (await import("./matches.js")).review(ctx, photos, selected());
-  const share = iconButton(icon("share"), "New post", compose);
+  const match = async () => {
+    if (!library) return;
+    const current = discovery;
+    const collect = async (root, status) => {
+      await current.initial();
+      while (root.isConnected && current === discovery && current.hasMore()) {
+        status.textContent = "Checking older posts… " + current.photos.size + " images found";
+        await current.more();
+      }
+      if (current !== discovery) return [];
+      updateSources();
+      render();
+      return [...photos, ...candidates];
+    };
+    return (await import("./matches.js")).review(ctx, collect, selected(), library, (p) => labels(p), current);
+  };
+
   const duplicates = iconButton(icon("link"), "Review duplicate photos", match);
-  const origin = (p) => sourceName(isEntry(p.uri) ? p.value.target?.source : p.uri);
+
   const header = el(
     "div",
     { class: "photo-actions" },
-    sources ? [search, provider, refresh] : [search, provider, select, refresh, share, duplicates, upload, file],
+    sources ? [search, provider, refresh] : [search, provider, select, refresh, duplicates, upload, file, postFiles],
   );
   panel.replaceChildren(header, tools, status, grid, more);
   if (sources) {
@@ -105,11 +149,16 @@ export async function openBrowser(ctx) {
   }
   function confirmPhoto(image) {
     const { photo } = displayEntry({ value: image }).value;
-    openModal(
-      "Add photo from " + sourceName(image.target.source) + "?",
+    const source = displayEntry({ value: image, publication: image });
+    const dialog = openModal(
+      "Posted on " + sourceName(image.target.source),
       [
         lazyThumb(agent, did, photo, "publication-preview", image.alt),
-        el("p", {}, "This adds a public link to the photo on your Hypo profile. The original stays unchanged."),
+        action("Share photo", async () => {
+          dialog.close();
+          (await import("./composer.js")).compose(ctx, [source]);
+        }),
+        el("p", {}, "Add and edit creates a public link on your Hypo profile. The original stays unchanged."),
       ],
       async () => {
         const uri = await keepPublication(agent, did, image);
@@ -120,18 +169,25 @@ export async function openBrowser(ctx) {
   }
   function updateSources() {
     candidates = additions(library, discovery.photos.values());
+    labels = catalogLabels(library, candidates, did, ctx.accounts?.list());
     const previous = provider.value;
-    const names = [...new Set((sources ? candidates : [...photos, ...candidates]).map(origin))].sort();
+    const names = [
+      ...new Set((sources ? candidates : [...photos, ...candidates]).flatMap((p) => labels(p).services)),
+    ].sort();
     provider.replaceChildren(option("", "All sources"), ...names.map((n) => option(n, n)));
-    if (names.length > 1 && names.includes(previous)) provider.value = previous;
+    if (names.includes(previous)) provider.value = previous;
     provider.hidden = names.length < 2;
   }
   function updateTools() {
     select.setAttribute("aria-pressed", String(selecting));
     tools.replaceChildren();
+    if (selecting && !selection.size)
+      tools.append(el("span", { class: "small muted" }, "Choose photos to post, link or add to a gallery."));
     if (selection.size)
       tools.append(
-        action("Add to gallery (" + selection.size + ")", () => chooseGallery(ctx, selection, tools, status)),
+        ...(!selected().some((p) => p.publication)
+          ? [action("Add to gallery (" + selection.size + ")", () => chooseGallery(ctx, selection, tools, status))]
+          : []),
         action("Post selected", compose),
       );
     if (selection.size >= 2) tools.append(action("Link copies", match));
@@ -141,18 +197,28 @@ export async function openBrowser(ctx) {
     const term = search.value.trim().toLowerCase();
     const all = sources
       ? candidates
-      : selecting
-        ? photos
-        : [...photos, ...candidates].sort((a, b) =>
-            String(b.value.createdAt || "").localeCompare(String(a.value.createdAt || "")),
-          );
+      : [...photos, ...candidates].sort((a, b) =>
+          String(b.value.createdAt || "").localeCompare(String(a.value.createdAt || "")),
+        );
     const rows = all.filter(
       (p) =>
-        (!provider.value || provider.value === origin(p)) &&
-        (!term || [p.value.alt, p.value.caption, p.value.target?.source, p.uri].join(" ").toLowerCase().includes(term)),
+        (!provider.value || labels(p).services.includes(provider.value)) &&
+        (!term ||
+          [
+            labels(p).title,
+            ...labels(p).galleries,
+            ...labels(p).services,
+            p.value.alt,
+            p.value.caption,
+            p.value.target?.source,
+            p.uri,
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(term)),
     );
     moreLocal = limit < rows.length;
-    more.hidden = !moreLocal && (selecting || !discovery?.hasMore(provider.value));
+    more.hidden = !moreLocal && !discovery?.hasMore(provider.value);
     more.disabled = finding;
     status.textContent = finding
       ? "Finding photos from other apps…"
@@ -171,14 +237,14 @@ export async function openBrowser(ctx) {
                   : "Upload a photo or find one by link in Sources.";
     grid.replaceChildren(
       ...rows.slice(0, limit).map((p) => {
-        const { photo, alt, caption } = p.value;
+        const { photo, alt } = p.value;
         const image = photo
           ? lazyThumb(agent, did, photo, "catalog-thumb", alt || "")
           : el("span", { class: "catalog-thumb" }, "Image unavailable");
-        const description = p.publication ? origin(p) + " · Add to Hypo" : alt || caption ? origin(p) : "";
-        const button = tile(image, alt || caption || origin(p), description, () => {
-          if (p.publication) return confirmPhoto(p.publication);
-          if (!selecting) return navigate(p.uri);
+        const { title, services } = labels(p);
+        const description = "Posted on " + services.join(", ") + (p.publication ? " · Add to Hypo" : "");
+        const button = tile(image, title, description, () => {
+          if (!selecting) return p.publication ? confirmPhoto(p.publication) : navigate(p.uri);
           if (!selection.delete(p.uri)) selection.add(p.uri);
           updateTools();
           button.setAttribute("aria-pressed", String(selection.has(p.uri)));
@@ -202,7 +268,7 @@ export async function openBrowser(ctx) {
       discovery = discoveryFor(agent, did, force);
       finding = true;
       const scan = discovery.initial();
-      const next = await getPhotoLibrary(agent, did, { refresh: force });
+      const next = await getPhotoLibrary(agent, did, { refresh: force, includeTitles: true });
       if (request !== revision || !panel.isConnected) return;
       library = next;
       photos = library.photos;

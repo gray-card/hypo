@@ -310,12 +310,6 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   }
 }
 
-/* Reserve two caption lines; optional coverage badges follow the readout so
-   neither a missing badge nor a longer caption shifts the EXIF baseline. */
-#photos.grid-mode .photo-caption {
-  line-height: 1.55;
-  height: 3.1em;
-}
 #photos .photo-meta {
   word-break: normal;
   overflow-wrap: anywhere;
@@ -373,8 +367,8 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   flex: 1;
   padding: var(--space-2);
 }
-#photos.grid-mode .photo-card:only-child .exif-readout {
-  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+#photos .photo-card .exif-readout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-inline: 12px;
   background: transparent;
   text-shadow: none;
@@ -403,21 +397,6 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   }
   .has-inspector #photos.grid-mode .photo-card:only-child .photo-meta > div:first-child {
     display: none;
-  }
-}
-@container (min-width: 540px) {
-  #photos.grid-mode .photo-card:only-child .photo-head {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-  }
-  #photos.grid-mode .photo-card:only-child .thumb {
-    flex: 0 0 160px;
-    aspect-ratio: 1;
-  }
-  #photos.grid-mode .photo-card:only-child .thumb img {
-    height: 100%;
-    object-fit: cover;
   }
 }
 @media (min-width: 900px) and (min-height: 600px) {
@@ -470,4 +449,109 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
     white-space: normal;
     overflow-wrap: break-word;
   }
+}
+
+#photos .photo-readout {
+  container-type: inline-size;
+}
+@container (min-width: 19rem) {
+  #photos .photo-card .exif-readout {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding-inline: 0;
+  }
+}
+.photo-inspector {
+  container-type: inline-size;
+}
+.inspector-heading {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.inspector-heading .photo-toolbar {
+  margin: 0;
+  gap: 0;
+}
+@media (min-width: 900px) {
+  .inspector-heading .icon-btn {
+    width: 36px;
+    height: 38px;
+    min-width: 36px;
+    min-height: 38px;
+  }
+}
+@container (max-width: 23rem) {
+  .inspector-heading .photo-toolbar {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-evenly;
+  }
+}
+@media (max-width: 899px) {
+  .inspector-heading .photo-toolbar {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-evenly;
+  }
+}
+
+.photo-publications {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+  margin-block: 0 12px;
+}
+.photo-publications a {
+  color: var(--accent);
+}
+.gear-with-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+.gear-with-add > .field {
+  margin: 0;
+}
+.photo-fields .gear-source:empty {
+  display: none;
+}
+.photo-fields .gear-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 6px;
+}
+.photo-fields .gear-shortcuts .icon-btn,
+.gear-with-add > .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+.workflow-dialog {
+  width: min(44rem, 100%);
+  max-width: 100%;
+}
+.workflow-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.workflow-form > * {
+  min-width: 0;
+  margin: 0;
+}
+.workflow-form button {
+  white-space: normal;
+  height: auto;
+}
+.gallery-header > h1.view-title {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+}
+#photos.grid-mode .photo-meta {
+  display: none;
 }

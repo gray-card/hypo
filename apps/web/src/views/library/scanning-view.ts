@@ -1,3 +1,4 @@
+import { suggestSessionRolls } from "./session-matches.ts";
 import { assertConsumableLifecycle } from "@hypo/domain";
 import { checkList, dateTimeRange, el, field, openModal, toast } from "@hypo/ui";
 import { createCatalogSelect, createInstanceSelect } from "./maintenance-selectors.ts";
@@ -221,6 +222,7 @@ export function openScanSession(
   };
   unknownTime.addEventListener("change", updateTimeState);
   updateTimeState();
+  suggestSessionRolls("digitization", rolls, rollList, timing, { unknown: unknownTime });
   const notesInput = el("textarea", { rows: "3", placeholder: "Optional scan notes" }, value.notes || "");
   const title = starting
     ? "Start digitization"

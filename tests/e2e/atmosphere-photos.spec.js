@@ -65,12 +65,12 @@ test("a photographer without Grain edits a nested image and posts process notes 
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
   await page.locator('[data-browser="sources"]').click();
-  await expect(page.locator(".photo-tile").filter({ hasText: "Frost" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Frost/ })).toBeVisible();
   await expect(page.getByLabel("Browse my records")).toHaveCount(0);
   await page.getByText("Find photos by link", { exact: true }).click();
   await page.getByLabel("Publication link").fill(source.uri);
   await page.getByRole("button", { name: "Find photos" }).click();
-  await page.locator(".photo-link-search .photo-tile").filter({ hasText: "Frost" }).click();
+  await page.locator(".photo-link-search").getByRole("button", { name: /Frost/ }).click();
   await page.getByRole("button", { name: "Add and edit" }).click();
   await expect(page.locator("#photo-inspector").getByLabel("Alt text")).toHaveValue("Frost");
   expect((await records(request, entry))[0].value.target.selector).toBe("/assets/0/original");
@@ -78,7 +78,8 @@ test("a photographer without Grain edits a nested image and posts process notes 
     .getByRole("button", { name: /Back to (library )?photos/ })
     .first()
     .click();
-  await page.getByRole("button", { name: "New post", exact: true }).click();
+  await page.getByRole("button", { name: "Add or share photos", exact: true }).click();
+  await page.getByRole("button", { name: "Write a post without photos" }).click();
   const composer = page.locator(".composer");
   await composer.getByLabel("Filter metadata records").fill("darktable");
   await composer.getByLabel("Add process or shoot").selectOption({ index: 1 });
@@ -139,13 +140,13 @@ test("two images in a post have independent edits, mixed galleries and a public 
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
   const tab = (name) => page.locator('[data-browser="' + name + '"]').click();
-  const tile = (label) => page.locator(".photo-tile").filter({ hasText: label });
+  const tile = (label) => page.locator(".photo-tile").and(page.getByRole("button", { name: new RegExp(label) }));
   for (const label of ["First view", "Second view"]) {
     if (label === "Second view") {
       await tab("sources");
       await expect(tile("First view")).toHaveCount(0);
     } else {
-      await expect(page.getByRole("button", { name: "Upload photo", exact: true }).locator("svg")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add or share photos", exact: true }).locator("svg")).toBeVisible();
       await page.getByLabel("Photo source", { exact: true }).selectOption("Bluesky");
       await expect(tile("Third photo")).toHaveCount(0);
       await tile(label).click();
@@ -158,7 +159,9 @@ test("two images in a post have independent edits, mixed galleries and a public 
     const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
     await expect(fields.getByLabel("Alt text")).toHaveValue(label);
     for (const name of ["Add workflow", "Scene graph", "Replace image"]) {
-      await expect(fields.getByRole("button", { name, exact: true }).locator("svg")).toBeVisible();
+      await expect(
+        page.locator("#photo-inspector").getByRole("button", { name, exact: true }).locator("svg"),
+      ).toBeVisible();
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (label === "First view") {
@@ -228,16 +231,7 @@ test("two images in a post have independent edits, mixed galleries and a public 
   await page.getByRole("button", { name: "Review duplicate photos" }).click();
   await page.getByText("Linked copies", { exact: true }).click();
   for (let count = 2; count <= 3; count++) {
-    const manual = page
-      .locator(".composer details .row")
-      .filter({ hasText: "original" })
-      .or(
-        page
-          .locator(".composer details .row")
-          .filter({ hasNotText: "app.bsky.feed.post" })
-          .filter({ hasNotText: "app.zeens.post" })
-          .filter({ hasNotText: "social.grain.photo" }),
-      );
+    const manual = page.locator('.composer details .row[data-alternate*="app.graycard.photo.entry"]');
     await manual.first().getByRole("button", { name: "Unlink" }).click();
     await expect(page.locator(".photo-tile")).toHaveCount(count);
   }
@@ -407,9 +401,9 @@ test("one photo can be posted to separate accounts and a failed account retried 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
-  await page.getByRole("button", { name: "Select photos", exact: true }).click();
-  await page.locator(".photo-tile").filter({ hasText: "Lake at dusk" }).click();
-  await page.getByRole("button", { name: "Post selected" }).click();
+  await page.getByRole("button", { name: /Lake at dusk/ }).click();
+  await expect(page.locator("#photo-inspector .photo-publications")).toContainText("Grain");
+  await page.getByRole("button", { name: "Share photo" }).click();
   const editor = page.locator(".composer");
   for (const service of ["Grain", "Bluesky"]) await editor.getByRole("button", { name: service, exact: true }).click();
   await editor.getByLabel("Grain gallery title").fill("Dusk");
@@ -427,7 +421,9 @@ test("one photo can be posted to separate accounts and a failed account retried 
   await expect(handle).toHaveAttribute("aria-expanded", "false");
   await editor.getByRole("button", { name: "Sign in", exact: true }).click();
   const bluesky = editor.getByRole("group", { name: "Post to Bluesky as" });
-  await bluesky.getByRole("button", { name: "@photo.test" }).click();
+  await bluesky.getByRole("button", { name: "All accounts" }).click();
+  for (const handle of ["@alice.test", "@photo.test"])
+    await expect(bluesky.getByRole("button", { name: handle })).toHaveAttribute("aria-pressed", "true");
   await bluesky.getByRole("button", { name: "@alice.test" }).click();
   await bluesky.getByRole("button", { name: "Use by default" }).click();
   await expect(editor.getByLabel("Bluesky text")).toHaveValue("Last light");
@@ -467,9 +463,17 @@ test("one photo can be posted to separate accounts and a failed account retried 
     params: { repo: "did:plc:photo", collection: post },
   });
   expect((await second.json()).records[0].value.text).toContain("Last light");
+  await page.getByRole("button", { name: "Close composer" }).click();
+  await expect(page.locator(".photo-publications")).toContainText("Bluesky");
   await page.reload();
-  await expect(page.locator(".photo-tile").filter({ hasText: "Lake at dusk" })).toBeVisible();
-  await page.getByRole("button", { name: "New post", exact: true }).click();
+  await expect(page.locator(".photo-publications")).toContainText("Bluesky");
+  await page
+    .getByRole("button", { name: /Back to (library )?photos/ })
+    .first()
+    .click();
+  await expect(page.getByRole("button", { name: /Lake at dusk|Dusk/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Add or share photos", exact: true }).click();
+  await page.getByRole("button", { name: "Write a post without photos" }).click();
   await editor.getByRole("button", { name: "Bluesky", exact: true }).click();
   await expect(bluesky.getByRole("button", { name: "@photo.test" })).toHaveAttribute("aria-pressed", "true");
   await expect(bluesky.getByRole("button", { name: "@alice.test" })).toHaveAttribute("aria-pressed", "false");
@@ -521,7 +525,7 @@ test("guided setup can start with photos, preview metadata and remember differen
   await guide.getByRole("button", { name: "Review" }).click();
   await expect(guide.locator(".wizard-post-summary").filter({ hasText: "Bluesky" })).toContainText("@photo.test");
   await guide.getByRole("button", { name: "Open photos" }).click();
-  await expect(page.getByRole("button", { name: "New post", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add or share photos", exact: true })).toBeVisible();
   expect(await records(request, post)).toHaveLength(0);
 });
 
@@ -553,4 +557,55 @@ test("a photographer can set up a digital library without film gear or publishin
   await expect(guide.locator(".wizard-choice input:checked")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(guide).toHaveCount(0);
+});
+
+test("account suggestions float and a Grain photo can be matched to an unsaved Bluesky image", async ({
+  page,
+  request,
+}) => {
+  const { seed, blob } = await fixture(request);
+  const grain = await seed("social.grain.photo", { photo: blob, alt: "" });
+  const gallery = await seed("social.grain.gallery", { title: "Ford" });
+  await seed("social.grain.gallery.item", { gallery: gallery.uri, item: grain.uri, position: 0 });
+  await seed(post, {
+    text: "Truck",
+    embed: { $type: "app.bsky.embed.images", images: [{ image: blob, alt: "Ford grille" }] },
+  });
+  await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.locator("#account-btn:visible, #bottom-account:visible").first().click();
+  await page.getByRole("menuitem", { name: "Accounts" }).click();
+  const dialog = page.getByRole("dialog", { name: "Accounts" });
+  await dialog.getByRole("button", { name: "Add another account" }).click();
+  await page.route("**/app.bsky.actor.searchActorsTypeahead**", (r) =>
+    r.fulfill({ json: { actors: [{ handle: "photo.test" }] } }),
+  );
+  const input = dialog.getByRole("combobox", { name: "Account handle" });
+  await input.focus();
+  const before = await dialog.boundingBox();
+  await input.fill("pho");
+  const option = dialog.getByRole("option", { name: "photo.test" });
+  await expect(option).toBeVisible();
+  expect((await dialog.boundingBox()).height).toBeCloseTo(before.height, 0);
+  await option.click();
+  await expect(input).toHaveValue("photo.test");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.locator('nav[aria-label="Primary"]:visible [data-section="galleries"]').click();
+  await expect(page.locator(".photo-tile")).toHaveCount(2);
+  const ford = page.getByRole("button", { name: /Ford · Posted on Grain/ });
+  await expect(ford).toBeVisible();
+  await expect(ford).toHaveText("");
+  await page.getByRole("button", { name: "Review duplicate photos" }).click();
+  const pair = page.locator(".match-pair");
+  await expect(pair).toContainText("Bluesky");
+  await expect(pair).toContainText("Grain");
+  expect(await records(request, entry)).toHaveLength(0);
+  await pair.getByRole("button", { name: "Link these photos" }).click();
+  await expect(page.locator(".photo-tile")).toHaveCount(1);
+  await ford.click();
+  await expect(page.locator(".photo-publications")).toContainText("Grain");
+  await expect(page.locator(".photo-publications")).toContainText("Bluesky");
 });

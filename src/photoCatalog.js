@@ -147,3 +147,82 @@ export function groupedItems(items, root) {
       return true;
     });
 }
+
+// Presentation is separate from the editable record. A gallery title is never
+// copied into alt text, and publication links are not descriptions.
+export const photoOrigin = (p) => sourceName(p.value.target?.source || p.uri);
+// Keep cross-account receipts on this device. Publishing an identity record
+// across DIDs would reveal an association the photographer may keep private.
+const receiptKey = (owner) => "hypo:posted:" + owner;
+function receipts(owner) {
+  try {
+    return JSON.parse(localStorage.getItem(receiptKey(owner)) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+export function rememberPosts(owner, photos, account, services) {
+  if (owner === account) return;
+  const saved = receipts(owner);
+  for (const { uri } of photos) {
+    if (!uri) continue;
+    saved[uri] ??= {};
+    saved[uri][account] = [...new Set([...(saved[uri][account] || []), ...services])];
+  }
+  try {
+    localStorage.setItem(receiptKey(owner), JSON.stringify(saved));
+  } catch {
+    /* storage is optional */
+  }
+}
+export function catalogLabels(
+  { records, identities, galleries = [], members = [] },
+  candidates = [],
+  owner = "",
+  accounts = [],
+) {
+  const all = [...records, ...candidates];
+  const { root } = photoGroups(all, identities);
+  const galleryNames = new Map(galleries.map((g) => [g.uri, g.value.title?.trim()]));
+  const counts = new Map(),
+    titles = new Map(),
+    singles = new Map(),
+    posts = new Map();
+  const labels = new Map(accounts.map((a) => [a.did, a.label]));
+  const local = receipts(owner);
+  for (const { value: m } of members) counts.set(m.gallery, (counts.get(m.gallery) || 0) + 1);
+  for (const { value: m } of members) {
+    const title = galleryNames.get(m.gallery);
+    if (!title) continue;
+    const id = root(m.item);
+    if (!titles.has(id)) titles.set(id, new Set());
+    titles.get(id).add(title);
+    if (counts.get(m.gallery) === 1 && !singles.has(id)) singles.set(id, title);
+  }
+  function add(uri, source, service = sourceName(source), did = source?.split("/")[2]) {
+    const id = root(uri);
+    if (!posts.has(id)) posts.set(id, new Map());
+    const key = service + "|" + did;
+    if (source || !posts.get(id).has(key)) posts.get(id).set(key, { service, source, account: labels.get(did) });
+  }
+  for (const p of all) {
+    add(p.uri, p.value.target?.source || p.uri);
+    for (const [did, services] of Object.entries(local[p.uri] || {})) {
+      if (labels.has(did) && Array.isArray(services)) for (const service of services) add(p.uri, null, service, did);
+    }
+  }
+  for (const { value: v } of identities) if (v.publication) add(v.primary, v.publication);
+  return (p) => {
+    const id = root(p.uri);
+    const names = [...(titles.get(id) || [])];
+    const title =
+      p.value.title?.trim() ||
+      singles.get(id) ||
+      p.value.alt?.trim() ||
+      p.value.caption?.trim() ||
+      names[0] ||
+      "Untitled photo";
+    const destinations = [...(posts.get(id)?.values() || [])];
+    return { title, galleries: names, destinations, services: [...new Set(destinations.map((d) => d.service))] };
+  };
+}

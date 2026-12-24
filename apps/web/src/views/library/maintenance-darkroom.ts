@@ -1,3 +1,4 @@
+import { suggestSessionRolls } from "./session-matches.ts";
 import { assertConsumableLifecycle } from "@hypo/domain";
 import { checkList, dateTimeRange, el, field, openModal, toast } from "@hypo/ui";
 import {
@@ -497,10 +498,12 @@ export function openManualDevelopment(
     el("option", { value: "all" }, "All rolls"),
   ]);
   if (existing || options.initial) rollScope.value = "all";
+  const rollByUri = new Map(rolls.map((r) => [r.uri, r]));
+  suggestSessionRolls("development", rolls, rollList, timing);
   const filterRolls = () => {
     const query = rollSearch.value.trim().toLocaleLowerCase();
-    rollList.node.querySelectorAll<HTMLElement>(".check-row").forEach((row, index) => {
-      const roll = rolls[index];
+    rollList.node.querySelectorAll<HTMLElement>(".check-row").forEach((row) => {
+      const roll = rollByUri.get(row.querySelector("input")!.value);
       const ready = !DEVELOPED_OR_LATER.has(String(roll?.value.status || ""));
       const selected = Boolean(row.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked);
       const inScope = rollScope.value === "all" || ready || selected;

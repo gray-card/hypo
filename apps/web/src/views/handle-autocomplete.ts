@@ -9,6 +9,23 @@ export function installHandleAutocomplete(
   input.setAttribute("aria-controls", list.id);
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "false");
+  // A scrollable dialog would clip an absolutely positioned list. Float
+  // above its scrollport, keeping the combobox and options in the same DOM.
+  const floating = list.hasAttribute("popover");
+  const topLayer = floating && typeof list.showPopover === "function";
+  let tracking: AbortController | undefined;
+  function position() {
+    const rect = input.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop ?? 0;
+    const below = top + (viewport?.height ?? window.innerHeight) - rect.bottom - 10;
+    const above = rect.top - top - 10;
+    const flip = below < 160 && above > below;
+    list.style.maxHeight = Math.min(260, Math.max(0, flip ? above : below)) + "px";
+    list.style.left = rect.left + "px";
+    list.style.width = rect.width + "px";
+    list.style.top = (flip ? rect.top - list.offsetHeight - 5 : rect.bottom + 5) + "px";
+  }
   let items: Array<string | { handle: string }> = [];
   let index = -1;
   let debounce: ReturnType<typeof setTimeout> | undefined;
@@ -20,6 +37,9 @@ export function installHandleAutocomplete(
     abort?.abort();
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
+    tracking?.abort();
+    tracking = undefined;
+    if (topLayer && list.matches(":popover-open")) list.hidePopover();
     list.classList.add("hidden");
     list.replaceChildren();
     index = -1;
@@ -47,6 +67,18 @@ export function installHandleAutocomplete(
     );
     list.classList.toggle("hidden", !items.length);
     input.setAttribute("aria-expanded", String(!!items.length));
+    if (topLayer && items.length && list.isConnected) {
+      if (!tracking) {
+        tracking = new AbortController();
+        const options = { signal: tracking.signal, capture: true };
+        window.addEventListener("scroll", position, options);
+        window.addEventListener("resize", position, options);
+        window.visualViewport?.addEventListener("resize", position, options);
+        window.visualViewport?.addEventListener("scroll", position, options);
+        list.showPopover();
+      }
+      position();
+    }
     if (index >= 0) {
       const current = list.children[index];
       input.setAttribute("aria-activedescendant", current.id);

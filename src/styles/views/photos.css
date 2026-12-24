@@ -134,3 +134,13 @@
   height: 100%;
   object-fit: contain;
 }
+
+.photo-choices {
+  display: grid;
+  gap: 8px;
+}
+.photo-choices button {
+  min-height: 44px;
+  text-align: start;
+  white-space: normal;
+}

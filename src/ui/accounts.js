@@ -16,7 +16,12 @@ export function addAccountForm(accounts, added, signal) {
   });
   const submit = el("button", { type: "submit", class: "small-btn" }, "Sign in");
   const status = el("div", { role: "status", class: "small muted" });
-  const list = el("ul", { class: "handle-suggestions hidden", role: "listbox", id: "handles-" + crypto.randomUUID() });
+  const list = el("ul", {
+    class: "handle-suggestions hidden",
+    popover: "manual",
+    role: "listbox",
+    id: "handles-" + crypto.randomUUID(),
+  });
   const hide = installHandleAutocomplete(input, list);
   const start = el("button", { type: "button", class: "add-account-btn" }, [icon("plus"), "Add another account"]);
   const cancel = iconButton(icon("x"), "Cancel adding account", () => reset());
@@ -172,6 +177,23 @@ export function accountChoice(accounts, owner, provider, label, change, setup = 
     if (missing)
       node.append(
         el("p", { class: "missing-account muted small" }, "A saved account is signed out. Choose where to post."),
+      );
+    if (people.length > 1)
+      node.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ghost small-btn",
+            onclick: () => {
+              for (const person of people) selected.add(person.did);
+              remember.textContent = "Use by default";
+              render();
+              change();
+            },
+          },
+          "All accounts",
+        ),
       );
     if (!setup && (people.length > 1 || missing)) node.append(remember);
     remember.disabled = !selected.size;

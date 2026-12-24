@@ -1,5 +1,5 @@
 import { el, field } from "@hypo/ui";
-import { captureMatches } from "../capture-time.ts";
+import { photoSuggestions, type PhotoHints } from "./metadata-matches.ts";
 import type { LibraryRecord } from "../library/maintenance-types.ts";
 
 interface CaptureOptions {
@@ -12,6 +12,8 @@ interface CaptureOptions {
   shots: readonly LibraryRecord[];
   photo: string;
   markDirty: () => void;
+  hints?: () => PhotoHints;
+  applyShot?: (shot: LibraryRecord) => void;
 }
 
 // Keep the original option nodes for inherited gear, copy-from-previous, and manual overrides.
@@ -22,21 +24,22 @@ function suggestedSelect(select: HTMLSelectElement, noun: string) {
   const note = el("span", { class: "muted small" });
   const controls = el("div", { class: "capture-options" }, [note, toggle]);
   let expanded = false;
-  let matches = new Set<string>();
+  let matches = { ids: new Set<string>(), reason: "" };
   function replace(list: HTMLOptionElement[]) {
     const value = select.value;
     select.replaceChildren(...list);
     select.value = value;
   }
-  function render(ids: Set<string>) {
-    matches = ids;
+  function render(match: typeof matches) {
+    matches = match;
+    const { ids, reason } = match;
     const relevant = options.filter(
       (option) => !option.value || ids.has(option.value) || option.value === select.value,
     );
     const count = options.filter((option) => ids.has(option.value)).length;
     controls.hidden = !count;
     toggle.hidden = relevant.length === options.length;
-    note.textContent = count + (count === 1 ? " match by date" : " matches by date");
+    note.textContent = count + (count === 1 ? " match by " : " matches by ") + reason;
     toggle.textContent = expanded ? "Show matches" : "Show all " + noun;
     replace(expanded || !count ? options : relevant);
   }
@@ -67,12 +70,14 @@ export function captureSuggestions(options: CaptureOptions) {
   function choose(shot: LibraryRecord) {
     restore();
     setSelection(roll, shot.value.roll);
+    restore();
     setSelection(shoot, shot.value.shoot);
     const number = shot.value.frameNumber;
     if (number > 0) {
       frame.value = String(number);
       frame.dispatchEvent(new Event("input", { bubbles: true }));
     }
+    options.applyShot?.(shot);
     if (!shot.value.photo) {
       pending = shot;
       options.markDirty();
@@ -80,9 +85,21 @@ export function captureSuggestions(options: CaptureOptions) {
     render();
   }
   function render() {
-    const { nearby, rollIds, shootIds } = captureMatches(date.value, rolls, shoots, shots);
-    rollChoices.render(rollIds);
-    shootChoices.render(shootIds);
+    const {
+      roll: rollMatches,
+      shoot: shootMatches,
+      available,
+      results,
+    } = photoSuggestions(
+      date.value,
+      rolls,
+      shoots,
+      shots,
+      { roll: roll.value, shoot: shoot.value, frame: frame.value, photo },
+      options.hints?.() || {},
+    );
+    rollChoices.render(rollMatches);
+    shootChoices.render(shootMatches);
     links.replaceChildren();
     if (pending) {
       links.append(
@@ -102,16 +119,8 @@ export function captureSuggestions(options: CaptureOptions) {
       );
       return;
     }
-    const available = shots.filter(
-      ({ value }) =>
-        (!value.photo || value.photo === photo) &&
-        (!roll.value || value.roll === roll.value) &&
-        (!shoot.value || !value.shoot || value.shoot === shoot.value),
-    );
-    const distances = new Map(nearby.map(({ shot, delta }) => [shot.uri, delta]));
-    const matches = available
-      .filter((shot) => distances.has(shot.uri))
-      .sort((a, b) => distances.get(a.uri)! - distances.get(b.uri)!);
+    const reasons = new Map(results.map((r) => [r.shot.uri, r.reason]));
+    const matches = results.map((r) => r.shot);
     const filtered = matches.length > 0 && !showAll;
     if (!available.length) return;
     if (!matches.length && !roll.value && !shoot.value && !showAll) {
@@ -136,14 +145,12 @@ export function captureSuggestions(options: CaptureOptions) {
     const picker = el("select", {}, [
       el("option", { value: "" }, filtered ? "Choose a matching shot" : "Choose a logged shot"),
       ...choices.map(({ uri, value }) => {
-        const delta = distances.get(uri);
         const parts = [
           value.frameNumber != null ? "Frame " + value.frameNumber : "Shot",
-          delta === 0 ? "Exact time" : delta != null ? Math.ceil(delta / 1000) + "s apart" : "",
+          reasons.get(uri),
           value.roll && rollChoices.labels.get(value.roll),
           value.shoot && shootChoices.labels.get(value.shoot),
           value.takenAt && new Date(value.takenAt).toLocaleString(),
-          value.photo === photo ? "Already linked" : "",
         ];
         return el("option", { value: uri }, parts.filter(Boolean).join(" · "));
       }),
@@ -163,7 +170,8 @@ export function captureSuggestions(options: CaptureOptions) {
       picker.value = choices[0].uri;
       picker.dispatchEvent(new Event("change"));
     }
-    links.append(field(filtered ? "Shots within 5 minutes" : "Logged shots", picker), use);
+    const label = results.every((r) => r.delta != null) ? "Shots within 5 minutes" : "Matching shots";
+    links.append(field(filtered ? label : "Logged shots", picker), use);
     if (matches.length && matches.length < available.length)
       links.append(
         el(
@@ -188,15 +196,14 @@ export function captureSuggestions(options: CaptureOptions) {
   date.addEventListener("input", reset);
   roll.addEventListener("change", reset);
   shoot.addEventListener("change", reset);
-  frame.addEventListener("input", () => {
-    if (pending) reset();
-  });
+  frame.addEventListener("input", reset);
   render();
   return {
     rollControls: rollChoices.controls,
     shootControls: shootChoices.controls,
     links,
     restore,
+    refresh: render,
     reset,
     pending: () => pending,
     check: () => {

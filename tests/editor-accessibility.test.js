@@ -213,6 +213,7 @@ describe("editor photo grid accessibility", () => {
       "Output",
     ]);
 
+    button("Workflow builder").click();
     const picker = document.querySelector('[aria-label="Stage to add to gallery workflow steps"]');
     picker.value = "develop";
     [...document.querySelectorAll("button")].find((button) => button.textContent === "Add step").click();
@@ -220,7 +221,7 @@ describe("editor photo grid accessibility", () => {
     expect(document.querySelectorAll('[aria-label="Gallery workflow steps in order"] .workflow-step')).toHaveLength(2);
     expect(document.querySelector('[aria-label="Move Develop, step 2, earlier"]')).not.toBeNull();
 
-    const results = await axe.run(document.querySelector('[data-editor-section="workflow-templates"]'), {
+    const results = await axe.run(document.querySelector(".workflow-dialog"), {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
       rules: { "color-contrast": { enabled: false } },
     });
@@ -250,6 +251,7 @@ describe("editor photo grid accessibility", () => {
       },
     ];
     await openGallery(GALLERY);
+    button("Workflow builder").click();
     const template = [...document.querySelectorAll("select")].find((select) =>
       [...select.options].some((option) => option.textContent === "Print editions"),
     );
@@ -471,10 +473,10 @@ it("protects pending edits before opening gear creation", async () => {
   openPhoto(0);
   const fields = document.querySelector(".photo-fields");
   edit(fields.querySelector("textarea"), "A pending description");
-  button("+ Camera", fields).click();
+  button("Add camera", fields).click();
   expect(library.openAddGear).not.toHaveBeenCalled();
   expect(fields.querySelector("textarea").value).toBe("A pending description");
   await saveAllDirty();
-  button("+ Camera", fields).click();
+  button("Add camera", fields).click();
   expect(library.openAddGear).toHaveBeenCalledTimes(1);
 });

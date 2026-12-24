@@ -162,7 +162,7 @@ async function editorFeature() {
     const [editor, library] = await Promise.all([loadEditorModule(), loadLibraryModule()]);
     initializeLibrary(library);
     if (agent && did && editorContextDid !== did) {
-      editor.initEditor({ agent, did });
+      editor.initEditor({ agent, did, accounts: accountActions });
       editorContextDid = did;
     }
     return editor;

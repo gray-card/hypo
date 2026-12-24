@@ -20,17 +20,17 @@
   margin: 0;
 }
 .account-form {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
 }
-.account-form .handle-suggestions {
-  position: static;
-  grid-column: 1 / -1;
-  grid-row: 2;
-  box-shadow: none;
-  max-height: min(30dvh, 250px);
+.account-form .handle-suggestions:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  color: var(--text);
 }
 .account-form .handle-option {
   overflow-wrap: anywhere;

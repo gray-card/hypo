@@ -1,3 +1,5 @@
+import { captureMatches, captureTime, shotDistance } from "../../apps/web/src/views/capture-time.ts";
+import { shotExif } from "../../apps/web/src/views/galleries/metadata-matches.ts";
 import { NS } from "@hypo/lexicon/namespaces";
 import { el, field, userFacingError } from "./dom.js";
 import { iconButton } from "../../apps/web/src/views/icon-button.ts";
@@ -7,7 +9,7 @@ import { spaceClient, platforms, templates, checkPost, renderPost, planPosts, su
 import { accountChoice, addAccountForm } from "./accounts.js";
 import { SPACE_TYPES } from "../oauthScope.js";
 import { TID } from "@atproto/common-web";
-import { PHOTO, ALBUM, EXIF, collectionOf } from "../photoCatalog.js";
+import { PHOTO, ALBUM, EXIF, collectionOf, rememberPosts } from "../photoCatalog.js";
 import { COLLECTIONS, listPhotoCollections, blobBytes, blobCid, exifToForm, formToExifValue } from "../grain.js";
 import { readLibraryStore } from "./library.js";
 import { fileToExifForm } from "../readExif.js";
@@ -61,13 +63,14 @@ function summarize(store, value) {
 }
 function metadata(store, photo, exif, selected) {
   const gallery = store.recordsByCollection[NS.gallery.item]?.find((r) => r.value.item === photo?.uri)?.value.gallery;
-  const capture = {
+  const capture = photo?.capture || {
     ...store.galleryDefaultsByGallery.get(gallery)?.value,
     ...store.photoCaptureByPhoto.get(photo?.uri)?.value,
   };
-  const shot = photo && store.instance.exposure?.find((r) => r.value.photo === photo.uri)?.value;
+  const shot = photo?.shot || (photo?.uri && store.instance.exposure?.find((r) => r.value.photo === photo.uri)?.value);
   const roll = store.byUri.get(capture.filmRoll || shot?.roll)?.item.value;
   const form = exifToForm(exif);
+  const logged = shotExif(shot || {});
   const process = { development: "", digitization: "", printing: "", processing: "" };
   const records = {};
   for (const record of selected) {
@@ -87,9 +90,9 @@ function metadata(store, photo, exif, selected) {
     camera: recordName(store, capture.camera || shot?.camera || roll?.camera) || join(form.make, form.model),
     lens: recordName(store, capture.lens || shot?.lens) || join(form.lensMake, form.lensModel),
     film: recordName(store, roll?.stock),
-    aperture: form.fNumber,
-    shutter: form.exposureTime,
-    iso: form.iSO,
+    aperture: form.fNumber || logged.fNumber,
+    shutter: form.exposureTime || logged.exposureTime,
+    iso: form.iSO || logged.iSO || roll?.shotAtIso || "",
     date: form.dateTimeOriginal || shot?.takenAt || "",
     focalLength: form.focalLengthIn35mmFormat,
     exif: form,
@@ -99,7 +102,7 @@ function metadata(store, photo, exif, selected) {
   };
 }
 
-function processChooser(store, photos, change) {
+function processChooser(store, photos, exposures, change) {
   const selected = new Set();
   const allowed = new Set([
     ...Object.values(NS.process),
@@ -111,18 +114,67 @@ function processChooser(store, photos, change) {
     ...Object.values(NS.instance),
   ]);
   const records = [...store.byUri.values()].map((v) => v.item).filter((r) => allowed.has(collectionOf(r.uri)));
-  const uris = new Set(photos.map((p) => p.uri));
-  const rolls = new Set(photos.map((p) => store.photoCaptureByPhoto?.get(p.uri)?.value.filmRoll).filter(Boolean));
-  const related = ({ value: v }) =>
-    uris.has(v.sourcePhoto) ||
-    v.photos?.some?.((p) => uris.has(p)) ||
-    rolls.has(v.filmRoll) ||
-    v.filmRolls?.some?.((r) => rolls.has(r));
-  records.sort(
-    (a, b) =>
-      Number(Boolean(related(b))) - Number(Boolean(related(a))) ||
-      (b.value.createdAt || "").localeCompare(a.value.createdAt || ""),
-  );
+  const uris = new Set(photos.map((p) => p.uri).filter(Boolean));
+  const direct = new Set(uris);
+  const rolls = new Set();
+  const gear = new Set();
+  const frames = new Map();
+  const dates = [];
+  const byTime = new Set();
+  for (const [i, photo] of photos.entries()) {
+    const { capture, shot, roll, date } = metadata(store, photo, exposures[i], []);
+    const filmRoll = capture.filmRoll || shot.roll;
+    if (filmRoll) {
+      rolls.add(filmRoll);
+      const number = capture.frameIndex || shot.frameNumber;
+      if (number) {
+        if (!frames.has(filmRoll)) frames.set(filmRoll, new Set());
+        frames.get(filmRoll).add(number);
+      }
+    }
+    for (const uri of [capture.shoot, shot.shoot, ...(shot.meterReadings || [])]) if (uri) direct.add(uri);
+    for (const uri of [
+      capture.camera,
+      shot.camera,
+      roll.camera,
+      capture.lens,
+      shot.lens,
+      capture.filmBack,
+      roll.filmBack,
+      roll.stock,
+      ...(capture.filters || []),
+    ])
+      if (uri) gear.add(uri);
+    const {
+      photo: time,
+      rollIds,
+      shootIds,
+    } = captureMatches(date, store.instance.filmRoll || [], store.shoots || [], []);
+    if (time) dates.push(time);
+    for (const id of [...rollIds, ...shootIds]) byTime.add(id);
+  }
+  const rank = ({ uri, value: v }) => {
+    if (direct.has(uri) || uris.has(v.photo) || uris.has(v.sourcePhoto) || v.photos?.some?.((p) => uris.has(p)))
+      return 4;
+    if (
+      rolls.has(uri) ||
+      v.filmRolls?.some?.((r) => rolls.has(r)) ||
+      v.rolls?.some?.((r) => rolls.has(r)) ||
+      (rolls.has(v.filmRoll) && (!v.frameNumber || frames.get(v.filmRoll)?.has(v.frameNumber))) ||
+      (v.frameNumber && frames.get(v.roll)?.has(v.frameNumber))
+    )
+      return 3;
+    if (gear.has(uri)) return 2;
+    if (
+      byTime.has(uri) ||
+      (!v.photo && v.takenAt && dates.some((t) => Number.isFinite(shotDistance(t, captureTime(v.takenAt)))))
+    )
+      return 1;
+    return 0;
+  };
+  const scores = new Map(records.map((r) => [r.uri, rank(r)]));
+  const eventDate = (v) => v.takenAt || v.startedAt || v.finishedAt || v.endedAt || v.loadedAt || "";
+  records.sort((a, b) => scores.get(b.uri) - scores.get(a.uri) || eventDate(b.value).localeCompare(eventDate(a.value)));
   const picker = el("select", { "aria-label": "Add process or shoot" });
   const search = el("input", {
     type: "search",
@@ -131,14 +183,15 @@ function processChooser(store, photos, change) {
   });
   const options = records.map((r) => {
     const kind = collectionOf(r.uri).split(".").pop();
-    const date = (r.value.startedAt || r.value.finishedAt || r.value.createdAt || "").slice(0, 10);
+    const date = eventDate(r.value).slice(0, 10);
     return {
       uri: r.uri,
       label: join(
-        related(r) ? "Linked ·" : "",
+        ["", "Time match ·", "Gear ·", "Same roll ·", "Linked ·"][scores.get(r.uri)],
         processTypes[kind] || kind,
         date,
-        summarize(store, r.value) || recordName(store, r.uri),
+        r.value.frameNumber && "Frame " + r.value.frameNumber,
+        summarize(store, r.value) || r.value.label || recordName(store, r.uri),
       ).slice(0, 140),
     };
   });
@@ -175,15 +228,16 @@ const error = (err) => userFacingError(err) || "Couldn’t complete that action.
 export async function compose(ctx, photos = [], space = null, files = []) {
   const { panel, agent, did, accounts } = ctx;
   const root = el("section", { class: "composer" });
-  const close = iconButton(icon("x"), "Close composer", () => root.remove());
+  const close =
+    ctx.dialog?.querySelector(".modal-actions button") || iconButton(icon("x"), "Close composer", () => root.remove());
   const status = el("p", { class: "small muted", role: "status" }, "Loading metadata…");
   panel.querySelector(".composer")?.remove();
   panel.prepend(root);
-  root.append(
-    el("div", { class: "row between" }, [el("h2", {}, space ? "Share in space" : "New post"), close]),
-    status,
-  );
-  root.scrollIntoView({ block: "start" });
+  if (!ctx.dialog) {
+    root.append(el("div", { class: "row between" }, [el("h2", {}, space ? "Share in space" : "New post"), close]));
+    root.scrollIntoView({ block: "start" });
+  }
+  root.append(status);
   try {
     await ctx.prepareLibrary?.();
     const [store, [exposures]] = await Promise.all([
@@ -201,7 +255,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
       if (Object.values(form).some(Boolean)) item.exif = formToExifValue(form);
       items.push(item);
     }
-    const exposuresByItem = items.map((item) => (item.file ? item.exif : exifByPhoto.get(item.uri)));
+    const exposuresByItem = items.map((item) => item.exif ?? exifByPhoto.get(item.uri));
     const alt = items.map((item, i) =>
       el("input", {
         type: "text",
@@ -227,7 +281,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
       { "aria-label": "Photo for metadata" },
       items.map((p, i) => option(String(i), p.file?.name || p.value.alt || "Photo " + (i + 1))),
     );
-    const picker = processChooser(store, photos, update);
+    const picker = processChooser(store, items, exposuresByItem, update);
     const templateKey = "hypo:post-templates:" + did;
     let custom = {};
     try {
@@ -241,7 +295,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
       { "aria-label": "Metadata format" },
       Object.keys(formats).map((k) => option(k, k)),
     );
-    preset.value = photos.length ? "Camera and lens" : "Process notes";
+    preset.value = items.length ? "Camera and lens" : "Process notes";
     const pattern = el(
       "textarea",
       { rows: 3, "aria-label": "Liquid template", maxlength: 4000 },
@@ -271,6 +325,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     const successes = new Set();
     const preparedPosts = new Map();
     const results = el("div", { role: "status", class: "publication-results" });
+    const summary = el("div", { class: "publication-summary small", "aria-live": "polite" });
     const destinationsByAccount = () => {
       const targets = new Map();
       for (const draft of drafts.values()) {
@@ -323,13 +378,23 @@ export async function compose(ctx, photos = [], space = null, files = []) {
               const images = [];
               for (const [i, file] of originals.entries()) {
                 const prepared = await prepareAndUploadPhoto(client, file);
-                images.push({ ...prepared, primary: items[i].uri, alt: descriptions[i], exif: exposuresByItem[i] });
+                images.push({
+                  ...prepared,
+                  primary: items[i].publication ? undefined : items[i].uri,
+                  alt: descriptions[i],
+                  exif: exposuresByItem[i],
+                });
               }
               // Retry with the exact same record keys if a response is lost.
               preparedPosts.set(target.did, await planPosts(target.did, target.posts, images, options));
             }
             await submitPosts(client, target.did, preparedPosts.get(target.did), space);
             successes.add(target.did);
+            if (!space) {
+              const services = target.posts.map((post) => platforms[post.provider]);
+              rememberPosts(did, items, target.did, services);
+              ctx.onPublished?.(target, services);
+            }
             messages[index].textContent = "Published to " + describe(target);
           }),
         );
@@ -339,7 +404,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
           });
           locked = true;
           for (const child of root.children)
-            if (![root.firstChild, results, status, submit].includes(child)) child.inert = true;
+            if (![ctx.dialog ? null : root.firstChild, results, status, submit].includes(child)) child.inert = true;
           status.textContent = "Check unconfirmed posts before retrying. Confirmed accounts will be skipped.";
           submit.textContent = "Retry unconfirmed posts";
           submit.disabled = false;
@@ -351,7 +416,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
             {},
             space ? "Published in this space" : "Published to " + destinationsByAccount().map(describe).join(" · "),
           ),
-          close,
+          ...(ctx.dialog ? [] : [close]),
         );
         if (space) ctx.refresh?.();
         else ctx.refreshPhotos?.();
@@ -388,6 +453,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
           valid = false;
         }
       }
+      if (!space) summary.replaceChildren(...destinationsByAccount().map((t) => el("div", {}, describe(t))));
       submit.disabled = !valid;
     }
     function toggle(provider, label, control) {
@@ -424,6 +490,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     }
     root.append(
       attach,
+      ...(space ? [] : [el("strong", {}, "Post to")]),
       destinations,
       !space && accounts
         ? addAccountForm(accounts, () => {
@@ -453,6 +520,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
           : " Include camera, lens and exposure records (Grain, Zeens or Flashes for Bluesky)",
       ]),
       previews,
+      summary,
       results,
       status,
       submit,
@@ -463,7 +531,11 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     else
       for (const [provider, label] of Object.entries(platforms)) {
         if (!items.length && provider === "grain") continue;
-        const control = button(label, () => toggle(provider, label, control));
+        const control = button(label, () => {
+          toggle(provider, label, control);
+          control.replaceChildren(icon(drafts.has(provider) ? "check" : "plus", 16), label);
+        });
+        control.prepend(icon("plus", 16));
         control.setAttribute("aria-pressed", "false");
         destinations.append(control);
       }
