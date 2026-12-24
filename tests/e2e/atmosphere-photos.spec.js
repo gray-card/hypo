@@ -231,7 +231,9 @@ test("two images in a post have independent edits, mixed galleries and a public 
   await page.getByRole("button", { name: "Review duplicate photos" }).click();
   await page.getByText("Linked copies", { exact: true }).click();
   for (let count = 2; count <= 3; count++) {
-    const manual = page.locator('.composer details .row[data-alternate*="app.graycard.photo.entry"]');
+    const manual = page.locator(
+      '.composer details .row:is([data-alternate*="app.graycard.photo.entry"],[data-alternate$="/social.grain.photo/original"])',
+    );
     await manual.first().getByRole("button", { name: "Unlink" }).click();
     await expect(page.locator(".photo-tile")).toHaveCount(count);
   }

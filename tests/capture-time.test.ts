@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { captureMatches, captureTime, shotDistance, suggestFrameLinks } from "../apps/web/src/views/capture-time.ts";
 import { captureSuggestions } from "../apps/web/src/views/galleries/capture-suggestions.ts";
 
+import { photoSuggestions, shotExif } from "../apps/web/src/views/galleries/metadata-matches.ts";
+import { rollReason } from "../apps/web/src/views/library/session-matches.ts";
+
 const rec = (uri: string, value: Record<string, unknown>) => ({ uri, value });
 const time = "2026-01-08T12:00:00Z";
 const rolls = [
@@ -119,9 +122,6 @@ describe("capture times", () => {
     expect(ui.links.querySelector("select")).toBeTruthy();
   });
 });
-
-import { photoSuggestions, shotExif } from "../apps/web/src/views/galleries/metadata-matches.ts";
-import { rollReason } from "../apps/web/src/views/library/session-matches.ts";
 describe("metadata suggestions", () => {
   it("matches without a timestamp and rules out conflicting gear or a frame linked elsewhere", () => {
     const v = { roll: "r1", frameNumber: 4, shotAtIso: 400, aperture: "f/8", shutterSpeed: "1/125s" };

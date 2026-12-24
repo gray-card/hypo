@@ -1045,11 +1045,11 @@ export async function openOnboarding({
       ...(accounts ? [addAccountForm(accounts, () => choices.forEach((c) => c.render())), list] : []),
       topic(
         "Post to several services",
-        "Select your photos and choose Post selected. Turn on each service, check the handles and write a caption for each service. Grain also needs a gallery title. Check each preview and its length before publishing.",
+        "Open a photo and choose Share photo, or select several and choose Post selected. Choose each service and the accounts to post from. Check the caption preview for each service. Grain also needs a gallery title.",
       ),
       topic(
         "Include camera or process notes",
-        "Choose a metadata format, then add a shoot, development, scan, edit or print record. Edit the Liquid template and save it for later. You can also start a new post with just process notes.",
+        "Choose a metadata format, then add a shoot, development, scan, edit or print record. Edit the Liquid template and save it for later. To share process notes alone, choose + in Photos, then Write a post without photos.",
       ),
       samplePost(),
       note,
@@ -1141,7 +1141,7 @@ export async function openOnboarding({
         progress(),
         ...heading(
           "Open your photos",
-          "Select photos, then choose Post selected. You can change the accounts below for any post.",
+          "Open a photo and choose Share photo. You can change the accounts below for any post.",
         ),
         ...(accounts
           ? ["Grain", "Bluesky", "Zeens"].map((label) => {

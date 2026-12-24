@@ -224,17 +224,15 @@ export async function openBrowser(ctx) {
       ? "Finding photos from other apps…"
       : discovery?.incomplete
         ? "Some sources couldn’t load. Refresh to try again."
-        : selecting && !rows.length
-          ? "Select photos you’ve already added to Hypo."
-          : rows.length
-            ? ""
-            : !more.hidden
-              ? "Check older posts for more photos."
-              : term || provider.value
-                ? "No photos match."
-                : sources
-                  ? "No new photos found."
-                  : "Upload a photo or find one by link in Sources.";
+        : rows.length
+          ? ""
+          : !more.hidden
+            ? "Check older posts for more photos."
+            : term || provider.value
+              ? "No photos match."
+              : sources
+                ? "No new photos found."
+                : "Use + to add photos or find a photo by link in Sources.";
     grid.replaceChildren(
       ...rows.slice(0, limit).map((p) => {
         const { photo, alt } = p.value;
