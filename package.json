@@ -24,6 +24,7 @@
     "dev": "vite",
     "prebuild": "npm run build:catalog-shards",
     "build": "vite build",
+    "build:staging": "npm run build -- --mode staging && node scripts/prepare-staging.mjs",
     "preview": "vite preview",
     "build:catalog": "node scripts/build-catalog.mjs --wikidata",
     "build:catalog-shards": "node scripts/build-catalog-shards.mjs",

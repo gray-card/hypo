@@ -1,3 +1,4 @@
+import { siteOrigin } from "../site.ts";
 import { el, field, type DomChild, type OpenModalOptions, type OpenModalResult } from "@hypo/ui";
 
 type OpenModal = (
@@ -26,7 +27,7 @@ export interface ShareActionServices {
 /** Build setup sharing around injected identity and browser capabilities. */
 export function createShareActions(services: ShareActionServices) {
   const shareSetup = (): void => {
-    const url = `https://hypo.graycard.app/profile/${services.profileIdentifier()}`;
+    const url = `${siteOrigin}/profile/${services.profileIdentifier()}`;
     const urlInput = el("input", {
       type: "text",
       readonly: "",
