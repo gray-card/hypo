@@ -18,7 +18,7 @@ interface CaptureOptions {
 }
 
 // Keep the original option nodes for inherited gear, copy-from-previous, and manual overrides.
-function suggestedSelect(select: HTMLSelectElement, noun: string) {
+export function suggestedSelect(select: HTMLSelectElement, noun: string) {
   const options = [...select.options];
   const labels = new Map(options.map((option) => [option.value, option.text]));
   const toggle = el("button", { type: "button", class: "ghost small-btn" });

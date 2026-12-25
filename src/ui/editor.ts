@@ -27,8 +27,8 @@ import {
   instanceLabel,
   NS,
 } from "../graycard.js";
-import { shotExif } from "../../apps/web/src/views/galleries/metadata-matches.ts";
-import { captureSuggestions } from "../../apps/web/src/views/galleries/capture-suggestions.ts";
+import { gallerySuggestions, shotExif } from "../../apps/web/src/views/galleries/metadata-matches.ts";
+import { captureSuggestions, suggestedSelect } from "../../apps/web/src/views/galleries/capture-suggestions.ts";
 import { previewBatch, applyBatch, RULE_PRESETS } from "../batch.js";
 import { openRuleBuilder } from "./ruleBuilder.js";
 import {
@@ -219,22 +219,10 @@ export function initEditor(context: EditorContext): void {
   ctx = context;
 }
 
-const compactToolNames: Record<string, string> = {
-  "Gallery details": "Details",
-  "Shared gear": "Gear",
-};
-
-// A .card that collapses to just its title. Native <details>, starts collapsed;
-// the whole header row is one tap target (mobile-first). Uses the global
-// .collapse-card styles.
 function collapseCard(title: string, children: Array<Node | string | null>): HTMLDetailsElement {
-  const short = compactToolNames[title];
-  const heading = short
-    ? [el("span", { class: "full-title" }, title), el("span", { class: "short-title" }, short)]
-    : title;
   return el("details", { class: "card collapse-card" }, [
     el("summary", { class: "collapse-summary" }, [
-      el("h2", { style: "margin:0", "aria-label": short ? title : undefined }, heading),
+      el("h2", { style: "margin:0" }, title),
       el("span", { class: "reveal-caret", "aria-hidden": "true" }, [icon("chevronDown", 15)]),
     ]),
     ...children,
@@ -760,10 +748,6 @@ export async function openGallery(galleryUri: string): Promise<void> {
   const galleryHeader = single ? el("div", { class: "gallery-header" }) : buildGalleryHeader();
   body.append(galleryHeader);
   if (single) galleryHeader.append(el("h1", { class: "view-title" }, "Photo"));
-  else
-    galleryHeader.append(
-      el("div", { class: "gallery-tools" }, [galleryHeader.querySelector("details"), buildDefaultsCard()]),
-    );
   const builderButton = iconButton(icon("workflow", 20), "Workflow builder", () => focusWorkflowBuilder());
   const signals = ctx.signals || recordStore(ctx.did);
   signals.replaceRemote(NS.workflow.template, ctx.store.workflowTemplates || []);
@@ -816,7 +800,11 @@ export async function openGallery(galleryUri: string): Promise<void> {
         const scope = ctx.detail.photos.filter(
           ({ photo }) => photo.value && (!selected.size || selected.has(photo.uri)),
         );
-        linkGalleryFrames(scope, () => openGallery(galleryUri), ctx.detail.photosByUri);
+        linkGalleryFrames(
+          scope.map((p) => captureMetadata(p)),
+          () => openGallery(galleryUri),
+          ctx.detail.photosByUri,
+        );
       },
     },
     "Link frames",
@@ -860,7 +848,6 @@ export async function openGallery(galleryUri: string): Promise<void> {
     inspector.dispose();
     disposeTemplates();
   };
-  galleryHeader.addEventListener("reveal-gallery-settings", () => inspector.close(false));
   const rules = buildBatchCard();
   rules.id = "gallery-batch-rules";
   rules.hidden = true;
@@ -906,10 +893,35 @@ export async function openGallery(galleryUri: string): Promise<void> {
   }
 }
 
+function captureMetadata({ photo, exif }: GalleryPhoto, useDefaults = true) {
+  const capture = ctx.store.photoCaptureByPhoto.get(photo.uri);
+  const refs = resolvePhotoCapture(
+    capture,
+    useDefaults ? ctx.store.galleryDefaultsByGallery.get(ctx.galleryUri) : null,
+  );
+  const form = exifToForm(exif?.value);
+  const gear = matchGear(form, ctx.store);
+  return {
+    photo,
+    exif,
+    roll: refs.filmRoll,
+    shoot: refs.shoot,
+    frame: String(capture?.value.frameIndex || ""),
+    hints: {
+      cameras: refs.camera ? [refs.camera] : gear.camera?.instances.map((i) => i.uri),
+      lenses: refs.lens ? [refs.lens] : gear.lens?.instances.map((i) => i.uri),
+      filmBack: refs.filmBack || undefined,
+      iso: form.iSO,
+      aperture: form.fNumber,
+      shutter: form.exposureTime,
+    },
+  };
+}
+
 function editGrainDescription(galleries: StoredRecord[]): void {
   // Keep a single draft if the photographer is already editing this gallery.
   if (galleries.some((g) => g.uri === ctx.galleryUri)) {
-    document.querySelector("#editor-body .gallery-details")?.dispatchEvent(new Event("edit-description"));
+    openGalleryDetails(true);
     return;
   }
   const selector = el(
@@ -945,81 +957,80 @@ function editGrainDescription(galleries: StoredRecord[]): void {
 }
 
 function buildGalleryHeader(): HTMLDivElement {
-  let gallery = ctx.detail.gallery;
-  const title = el("h1", { class: "view-title gallery-title" }, gallery.value.title || "Untitled gallery");
-  const titleInput = el("input", { type: "text", value: gallery.value.title || "" });
-  const descInput = el("textarea", { rows: "3" }, gallery.value.description || "");
-  const status = el("span", { class: "status", role: "status" });
-  const ctl: CardController = { dirty: false, save: null };
-  cardCtls.push(ctl);
-  const markDirty = () => {
-    ctl.dirty = true;
-    status.className = "status";
-    status.textContent = "Unsaved changes";
-    refreshSaveBar();
-  };
-  titleInput.addEventListener("input", markDirty);
-  descInput.addEventListener("input", markDirty);
-  const details = collapseCard("Gallery details", [
-    field("Title", titleInput),
-    field("Description", descInput),
-    el("div", { class: "row wrap" }, [
-      el(
-        "button",
-        {
-          onclick: async (event) => {
-            await withButton(eventButton(event), status, () => ctl.save?.());
-          },
-        },
-        "Save gallery details",
-      ),
-      el("button", { class: "ghost small-btn", onclick: () => openInspector(gallery) }, "Inspect record"),
-      status,
-    ]),
-  ]);
-  details.classList.add("gallery-details");
-  details.addEventListener("edit-description", () => {
-    details.dispatchEvent(new Event("reveal-gallery-settings", { bubbles: true }));
-    details.open = true;
-    descInput.focus();
-    descInput.scrollIntoView({ block: "center" });
-  });
-  ctl.reveal = () => {
-    details.dispatchEvent(new Event("reveal-gallery-settings", { bubbles: true }));
-    details.open = true;
-    titleInput.focus();
-  };
-  ctl.save = async () => {
-    if (!ctl.dirty) return;
-    try {
-      gallery = await saveGallery(ctx.agent, ctx.did, gallery, {
-        title: titleInput.value,
-        description: descInput.value,
-      });
-      ctx.detail.gallery = gallery;
-      title.textContent = titleInput.value || "Untitled gallery";
-      ctl.dirty = false;
-      status.className = "status ok";
-      status.textContent = "Saved";
-      refreshSaveBar();
-    } catch (error) {
-      status.textContent = errorMessage(error);
-      status.classList.add("err");
-      throw error;
-    }
-  };
-  guardControllerSave(ctl, details);
+  const tool = (name: string, glyph: string, onclick: () => void) =>
+    el("button", { type: "button", class: "ghost", "aria-haspopup": "dialog", onclick }, [icon(glyph, 16), name]);
   return el("div", { class: "gallery-header" }, [
     el("div", { class: "view-head" }, [
-      title,
+      el("h1", { class: "view-title gallery-title" }, ctx.detail.gallery.value.title || "Untitled gallery"),
       el("p", { class: "view-sub muted small" }, "Save changes to keep edits. Batch actions save separately."),
     ]),
-    details,
+    el("div", { class: "gallery-tools" }, [
+      tool("Gallery details", "edit", () => openGalleryDetails()),
+      tool("Shared gear", "layers", openSharedGear),
+    ]),
   ]);
 }
 
-function buildDefaultsCard(): HTMLDetailsElement {
-  let defs = ctx.store.galleryDefaultsByGallery.get(ctx.galleryUri);
+// Register only the open dialog. Cancel discards its draft without affecting
+// photo edits, and a failed write leaves the dialog open for retry.
+function galleryDialog(name: string, fields: Node[], save: () => Promise<void>, wide = false) {
+  const ctl: CardController = { dirty: false, save: null };
+  const dialog = openModal(name, fields, () => ctl.save?.(), {
+    wide,
+    saveLabel: "Save " + name.toLowerCase(),
+    onClose: () => {
+      cardCtls = cardCtls.filter((controller) => controller !== ctl);
+      refreshSaveBar();
+    },
+  });
+  dialog.modal.classList.add("gallery-dialog");
+  const markDirty = () => {
+    ctl.dirty = true;
+    refreshSaveBar();
+  };
+  dialog.modal.addEventListener("input", markDirty);
+  dialog.modal.addEventListener("change", markDirty);
+  ctl.save = async () => {
+    if (ctl.dirty) await save();
+    ctl.dirty = false;
+    dialog.close();
+  };
+  ctl.reveal = () => dialog.modal.querySelector<HTMLElement>("input,select,textarea")?.focus();
+  guardControllerSave(ctl, dialog.modal);
+  cardCtls.push(ctl);
+}
+
+function openGalleryDetails(focusDescription = false) {
+  const gallery = ctx.detail.gallery;
+  const title = el("input", { type: "text", value: gallery.value.title || "" });
+  const description = el("textarea", { rows: 5 }, gallery.value.description || "");
+  galleryDialog(
+    "Gallery details",
+    [
+      field("Title", title),
+      field("Description", description),
+      el(
+        "button",
+        { type: "button", class: "ghost small-btn", onclick: () => openInspector(gallery) },
+        "Inspect record",
+      ),
+    ],
+    async () => {
+      const saved = await saveGallery(ctx.agent, ctx.did, gallery, {
+        title: title.value,
+        description: description.value,
+      });
+      if (ctx.detail.gallery !== gallery) return;
+      ctx.detail.gallery = saved;
+      const heading = $("#editor-body .gallery-title");
+      if (heading) heading.textContent = saved.value.title || "Untitled gallery";
+    },
+  );
+  if (focusDescription) description.focus();
+}
+
+function openSharedGear() {
+  const defs = ctx.store.galleryDefaultsByGallery.get(ctx.galleryUri);
   const camSel = instanceSelect("camera", defs?.value?.camera);
   const backSel = instanceSelect("filmBack", defs?.value?.filmBack);
   const lensSel = instanceSelect("lens", defs?.value?.lens);
@@ -1031,49 +1042,50 @@ function buildDefaultsCard(): HTMLDetailsElement {
   const rollSel = instanceSelect("filmRoll", defs?.value?.filmRoll);
   const shootSel = shootSelect(defs?.value?.shoot);
   const locF = locationField(defs?.value?.location);
-  const status = el("span", { class: "status" });
-  const ctl: CardController = { dirty: false, save: null };
-  cardCtls.push(ctl);
-  const card = collapseCard("Shared gear", [
-    el(
-      "p",
-      { class: "muted small" },
-      "Used where a photo has no value of its own. Save shared gear to update those photos.",
-    ),
-    field("Camera", camSel),
-    field("Film back", backSel),
-    field("Lens", lensSel),
-    field("Filter stack", filterStack.node),
-    field("Film roll", rollSel),
-    field("Shoot", shootSel),
-    field("Location", locF.node),
-    el(
-      "button",
+  const rollChoices = suggestedSelect(rollSel, "rolls");
+  const shootChoices = suggestedSelect(shootSel, "shoots");
+  const photos = ctx.detail.photos.filter(({ photo }) => photo.value).map((p) => captureMetadata(p, false));
+  const updateMatches = () => {
+    const matches = gallerySuggestions(
+      photos,
+      ctx.store.instance.filmRoll || [],
+      ctx.store.shoots || [],
+      ctx.store.instance.exposure || [],
       {
-        class: "ghost",
-        onclick: async (e) => {
-          await withButton(eventButton(e), status, () => ctl.save?.());
+        photosByUri: ctx.detail.photosByUri,
+        shared: {
+          roll: rollSel.value,
+          shoot: shootSel.value,
+          hints: {
+            ...(camSel.value && { cameras: [camSel.value] }),
+            ...(lensSel.value && { lenses: [lensSel.value] }),
+            ...(backSel.value && { filmBack: backSel.value }),
+          },
         },
       },
-      "Save shared gear",
-    ),
-    status,
-  ]);
-  card.classList.add("shared-gear");
-  card.addEventListener("change", () => {
-    ctl.dirty = true;
-    status.className = "status";
-    status.textContent = "Unsaved changes";
-    refreshSaveBar();
-  });
-  ctl.reveal = () => {
-    card.dispatchEvent(new Event("reveal-gallery-settings", { bubbles: true }));
-    card.open = true;
-    camSel.focus();
+    );
+    rollChoices.render(matches.roll);
+    shootChoices.render(matches.shoot);
   };
-  ctl.save = async () => {
-    if (!ctl.dirty) return;
-    try {
+  for (const control of [camSel, backSel, lensSel, rollSel, shootSel])
+    control.addEventListener("change", updateMatches);
+  updateMatches();
+  const detail = ctx.detail;
+  galleryDialog(
+    "Shared gear",
+    [
+      el("p", { class: "muted small" }, "Photos inherit these settings unless you’ve set their own values."),
+      el("div", { class: "shared-gear-fields" }, [
+        field("Camera", camSel),
+        field("Lens", lensSel),
+        field("Film back", backSel),
+        field("Location", locF.node),
+        el("div", {}, [field("Film roll", rollSel), rollChoices.controls]),
+        el("div", {}, [field("Shoot", shootSel), shootChoices.controls]),
+      ]),
+      ...(filterStack.inputs.length ? [field("Filter stack", filterStack.node)] : []),
+    ],
+    async () => {
       await saveGalleryDefaults(
         ctx.agent,
         ctx.did,
@@ -1082,30 +1094,22 @@ function buildDefaultsCard(): HTMLDetailsElement {
           camera: camSel.value || undefined,
           filmBack: backSel.value || undefined,
           lens: lensSel.value || undefined,
-          filters: filterStack.getSelected(),
+          filters: filterStack.inputs.length ? filterStack.getSelected() : defs?.value.filters || [],
           filmRoll: rollSel.value || undefined,
           shoot: shootSel.value || undefined,
           location: locF.get(),
         },
         defs,
       );
-      ctx.store = await reloadLibraryStore();
-      defs = ctx.store.galleryDefaultsByGallery.get(ctx.galleryUri);
-      ctl.dirty = false;
-      status.className = "status ok";
-      status.textContent = "Saved";
+      const store = await reloadLibraryStore();
+      if (ctx.detail !== detail) return;
+      ctx.store = store;
       document
         .querySelectorAll(".photo-fields")
         .forEach((fields) => fields.dispatchEvent(new Event("gallery-defaults-saved")));
-      refreshSaveBar();
-    } catch (error) {
-      status.textContent = errorMessage(error);
-      status.classList.add("err");
-      throw error;
-    }
-  };
-  guardControllerSave(ctl, card);
-  return card;
+    },
+    true,
+  );
 }
 
 type BatchRule = { id: string; name: string; when: any; actions: readonly any[] };

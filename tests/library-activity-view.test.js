@@ -660,6 +660,32 @@ describe("extracted library activity views", () => {
     expect(services.saveRecord.mock.calls[0][1]).not.toHaveProperty("startedAt");
   });
 
+  it("only stages photos for the selected roll when the gallery spans several dates", async () => {
+    const rolls = ["01", "02", "03"].map((day) =>
+      item("roll-" + day, { label: day, loadedAt: "2026-01-" + day, exposedAt: "2026-01-" + day }),
+    );
+    const exposure = rolls.map(({ uri }) => item("shot-" + uri, { roll: uri, frameNumber: 1 }));
+    const services = createServices(emptyStore({ instance: { filmRoll: rolls, exposure } }));
+    const galleryPhotos = ["03", "01"].map((day) => ({
+      photo: item("p-" + day, { photo: {} }),
+      exif: item("exif-" + day, { dateTimeOriginal: "2026-01-" + day }),
+    }));
+    const { modal } = openFrameLinker(undefined, services, { galleryPhotos });
+    const select = modal.querySelector("select");
+    expect([...select.options].map((o) => o.value)).toEqual(["", "roll-01", "roll-03"]);
+    expect(select.value).toBe("");
+    const action = (label) => [...modal.querySelectorAll("button")].find((b) => b.textContent === label).click();
+    for (const day of ["01", "03"]) {
+      select.value = "roll-" + day;
+      select.dispatchEvent(new Event("change"));
+      action("Auto-match in order");
+    }
+    expect(services.saveRecord).not.toHaveBeenCalled();
+    action("Save links");
+    await vi.waitFor(() => expect(services.saveRecord).toHaveBeenCalledTimes(2));
+    expect(services.saveRecord.mock.calls.map(([, value]) => value.photo)).toEqual(["p-01", "p-03"]);
+  });
+
   it("keeps matches across rolls, protects links outside a gallery and cancels picker changes", async () => {
     const rolls = ["A", "B"].map((label) => item("at://roll/" + label, { label }));
     const exposures = rolls.map(({ uri }, index) => item("at://frame/" + index, { roll: uri, frameNumber: 1 }));

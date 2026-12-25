@@ -282,7 +282,8 @@ const openPhoto = (index) => document.querySelectorAll("[data-grid-photo-control
 describe("gallery editing integration", () => {
   it("stages gallery changes on blur and writes only after explicit saving", async () => {
     await openGallery(GALLERY);
-    const title = document.querySelector(".gallery-header input");
+    button("Gallery details").click();
+    const title = document.querySelector(".modal input");
     edit(title, "A new title");
     title.dispatchEvent(new Event("blur"));
     expect(grain.saveGallery).not.toHaveBeenCalled();
@@ -363,16 +364,17 @@ describe("gallery editing integration", () => {
 
   it("keeps a failed gallery write dirty and retries without losing the draft", async () => {
     await openGallery(GALLERY);
-    edit(document.querySelector(".gallery-header input"), "Keep this draft");
+    button("Gallery details").click();
+    edit(document.querySelector(".modal input"), "Keep this draft");
     grain.saveGallery.mockRejectedValueOnce(new Error("Connection failed"));
     await saveAllDirty();
     expect(hasUnsavedChanges()).toBe(true);
-    expect(document.querySelector(".gallery-header details").open).toBe(true);
-    expect(document.querySelector(".gallery-header input").value).toBe("Keep this draft");
+    expect(document.querySelector(".modal").ariaLabel).toBe("Gallery details");
+    expect(document.querySelector(".modal input").value).toBe("Keep this draft");
     await saveAllDirty();
     expect(hasUnsavedChanges()).toBe(false);
     expect(grain.saveGallery).toHaveBeenCalledTimes(2);
-    expect(document.querySelector(".gallery-header .status").classList.contains("err")).toBe(false);
+    expect(document.querySelector(".modal")).toBeNull();
   });
 
   it("reveals batch tools only for selection without opening the inspector", async () => {
@@ -404,7 +406,8 @@ describe("gallery editing integration", () => {
 
   it("tracks shared gear and includes it in Save changes", async () => {
     await openGallery(GALLERY);
-    const shared = document.querySelector(".shared-gear");
+    button("Shared gear").click();
+    const shared = document.querySelector(".modal");
     shared.querySelector("select").dispatchEvent(new Event("change", { bubbles: true }));
     expect(graycard.saveGalleryDefaults).not.toHaveBeenCalled();
     expect(hasUnsavedChanges()).toBe(true);

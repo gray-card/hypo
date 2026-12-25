@@ -105,6 +105,18 @@ export function photoSuggestions(
     const frameMatch = !!selected.frame && Number(selected.frame) === v.frameNumber;
     if (rollMatch && v.shoot) relatedShoots.add(v.shoot);
     if (shootMatch && v.roll) relatedRolls.add(v.roll);
+    const delta = distances.get(shot.uri);
+    const taken = captureTime(v.takenAt);
+    const sameDay = times.photo && taken && (times.photo.dateOnly || taken.dateOnly) && taken.day === times.photo.day;
+    const wrongTime = times.photo && taken && !sameDay && delta == null;
+    if (
+      !linked &&
+      ((selected.roll && !rollMatch) ||
+        (selected.shoot && v.shoot && !shootMatch) ||
+        (selected.frame && v.frameNumber && !frameMatch) ||
+        (wrongTime && !(rollMatch && frameMatch)))
+    )
+      continue;
     const { reasons, conflict } = evidence(
       {
         ...v,
@@ -114,19 +126,7 @@ export function photoSuggestions(
       },
       hints,
     );
-    const delta = distances.get(shot.uri);
-    const taken = captureTime(v.takenAt);
-    const sameDay = times.photo && taken && (times.photo.dateOnly || taken.dateOnly) && taken.day === times.photo.day;
-    const wrongTime = times.photo && taken && !sameDay && delta == null;
-    if (
-      !linked &&
-      (conflict ||
-        (selected.roll && !rollMatch) ||
-        (selected.shoot && v.shoot && !shootMatch) ||
-        (selected.frame && v.frameNumber && !frameMatch) ||
-        (wrongTime && !(rollMatch && frameMatch)))
-    )
-      continue;
+    if (!linked && conflict) continue;
     if (delta != null) reasons.unshift(delta === 0 ? "Exact time" : Math.ceil(delta / 1000) + "s apart");
     else if (sameDay) reasons.unshift("Same day");
     if (frameMatch) reasons.push("frame");
@@ -171,5 +171,74 @@ export function photoSuggestions(
     results,
     roll: choices(rolls, times.rollIds, relatedRolls, rollSet, "shoot"),
     shoot: choices(shoots, times.shootIds, relatedShoots, shootSet, "roll"),
+  };
+}
+
+export interface GalleryCapture {
+  photo: LibraryRecord;
+  exif?: LibraryRecord | null;
+  hints?: PhotoHints;
+  roll?: string | null;
+  shoot?: string | null;
+  frame?: string;
+}
+
+// Match each photo separately. Two capture dates do not imply that any
+// intervening roll belongs in the selection.
+export function gallerySuggestions(
+  photos: readonly GalleryCapture[],
+  rolls: readonly LibraryRecord[],
+  shoots: readonly LibraryRecord[],
+  shots: readonly LibraryRecord[],
+  options: {
+    shared?: { roll: string; shoot: string; hints: PhotoHints };
+    photosByUri?: ReadonlyMap<string, LibraryRecord>;
+  } = {},
+) {
+  const { shared, photosByUri } = options;
+  const rollIds = new Set<string>();
+  const shootIds = new Set<string>();
+  const byPhoto = new Map<string, Set<string>>();
+  const linked = new Map<string, Set<string>>();
+  const eligible = new Set(rolls.map((roll) => roll.uri));
+  for (const { value } of shots) {
+    if (!value.photo || !eligible.has(value.roll)) continue;
+    if (!linked.has(value.photo)) linked.set(value.photo, new Set());
+    linked.get(value.photo)!.add(value.roll);
+  }
+  const rollReasons = new Set<string>();
+  const shootReasons = new Set<string>();
+  for (const { photo, exif, hints, roll, shoot, frame } of photos) {
+    const date = exif?.value.dateTimeOriginal || "";
+    const saved = linked.get(photo.uri);
+    const ids = new Set<string>();
+    if (!shared && saved) for (const id of saved) ids.add(id);
+    if (!shared && roll && eligible.has(roll)) ids.add(roll);
+    if (ids.size) rollReasons.add("existing link");
+    else {
+      const selected = {
+        photo: photo.uri,
+        roll: shared?.roll || roll || "",
+        shoot: shared?.shoot || shoot || "",
+        frame: frame || "",
+      };
+      const gear = { ...hints, ...shared?.hints };
+      // Skip the shot search for scans with no capture metadata.
+      const hasGear = Object.values(gear).some((value) => value?.length);
+      if (!date && !selected.roll && !selected.shoot && !frame && !saved && !hasGear) continue;
+      const matches = photoSuggestions(date, rolls, shoots, shots, selected, gear, photosByUri);
+      for (const id of matches.roll.ids) if (eligible.has(id)) ids.add(id);
+      for (const id of matches.shoot.ids) shootIds.add(id);
+      if (ids.size) rollReasons.add(matches.roll.reason);
+      if (matches.shoot.ids.size) shootReasons.add(matches.shoot.reason);
+    }
+    for (const id of ids) rollIds.add(id);
+    byPhoto.set(photo.uri, ids);
+  }
+  const reason = (values: Set<string>) => (values.size === 1 ? [...values][0] : "photo metadata");
+  return {
+    roll: { ids: rollIds, reason: reason(rollReasons) },
+    shoot: { ids: shootIds, reason: reason(shootReasons) },
+    byPhoto,
   };
 }

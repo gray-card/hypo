@@ -108,6 +108,45 @@ async function seedTimedRoll(page, request) {
   return photo;
 }
 
+test("Link frames and Shared gear narrow rolls by EXIF without an exact shot time", async ({ page, request }) => {
+  await seedTimedRoll(page, request);
+  for (const day of ["08", "12"]) {
+    const collection = "app.graycard.instance.exposure";
+    const response = await request.post(PDS + "/xrpc/com.atproto.repo.putRecord", {
+      data: {
+        repo: REPO,
+        collection,
+        rkey: day === "08" ? "shot" : "later",
+        record: {
+          $type: collection,
+          roll: `at://${REPO}/app.graycard.instance.filmRoll/roll-${day}`,
+          frameNumber: 7,
+          takenAt: `2026-01-${day}T13:00:00.000Z`,
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.reload();
+  await page.locator("#photos .photo-select").first().check();
+  await page.getByRole("button", { name: "Link frames (1)" }).click();
+  const linker = page.getByRole("dialog", { name: "Link frames to photos" });
+  const roll = linker.getByRole("combobox", { name: "Roll" });
+  await expect(roll).toHaveValue(/roll-08$/);
+  await expect(roll.locator("option")).toHaveCount(2);
+  await linker.getByRole("button", { name: "Show all rolls" }).click();
+  await expect(roll.locator("option")).toHaveCount(3);
+  await roll.selectOption({ index: 2 });
+  await linker.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
+  await expect(shared.getByRole("combobox", { name: "Film roll", exact: true }).locator("option")).toHaveCount(2);
+  await expect(shared.getByRole("combobox", { name: "Shoot", exact: true }).locator("option")).toHaveCount(2);
+  await shared.getByRole("button", { name: "Cancel" }).click();
+  expect((await record(request, "app.graycard.instance.exposure", "shot")).photo).toBeUndefined();
+});
+
 test("gallery frame linking respects the selection and saves only reviewed links", async ({ page, request }) => {
   await expect(page.getByRole("button", { name: "Link frames" })).toHaveCount(0);
   const photo = await seedTimedRoll(page, request);
@@ -202,13 +241,14 @@ test("Grain descriptions are editable from a gallery or Photos without touching 
     await expect(edit).toBeInViewport();
   }
   await edit.click();
-  const description = page.locator(".gallery-details").getByLabel("Description");
+  const description = page.getByRole("dialog", { name: "Gallery details" }).getByLabel("Description");
   await expect(description).toBeFocused();
   await description.fill("Morning light");
   await page.getByRole("button", { name: "Save gallery details" }).click();
   await expect
     .poll(async () => (await record(request, "social.grain.gallery", "disclosure")).description)
     .toBe("Morning light");
+  await page.getByRole("button", { name: "Back to photos" }).click();
   await page.getByRole("button", { name: "Back to galleries" }).click();
   await page.locator('[data-browser="photos"]').click();
   await page.getByRole("button", { name: "One frame · Posted on Grain" }).click();
@@ -261,17 +301,24 @@ test("photo dates narrow rolls and shoots and a chosen frame links only on save"
   });
 });
 
-test("gallery fields do not write on blur; Save changes persists the draft", async ({ page, request }) => {
+test("gallery details persist only when saved in the dialog", async ({ page, request }) => {
   const writes = [];
   page.on("request", (req) => {
     if (/repo\.(putRecord|createRecord)$/.test(new URL(req.url()).pathname)) writes.push(req.postDataJSON());
   });
-  await page.locator(".gallery-details > summary").click();
+  const details = page.getByRole("button", { name: "Gallery details" });
+  await details.click();
+  const dialog = page.getByRole("dialog", { name: "Gallery details" });
+  await dialog.getByLabel("Title").fill("Discarded draft");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await details.click();
+  await expect(dialog.getByLabel("Title")).toHaveValue("Contact sheet");
   await page.getByLabel("Title", { exact: true }).fill("Revised contact sheet");
-  await page.locator(".gallery-header textarea").focus();
+  await dialog.getByLabel("Description").focus();
   expect(writes).toHaveLength(0);
   expect((await record(request, "social.grain.gallery", "disclosure")).title).toBe("Contact sheet");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save gallery details" }).click();
   await expect(page.locator(".gallery-title")).toHaveText("Revised contact sheet");
   await expect
     .poll(async () => (await record(request, "social.grain.gallery", "disclosure")).title)
@@ -374,17 +421,16 @@ test("reordering is staged and can be saved repeatedly", async ({ page, request 
 
 test("gallery gear coverage includes shared gear and retains photo overrides", async ({ page, request }, testInfo) => {
   const galleryRow = page.locator("#gallery-list .gallery-row").filter({ hasText: "Contact sheet" });
-  const shared = page
-    .locator(".gallery-tools details")
-    .filter({ has: page.getByRole("heading", { name: "Shared gear", exact: true }) });
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
   await page.getByRole("button", { name: "Back to galleries" }).click();
   await expect(galleryRow).toContainText("gear 0/3");
   await galleryRow.click();
-  await shared.locator("summary").click();
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
   await shared
     .getByRole("combobox", { name: "Camera", exact: true })
     .selectOption(`at://${REPO}/app.graycard.instance.camera/camera-a`);
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await shared.getByRole("button", { name: "Save shared gear" }).click();
+  await expect(shared).toBeHidden();
   await expect(page.locator(".save-bar")).toBeHidden();
   const captures = await request.get(`${PDS}/xrpc/com.atproto.repo.listRecords`, {
     params: { repo: REPO, collection: "app.graycard.photo.capture" },
@@ -408,27 +454,26 @@ test("gallery gear coverage includes shared gear and retains photo overrides", a
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.locator(".save-bar")).toBeHidden();
   await page.getByRole("button", { name: "Back to photos" }).click();
-  await shared.locator("summary").click();
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
   await shared.getByRole("combobox", { name: "Camera", exact: true }).selectOption("");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await shared.getByRole("button", { name: "Save shared gear" }).click();
+  await expect(shared).toBeHidden();
   await expect(page.locator(".save-bar")).toBeHidden();
   await page.getByRole("button", { name: "Back to galleries" }).click();
   await expect(galleryRow).toContainText("gear 1/3");
 });
 
 test("shared gear saves explicitly and individual overrides preserve inheritance", async ({ page, request }) => {
-  const shared = page
-    .locator(".gallery-tools details")
-    .filter({ has: page.getByRole("heading", { name: "Shared gear", exact: true }) });
-  await shared.locator("summary").click();
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
   const cameraA = `at://${REPO}/app.graycard.instance.camera/camera-a`;
   const cameraB = `at://${REPO}/app.graycard.instance.camera/camera-b`;
   const lens = `at://${REPO}/app.graycard.instance.lens/lens-a`;
   await shared.getByRole("combobox", { name: "Camera", exact: true }).selectOption(cameraA);
   await shared.getByRole("combobox", { name: "Lens", exact: true }).selectOption(lens);
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await shared.getByRole("button", { name: "Save shared gear" }).click();
+  await expect(shared).toBeHidden();
   await expect(page.locator(".save-bar")).toBeHidden();
-  await shared.locator("summary").click();
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
   const fields = page.locator(".photo-fields:not([hidden])");
   await fields.locator("summary", { hasText: "Capture and gear" }).click();
@@ -475,9 +520,7 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
   }
   await page.reload();
   await expect(page.getByRole("heading", { name: "Photos (3)" })).toBeVisible();
-  const shared = page
-    .locator(".gallery-tools details")
-    .filter({ has: page.getByRole("heading", { name: "Shared gear", exact: true }) });
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
   const fields = page.locator(".photo-fields:not([hidden])");
   const inherited = fields.getByRole("combobox", { name: "Film back", exact: true });
   for (const [rkey, label] of [
@@ -485,11 +528,12 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
     ["spare", "Spare · Film back (details unavailable)"],
   ]) {
     const uri = `at://${REPO}/app.graycard.instance.filmBack/${rkey}`;
-    await shared.locator("summary").click();
+    await page.getByRole("button", { name: "Shared gear", exact: true }).click();
     const picker = shared.getByRole("combobox", { name: "Film back", exact: true });
     await picker.selectOption(uri);
     await expect(picker.locator("option:checked")).toHaveText(label);
-    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await shared.getByRole("button", { name: "Save shared gear" }).click();
+    await expect(shared).toBeHidden();
     await expect(page.locator(".save-bar")).toBeHidden();
     await page.reload();
     await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
@@ -646,23 +690,19 @@ test("gallery panels respect shared density and remain contained at phone, table
       await page.evaluate((value) => {
         document.documentElement.dataset.density = value;
       }, density);
-      const panelPadding = await page
-        .locator(".gallery-details")
-        .evaluate((element) => getComputedStyle(element).paddingLeft);
+      const tools = page.locator(".gallery-tools > button");
+      await expect(tools).toHaveCount(2);
+      const [first, second] = await tools.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect()));
+      expect(first.y).toBe(second.y);
+      expect(second.right).toBeLessThanOrEqual(width);
+      await tools.first().click();
+      const dialog = page.getByRole("dialog", { name: "Gallery details" });
+      const panelPadding = await dialog.evaluate((element) => getComputedStyle(element).paddingLeft);
       if (density === "compact") expect(panelPadding).toBe("14px");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
       const toolbar = await page.locator("#editor-body > .section-head").boundingBox();
       const gridBox = await page.locator("#photos").boundingBox();
       expect(gridBox.y - (toolbar.y + toolbar.height)).toBeGreaterThanOrEqual(16);
-      const summariesContained = await page
-        .locator(".gallery-tools > details, .gallery-tools > div > details")
-        .evaluateAll((cards) =>
-          cards.every((card) => {
-            const cardBox = card.getBoundingClientRect();
-            const titleBox = card.querySelector("summary h2").getBoundingClientRect();
-            return titleBox.left >= cardBox.left + 12 && titleBox.right <= cardBox.right - 12;
-          }),
-        );
-      expect(summariesContained).toBe(true);
       await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
       const inspector = page.locator("#photo-inspector");
       await expect(inspector).toHaveCSS("padding-left", panelPadding);
