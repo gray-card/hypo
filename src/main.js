@@ -693,7 +693,7 @@ installPreloadRecovery({
 });
 
 /* ---------- wiring ---------- */
-$("#library-reload")?.addEventListener("click", openLibrary);
+$("#library-reload")?.addEventListener("click", () => openLibrary({ manual: true }));
 
 $("#back")?.addEventListener("click", () =>
   router.navigate(router.current().name === "photo" ? "photos" : "galleries"),
