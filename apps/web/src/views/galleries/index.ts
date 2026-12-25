@@ -172,8 +172,13 @@ export function createGalleryListView(options: GalleryListOptions) {
           onclick: () => openGallery(gallery.uri),
         },
         [
-          providers?.lazyThumb(session.agent, session.did, covers.get(gallery.uri), "gallery-thumb") ||
-            el("div", { class: "gallery-thumb" }),
+          el(
+            "div",
+            { class: "gallery-thumb" },
+            covers.has(gallery.uri)
+              ? providers?.lazyThumb(session.agent, session.did, covers.get(gallery.uri), "gallery-image")
+              : null,
+          ),
           el("div", { class: "gallery-rowtext" }, [
             el("button", { type: "button", class: "g-title" }, gallery.value.title || "(untitled)"),
             gallery.value.description ? el("div", { class: "g-desc muted" }, gallery.value.description) : null,
@@ -251,9 +256,10 @@ export function createGalleryListView(options: GalleryListOptions) {
           const oldCover = previousCovers.get(uri);
           const cover = covers.get(uri);
           if (JSON.stringify(cover) !== JSON.stringify(oldCover)) {
-            row
-              .querySelector(".gallery-thumb")
-              ?.replaceWith(providers.lazyThumb(session.agent, session.did, cover, "gallery-thumb"));
+            // Keep the pointer target mounted if the cover arrives during a tap.
+            const target = row.querySelector(".gallery-thumb");
+            if (cover) target?.replaceChildren(providers.lazyThumb(session.agent, session.did, cover, "gallery-image"));
+            else target?.replaceChildren();
           }
           row.querySelector(".cov-row")?.remove();
           const badges = coverageNode(coverage.get(uri));

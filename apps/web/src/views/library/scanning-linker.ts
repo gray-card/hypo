@@ -1,11 +1,14 @@
 import { el, field, openModal, toast } from "@hypo/ui";
 import { captureTime, shotDistance, suggestFrameLinks } from "../capture-time.ts";
+import { suggestedSelect } from "../galleries/capture-suggestions.ts";
+import { gallerySuggestions, type GalleryCapture } from "../galleries/metadata-matches.ts";
 import type { ActivityServices, LibraryRecord } from "./maintenance-types.ts";
 
 interface FrameLinkScope {
   rollUris?: readonly string[];
+  photosByUri?: ReadonlyMap<string, LibraryRecord>;
   unlinkedOnly?: boolean;
-  galleryPhotos?: readonly { photo: LibraryRecord; exif?: LibraryRecord | null }[];
+  galleryPhotos?: readonly GalleryCapture[];
 }
 
 export function openFrameLinker(
@@ -24,7 +27,17 @@ export function openFrameLinker(
     el("option", { value: "" }, "Choose a roll"),
     ...rolls.map(({ uri, value }) => el("option", { value: uri }, services.instanceLabel("filmRoll", value))),
   ]);
+  const suggestions = galleryPhotos
+    ? gallerySuggestions(galleryPhotos, rolls, store.shoots || [], shots, { photosByUri: scope.photosByUri })
+    : null;
+  const rollChoices = suggestedSelect(rollSelect, "rolls");
+  if (suggestions) rollChoices.render(suggestions.roll);
   if (rolls.length === 1) rollSelect.value = rolls[0].uri;
+  else if (suggestions?.roll.ids.size === 1) rollSelect.value = [...suggestions.roll.ids][0];
+  const matchesRoll = (photo: string, roll: string) => {
+    const ids = suggestions?.byPhoto.get(photo);
+    return !ids?.size || ids.has(roll);
+  };
   const staged = el("span", { class: "muted small", role: "status" });
   const availability = el("p", { class: "muted small", role: "status" }, "Loading photos…");
   availability.hidden = Boolean(galleryPhotos);
@@ -36,12 +49,15 @@ export function openFrameLinker(
     galleryPhotos?.map(({ photo, exif }) => [photo.uri, exif?.value.dateTimeOriginal]),
   );
   const galleryUris = new Set(photos.map(({ uri }) => uri));
+  let byUri = scope.photosByUri || new Map(photos.map((p) => [p.uri, p]));
+  let loaded = !!scope.photosByUri;
+  const missing = (uri: string) => loaded && !byUri.has(uri);
   const chosen = new Map<string, string | undefined>();
   for (const shot of shots) if (shot.value.photo) chosen.set(shot.uri, shot.value.photo);
   const changed = new Map<string, LibraryRecord>();
   const exposuresForRoll = (rollUri: string) =>
     shots
-      .filter(({ value }) => value.roll === rollUri && (!unlinkedOnly || !value.photo))
+      .filter(({ value }) => value.roll === rollUri && (!unlinkedOnly || !value.photo || missing(value.photo)))
       .sort((left, right) => (left.value.frameNumber ?? 0) - (right.value.frameNumber ?? 0));
 
   const pickPhoto = (exposureUri: string, after?: () => void) => {
@@ -50,24 +66,44 @@ export function openFrameLinker(
     const time = captureTime(exposure?.value.takenAt);
     const matches = photos
       .map((photo, index) => ({ photo, index, delta: shotDistance(captureTime(dates.get(photo.uri)), time) }))
-      .filter(({ delta }) => Number.isFinite(delta))
+      .filter(({ photo, delta }) => Number.isFinite(delta) && matchesRoll(photo.uri, exposure?.value.roll))
       .sort((a, b) => a.delta - b.delta);
+    const all = photos.map((photo, index) => ({ photo, index }));
+    const onRoll = all.filter(({ photo }) => suggestions?.byPhoto.get(photo.uri)?.has(exposure?.value.roll));
     const more = el("button", { type: "button", class: "ghost small-btn" }, "Show all photos");
     const allLabel = galleryPhotos ? "Photos in gallery order." : "All photos, newest first.";
     const note = el(
       "p",
       { class: "muted small" },
-      matches.length ? "Photos taken within five minutes of the logged shot, nearest first." : allLabel,
+      matches.length
+        ? "Photos taken within five minutes of the logged shot, nearest first."
+        : onRoll.length && onRoll.length < all.length
+          ? "Photos matching this roll."
+          : allLabel,
     );
+    const prior = exposure?.value.photo;
     let selection = chosen.get(exposureUri);
+    const original = byUri.get(prior)?.value.alt?.trim();
+    const replacement = prior
+      ? el("p", { class: "small" }, [
+          el("strong", {}, "Frame " + (exposure?.value.frameNumber ?? "—") + " · "),
+          missing(prior)
+            ? "Previous photo unavailable."
+            : original
+              ? "Linked to “" + original.slice(0, 90) + "”."
+              : "Linked to another photo.",
+          " Replacing the link keeps the shot and leaves the photos untouched.",
+        ])
+      : null;
     openModal(
-      "Pick the scanned photo",
-      [note, grid, more],
+      prior ? "Replace photo link" : "Pick the scanned photo",
+      [replacement, note, grid, more],
       () => {
-        chosen.set(exposureUri, selection || exposure?.value.photo);
+        if (prior && (!selection || selection === prior)) throw new Error("Choose a different photo or cancel.");
+        chosen.set(exposureUri, selection || prior);
         after?.();
       },
-      { saveLabel: "Done", announceSave: false },
+      { saveLabel: prior ? "Replace link" : "Done", announceSave: false },
     );
     const addPhoto = (photo: LibraryRecord, index: number) => {
       const selected = selection === photo.uri;
@@ -97,8 +133,7 @@ export function openFrameLinker(
         })
         .catch(() => {});
     };
-    const all = photos.map((photo, index) => ({ photo, index }));
-    let choices = matches.length ? matches : all;
+    let choices = matches.length ? matches : onRoll.length ? onRoll : all;
     let shown = 0;
     const paint = () => {
       for (const { photo, index } of choices.slice(shown, shown + 80)) addPhoto(photo, index);
@@ -140,48 +175,75 @@ export function openFrameLinker(
     const paint = () => {
       for (const exposure of exposures) {
         const next = chosen.get(exposure.uri);
-        if (next && next !== exposure.value.photo) changed.set(exposure.uri, exposure);
+        if (next !== exposure.value.photo) changed.set(exposure.uri, exposure);
         else changed.delete(exposure.uri);
       }
       staged.textContent = changed.size ? `${changed.size} pending link${changed.size === 1 ? "" : "s"}` : "";
       rows.replaceChildren(
         ...exposures.map((exposure) => {
           const current = chosen.get(exposure.uri);
-          const thumb = el("div", { class: "framelink-thumb" });
-          if (current) {
-            const photo = photos.find((candidate) => candidate.uri === current);
-            if (photo) {
-              void services
-                .blobUrl(photo.value.photo)
-                .then((url) => {
-                  if (url) thumb.style.backgroundImage = `url(${url})`;
-                })
-                .catch(() => {});
-            }
-          }
+          const prior = exposure.value.photo;
+          const photo = current && byUri.get(current);
+          const pending = changed.has(exposure.uri);
           const outside = galleryPhotos && current && !galleryUris.has(current);
-          return el("div", { class: "gear-row row between wrap" }, [
-            el("div", { class: "row", style: "gap:10px;align-items:center" }, [
-              thumb,
-              el("span", {}, `Frame ${exposure.value.frameNumber ?? "—"}`),
-            ]),
-            !photos.length
-              ? null
+          const thumb = el("div", { class: "framelink-thumb" });
+          if (photo) {
+            void services
+              .blobUrl(photo.value.photo)
+              .then((url) => {
+                if (url) thumb.style.backgroundImage = `url(${url})`;
+              })
+              .catch(() => {});
+          }
+          const label = pending
+            ? !current
+              ? "Link will be removed"
+              : prior
+                ? "Replacement pending"
+                : "Link pending"
+            : current && missing(current)
+              ? "Photo unavailable"
               : outside
-                ? el("span", { class: "muted small" }, "Linked to another photo")
-                : el(
-                    "button",
-                    {
-                      class: "ghost small-btn",
-                      onclick: () => pickPhoto(exposure.uri, paint),
-                    },
-                    current ? "Change" : "Link photo",
-                  ),
+                ? "Linked to another photo"
+                : current
+                  ? "Linked"
+                  : "";
+          const button = (text: string, onclick: () => void) =>
+            el("button", { type: "button", class: "ghost small-btn", onclick }, text);
+          return el("div", { class: "gear-row row between wrap framelink-row" }, [
+            el("div", { class: "row" }, [
+              photo ? thumb : null,
+              el("div", {}, [
+                el("span", {}, `Frame ${exposure.value.frameNumber ?? "—"}`),
+                label ? el("div", { class: "muted small" }, label) : null,
+              ]),
+            ]),
+            el("div", { class: "row" }, [
+              pending
+                ? button("Undo", () => {
+                    chosen.set(exposure.uri, prior);
+                    paint();
+                  })
+                : prior && (loaded || galleryPhotos)
+                  ? button("Unlink", () => {
+                      chosen.set(exposure.uri, undefined);
+                      paint();
+                    })
+                  : null,
+              photos.length
+                ? button(
+                    prior && (outside || missing(prior)) ? "Replace link" : current ? "Change" : "Link photo",
+                    () => pickPhoto(exposure.uri, paint),
+                  )
+                : null,
+            ]),
           ]);
         }),
       );
     };
-    const timeLinks = suggestFrameLinks(exposures, dates);
+    const candidates = photos.filter(({ uri }) => matchesRoll(uri, rollUri));
+    const rollDates = suggestions ? new Map([...dates].filter(([uri]) => matchesRoll(uri, rollUri))) : dates;
+    const timeLinks = suggestFrameLinks(exposures, rollDates);
     const timeMatch = el(
       "button",
       {
@@ -191,7 +253,7 @@ export function openFrameLinker(
           const used = new Set(chosen.values());
           let count = 0;
           for (const [shot, photo] of timeLinks) {
-            if (chosen.get(shot) || used.has(photo)) continue;
+            if (chosen.get(shot) || changed.has(shot) || used.has(photo)) continue;
             chosen.set(shot, photo);
             count++;
           }
@@ -208,10 +270,10 @@ export function openFrameLinker(
         type: "button",
         onclick: () => {
           const used = new Set(chosen.values());
-          const available = photos.filter(({ uri }) => !used.has(uri));
+          const available = candidates.filter(({ uri }) => !used.has(uri));
           let index = 0;
           for (const exposure of exposures) {
-            if (chosen.get(exposure.uri)) continue;
+            if (chosen.get(exposure.uri) || changed.has(exposure.uri)) continue;
             if (index >= available.length) break;
             const { uri } = available[index++];
             chosen.set(exposure.uri, uri);
@@ -225,7 +287,7 @@ export function openFrameLinker(
       el("div", { class: "row between wrap" }, [
         el("span", { class: "muted small" }, `${exposures.length} frame${exposures.length === 1 ? "" : "s"}`),
         timeLinks.size ? timeMatch : null,
-        photos.length ? autoMatch : null,
+        candidates.length ? autoMatch : null,
       ]),
       rows,
     );
@@ -235,15 +297,21 @@ export function openFrameLinker(
   rollSelect.addEventListener("change", () => {
     renderRows(rollSelect.value);
   });
+  const day = photos.length === 1 && captureTime(dates.get(photos[0].uri))?.day;
+  const summary =
+    photos.length === 1
+      ? day
+        ? "1 photo · Taken " + new Date(day).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" })
+        : "1 photo"
+      : `${photos.length} photos in gallery order.`;
   const modal = openModal(
     "Link frames to photos",
     [
-      galleryPhotos
-        ? el("p", { class: "muted small" }, `${photos.length} photo${photos.length === 1 ? "" : "s"} in gallery order.`)
-        : null,
+      galleryPhotos ? el("p", { class: "muted small" }, summary) : null,
       rolls.length === 1
         ? el("strong", { class: "framelink-roll" }, rollSelect.selectedOptions[0].text)
         : field("Roll", rollSelect),
+      suggestions && rolls.length > 1 ? rollChoices.controls : null,
       availability,
       staged,
       list,
@@ -252,25 +320,25 @@ export function openFrameLinker(
       let linked = 0;
       for (const [exposureUri, exposure] of changed) {
         const photoUri = chosen.get(exposureUri);
-        if (!photoUri) continue;
-        await services.saveRecord(
-          services.collections.exposure,
-          { ...exposure.value, photo: photoUri, updatedAt: new Date().toISOString() },
-          exposure,
-        );
+        const value: LibraryRecord["value"] = { ...exposure.value, updatedAt: new Date().toISOString() };
+        if (photoUri) value.photo = photoUri;
+        else delete value.photo;
+        await services.saveRecord(services.collections.exposure, value, exposure);
+        changed.delete(exposureUri);
         linked += 1;
       }
       if (linked) await services.reloadStore();
-      toast(linked ? `Linked ${linked} frame${linked === 1 ? "" : "s"}` : "No changes", "ok");
+      toast(linked ? `Updated ${linked} frame${linked === 1 ? "" : "s"}` : "No changes", "ok");
       if (linked) onDone?.();
     },
     { saveLabel: "Save links", announceSave: false },
   );
-  if (galleryPhotos && rolls.length > 1) {
+  if (galleryPhotos && !rollSelect.value) {
     const timed = new Set<string>();
     const matches = suggestFrameLinks(shots, dates);
     for (const shot of shots) if (matches.has(shot.uri) && shot.value.roll) timed.add(shot.value.roll);
-    if (timed.size === 1) rollSelect.value = [...timed][0];
+    if (timed.size === 1 && [...rollSelect.options].some((option) => timed.has(option.value)))
+      rollSelect.value = [...timed][0];
   }
   if (rollSelect.value) renderRows(rollSelect.value);
   if (galleryPhotos) return modal;
@@ -284,6 +352,8 @@ export function openFrameLinker(
           }),
         );
       photos = records || [];
+      byUri = new Map(photos.map((p) => [p.uri, p]));
+      loaded = true;
       availability.hidden = photos.length > 0;
       availability.textContent =
         "No published photos yet. After publishing your scans, link them from the gallery or roll.";

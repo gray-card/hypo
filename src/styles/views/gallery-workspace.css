@@ -22,9 +22,6 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 .gallery-header .view-sub {
   margin-top: 2px;
 }
-.collapse-summary .short-title {
-  display: none;
-}
 .photo-counts h2.section {
   margin: 0;
 }
@@ -41,49 +38,59 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
 .photo-tools .segmented button:focus-visible {
   outline-offset: -3px;
 }
+.gallery-dialog {
+  padding-inline: var(--panel-padding);
+}
+.gallery-dialog .modal-actions {
+  margin-inline: calc(-1 * var(--panel-padding));
+  padding-inline: var(--panel-padding);
+}
+.shared-gear-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+.shared-gear-fields > * {
+  min-width: 0;
+}
+.gallery-dialog .shared-gear-fields .field {
+  margin: 0;
+}
+.shared-gear-fields .capture-options:not([hidden]) {
+  margin: 6px 0 0;
+}
+.shared-gear-fields .row {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
 .gallery-tools {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: 12px;
 }
-.gallery-tools > details,
-.gallery-tools > div {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-.gallery-tools > details[open],
-.gallery-tools > div:has(details[open]) {
-  flex-basis: 100%;
-}
-.gallery-tools .collapse-card {
-  margin: 0;
-}
-.gallery-tools .collapse-card:not([open]) {
-  padding-block: 6px;
-  border-radius: var(--radius-sm);
-}
-.gallery-tools .collapse-card > summary h2 {
-  font-size: 14px;
+.gallery-tools > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
 }
 @media (min-width: 900px) {
-  .gallery-header:not(:has(details[open])) {
+  .gallery-header {
     display: flex;
     align-items: center;
     gap: 16px;
     margin-bottom: 14px;
   }
-  .gallery-header:not(:has(details[open])) > .view-head {
+  .gallery-header > .view-head {
     flex: 1;
     min-width: 0;
     margin: 0;
   }
-  .gallery-header:not(:has(details[open])) .gallery-tools {
+  .gallery-header .gallery-tools {
     margin: 0;
-  }
-  .gallery-tools > .collapse-card:not([open]),
-  .gallery-tools > div:not(:has(details[open])) {
-    flex: 1 1 auto;
   }
 }
 .gallery-workspace {
@@ -273,26 +280,10 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
     bottom: calc(59px + env(safe-area-inset-bottom));
     padding-bottom: 12px;
   }
-  .gallery-tools > details,
-  .gallery-tools > div {
+  .gallery-tools > button {
     flex: 1 1 auto;
-  }
-  .gallery-tools .collapse-card:not([open]) {
-    padding-block: 0;
-  }
-  .gallery-tools .collapse-card:not([open]) > summary {
-    min-height: 44px;
-    margin-inline: calc(-1 * var(--panel-padding));
-    padding-inline: 12px;
-    gap: 4px;
-  }
-  .gallery-tools .collapse-card:not([open]) .full-title {
-    display: none;
-  }
-  .gallery-tools .collapse-card:not([open]) .short-title {
-    display: inline;
-  }
-  .gallery-tools .collapse-card:not([open]) > summary h2 {
+    min-height: 46px;
+    padding-inline: 6px;
     font-size: var(--text-sm);
   }
   .photo-tools .segmented button {
@@ -310,12 +301,6 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   }
 }
 
-/* Reserve two caption lines; optional coverage badges follow the readout so
-   neither a missing badge nor a longer caption shifts the EXIF baseline. */
-#photos.grid-mode .photo-caption {
-  line-height: 1.55;
-  height: 3.1em;
-}
 #photos .photo-meta {
   word-break: normal;
   overflow-wrap: anywhere;
@@ -373,8 +358,8 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   flex: 1;
   padding: var(--space-2);
 }
-#photos.grid-mode .photo-card:only-child .exif-readout {
-  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+#photos .photo-card .exif-readout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-inline: 12px;
   background: transparent;
   text-shadow: none;
@@ -403,21 +388,6 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   }
   .has-inspector #photos.grid-mode .photo-card:only-child .photo-meta > div:first-child {
     display: none;
-  }
-}
-@container (min-width: 540px) {
-  #photos.grid-mode .photo-card:only-child .photo-head {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-  }
-  #photos.grid-mode .photo-card:only-child .thumb {
-    flex: 0 0 160px;
-    aspect-ratio: 1;
-  }
-  #photos.grid-mode .photo-card:only-child .thumb img {
-    height: 100%;
-    object-fit: cover;
   }
 }
 @media (min-width: 900px) and (min-height: 600px) {
@@ -470,4 +440,159 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
     white-space: normal;
     overflow-wrap: break-word;
   }
+}
+
+#photos .photo-readout {
+  container-type: inline-size;
+}
+@container (min-width: 19rem) {
+  #photos .photo-card .exif-readout {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding-inline: 0;
+  }
+}
+.photo-inspector {
+  container-type: inline-size;
+}
+.inspector-heading {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.inspector-heading .photo-toolbar {
+  margin: 0;
+  gap: 0;
+}
+@media (min-width: 900px) {
+  .inspector-heading .icon-btn {
+    width: 36px;
+    height: 38px;
+    min-width: 36px;
+    min-height: 38px;
+  }
+}
+@container (max-width: 23rem) {
+  .inspector-heading .photo-toolbar {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-evenly;
+  }
+}
+@media (max-width: 899px) {
+  .inspector-heading .photo-toolbar {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-evenly;
+  }
+}
+
+.photo-publications,
+.photo-origins {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.photo-publications {
+  margin-block: 0 12px;
+}
+.photo-origins {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.photo-publications .edit-grain-description {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  font-size: inherit;
+}
+.edit-grain-description:last-child {
+  margin-block: -12px;
+}
+@media (min-width: 900px) {
+  .photo-publications .edit-grain-description:last-child {
+    min-height: 32px;
+    margin-block: -6px;
+  }
+}
+.edit-grain-description:hover {
+  text-decoration: underline;
+}
+@container (max-width: 20rem) {
+  .edit-grain-description span {
+    display: none;
+  }
+}
+.photo-link-visibility {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  min-width: 0;
+}
+.photo-link-visibility button {
+  min-height: 44px;
+  margin-inline-start: auto;
+}
+.photo-publications a {
+  color: var(--accent);
+}
+.gear-with-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+.gear-with-add > .field {
+  margin: 0;
+}
+.photo-fields .gear-source:empty {
+  display: none;
+}
+.photo-fields .gear-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 6px;
+}
+.photo-fields .gear-shortcuts .icon-btn,
+.gear-with-add > .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+.workflow-dialog {
+  width: min(44rem, 100%);
+  max-width: 100%;
+}
+.workflow-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.workflow-form > * {
+  min-width: 0;
+  margin: 0;
+}
+.workflow-form button {
+  white-space: normal;
+  height: auto;
+}
+.gallery-header > h1.view-title {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+}
+#photos.grid-mode .photo-meta {
+  display: none;
 }

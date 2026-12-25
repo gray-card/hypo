@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { captureMatches, captureTime, shotDistance, suggestFrameLinks } from "../apps/web/src/views/capture-time.ts";
 import { captureSuggestions } from "../apps/web/src/views/galleries/capture-suggestions.ts";
 
+import { gallerySuggestions, photoSuggestions, shotExif } from "../apps/web/src/views/galleries/metadata-matches.ts";
+import { rollReason } from "../apps/web/src/views/library/session-matches.ts";
+
 const rec = (uri: string, value: Record<string, unknown>) => ({ uri, value });
 const time = "2026-01-08T12:00:00Z";
 const rolls = [
@@ -68,6 +71,33 @@ describe("capture times", () => {
     expect(dirty).toBe(true);
     expect(ui.pending()?.uri).toBe("digital");
   });
+  it("requires a reviewed replacement and detects a concurrent change to the old link", () => {
+    const shot = rec("shot", { photo: "old", roll: "r1", frameNumber: 1, takenAt: time });
+    const roll = document.createElement("select");
+    roll.add(new Option("Roll", "r1"));
+    const frame = document.createElement("input");
+    frame.value = "1";
+    const ui = captureSuggestions({
+      roll,
+      frame,
+      shoot: document.createElement("select"),
+      date: document.createElement("input"),
+      shoots: [],
+      rolls,
+      shots: [shot],
+      photosByUri: new Map([["old", rec("old", { alt: "Other scan" })]]),
+      photo: "new",
+      markDirty: () => {},
+    });
+    expect(ui.links.textContent).toContain("Other scan");
+    expect(ui.pending()).toBeUndefined();
+    ui.links.querySelector("button")!.click();
+    expect(ui.pending()).toBe(shot);
+    expect(shot.value.photo).toBe("old");
+    expect(() => ui.check()).not.toThrow();
+    shot.value.photo = "third";
+    expect(() => ui.check()).toThrow(/changed/);
+  });
   it("preserves overrides and excludes shots linked elsewhere, with a manual fallback", () => {
     const select = (ids: string[]) => {
       const node = document.createElement("select");
@@ -109,8 +139,73 @@ describe("capture times", () => {
     expect(ui.pending()).toBeUndefined();
     date.value = "";
     date.dispatchEvent(new Event("input"));
+    // The chosen shoot and roll still constrain each other after clearing the date.
+    expect(roll.options).toHaveLength(2);
+    expect(shoot.options).toHaveLength(2);
+    ui.rollControls.querySelector("button")!.click();
+    ui.shootControls.querySelector("button")!.click();
     expect(roll.options).toHaveLength(5);
     expect(shoot.options).toHaveLength(4);
     expect(ui.links.querySelector("select")).toBeTruthy();
+  });
+});
+describe("metadata suggestions", () => {
+  it("matches without a timestamp and rules out conflicting gear or a frame linked elsewhere", () => {
+    const v = { roll: "r1", frameNumber: 4, shotAtIso: 400, aperture: "f/8", shutterSpeed: "1/125s" };
+    expect(shotExif(v)).toMatchObject({ iSO: "400", fNumber: "8", exposureTime: "1/125", dateTimeOriginal: "" });
+    const choices = photoSuggestions(
+      "",
+      rolls,
+      shoots,
+      [rec("right", v), rec("wrong", { ...v, camera: "other" }), rec("used", { ...v, photo: "taken" })],
+      { photo: "free", roll: "r1", frame: "4", shoot: "" },
+      { iso: "400", aperture: "8", shutter: "0.008", cameras: ["cam"] },
+    );
+    expect(choices.results.map((r) => r.shot.uri)).toEqual(["right"]);
+  });
+  it("uses photographic milestones, not record creation dates", () => {
+    expect(rollReason("development", rolls[3], time, "")).toBe("");
+    expect(rollReason("shoot", rolls[0], time, time)).toBe("Loaded during shoot");
+    expect(rollReason("digitization", rec("film", { developedAt: "2026-01-12" }), time, "")).toBe("");
+    expect(rollReason("digitization", rec("film", { developedAt: "2026-01-05" }), time, "")).toBe(
+      "Developed 2026-01-05",
+    );
+  });
+});
+
+describe("gallery capture metadata", () => {
+  const photo = (uri: string, dateTimeOriginal: string) => ({
+    photo: rec(uri, {}),
+    exif: rec(uri + "-exif", { dateTimeOriginal }),
+  });
+  const dated = [
+    rec("early", { partialAt: "2026-01-07", exposedAt: "2026-01-09", camera: "a", shotAtIso: 100 }),
+    rec("overlap", { loadedAt: "2026-01-08", unloadedAt: "2026-01-10", camera: "b", shotAtIso: 400 }),
+    rec("between", { loadedAt: "2026-01-11", exposedAt: "2026-01-12" }),
+    rec("late", { loadedAt: "2026-01-13", exposedAt: "2026-01-14" }),
+  ];
+  it("combines actual capture dates, keeping overlaps and excluding intervening rolls", () => {
+    const gallery = [photo("first", "2026:01:08 15:45:00"), photo("second", "2026-01-14"), photo("none", "")];
+    const matches = gallerySuggestions(gallery, dated, [], []);
+    expect([...matches.roll.ids]).toEqual(["early", "overlap", "late"]);
+    expect([...matches.byPhoto.get("first")!]).toEqual(["early", "overlap"]);
+    expect([...matches.byPhoto.get("second")!]).toEqual(["late"]);
+  });
+  it("honors saved links and distinguishes overlapping dates by known camera and ISO", () => {
+    const selection = photo("first", time);
+    const gallery = [{ ...selection, hints: { cameras: ["b"], iso: "400" } }];
+    expect([...gallerySuggestions(gallery, dated, [], []).roll.ids]).toEqual(["overlap"]);
+    const existing = rec("linked", { photo: "first", roll: "late" });
+    expect([...gallerySuggestions(gallery, dated, [], [existing]).roll.ids]).toEqual(["late"]);
+    expect([...gallerySuggestions([{ ...selection, roll: "early" }], dated, [], []).roll.ids]).toEqual(["early"]);
+  });
+  it("uses linked shoots and shot metadata when timing is incomplete, keeping the full fallback", () => {
+    expect(gallerySuggestions([photo("invalid", "2026-02-30")], dated, [], []).roll.ids.size).toBe(0);
+    expect(gallerySuggestions([photo("unknown", "")], dated, [], []).roll.ids.size).toBe(0);
+    const shoot = rec("s", { rolls: ["late"] });
+    expect([...gallerySuggestions([{ ...photo("a", ""), shoot: "s" }], dated, [shoot], []).roll.ids]).toEqual(["late"]);
+    const scan = { ...photo("b", ""), hints: { aperture: "8", shutter: "1/60" } };
+    const shot = rec("shot", { aperture: "f/8", shutterSpeed: "1/60s", roll: "between" });
+    expect([...gallerySuggestions([scan], dated, [], [shot]).roll.ids]).toEqual(["between"]);
   });
 });

@@ -10,12 +10,22 @@ import {
   saveExif,
   COLLECTIONS,
 } from "../src/grain.js";
+import { editedFacets } from "../src/postFacets.js";
 import { mockAgent } from "./setup.js";
 import * as outbox from "../src/outbox.js";
 
 const BLOB_CID = "bafkreifqn5r4ki5vm4w55xd6qhot5gz6b3tvw7athjuwk4vkz6ppf5zo24";
 
 describe("direct gallery upload helpers", () => {
+  it("keeps unambiguous mentions at their new byte offsets and drops removed annotations", () => {
+    const features = [{ $type: "app.bsky.richtext.facet#mention", did: "did:plc:alice" }];
+    const before = { description: "@alice.test", facets: [{ features, index: { byteStart: 0, byteEnd: 11 } }] };
+    expect(editedFacets(before, "Café @alice.test")).toEqual([{ features, index: { byteStart: 6, byteEnd: 17 } }]);
+    expect(editedFacets(before, "@alice.test.au")).toEqual([]);
+    expect(editedFacets(before, "@alice.test @alice.test")).toEqual([]);
+    expect(editedFacets(before, "")).toEqual([]);
+  });
+
   it("createGallery writes a grain gallery with title + createdAt", async () => {
     const agent = mockAgent();
     const uri = await createGallery(agent, "did:plc:test", { title: "Trip", description: "  " });

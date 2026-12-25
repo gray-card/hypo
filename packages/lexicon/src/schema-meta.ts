@@ -697,6 +697,7 @@ export const RECORD_SCHEMA_META = {
   "app.graycard.photo.capture": meta("app.graycard.photo.capture", "Capture", "Capture", {
     collection: "Photo gear",
   }),
+  "app.graycard.photo.destination": meta("app.graycard.photo.destination", "Photo destination", "Photo destinations"),
   "app.graycard.photo.entry": meta("app.graycard.photo.entry", "Photo", "Photos"),
   "app.graycard.photo.exif": meta("app.graycard.photo.exif", "Exposure metadata", "Exposure metadata"),
   "app.graycard.photo.identity": meta("app.graycard.photo.identity", "Photo match", "Photo matches"),

@@ -108,6 +108,45 @@ async function seedTimedRoll(page, request) {
   return photo;
 }
 
+test("Link frames and Shared gear narrow rolls by EXIF without an exact shot time", async ({ page, request }) => {
+  await seedTimedRoll(page, request);
+  for (const day of ["08", "12"]) {
+    const collection = "app.graycard.instance.exposure";
+    const response = await request.post(PDS + "/xrpc/com.atproto.repo.putRecord", {
+      data: {
+        repo: REPO,
+        collection,
+        rkey: day === "08" ? "shot" : "later",
+        record: {
+          $type: collection,
+          roll: `at://${REPO}/app.graycard.instance.filmRoll/roll-${day}`,
+          frameNumber: 7,
+          takenAt: `2026-01-${day}T13:00:00.000Z`,
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.reload();
+  await page.locator("#photos .photo-select").first().check();
+  await page.getByRole("button", { name: "Link frames (1)" }).click();
+  const linker = page.getByRole("dialog", { name: "Link frames to photos" });
+  const roll = linker.getByRole("combobox", { name: "Roll" });
+  await expect(roll).toHaveValue(/roll-08$/);
+  await expect(roll.locator("option")).toHaveCount(2);
+  await linker.getByRole("button", { name: "Show all rolls" }).click();
+  await expect(roll.locator("option")).toHaveCount(3);
+  await roll.selectOption({ index: 2 });
+  await linker.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
+  await expect(shared.getByRole("combobox", { name: "Film roll", exact: true }).locator("option")).toHaveCount(2);
+  await expect(shared.getByRole("combobox", { name: "Shoot", exact: true }).locator("option")).toHaveCount(2);
+  await shared.getByRole("button", { name: "Cancel" }).click();
+  expect((await record(request, "app.graycard.instance.exposure", "shot")).photo).toBeUndefined();
+});
+
 test("gallery frame linking respects the selection and saves only reviewed links", async ({ page, request }) => {
   await expect(page.getByRole("button", { name: "Link frames" })).toHaveCount(0);
   const photo = await seedTimedRoll(page, request);
@@ -138,6 +177,94 @@ test("gallery frame linking respects the selection and saves only reviewed links
   await expect(linker).toContainText("Roll 08");
   await expect(linker.getByRole("combobox")).toHaveCount(0);
   await expect(linker.getByRole("button", { name: "Change" })).toBeEnabled();
+});
+
+test("a deleted scan can be replaced on its original shot from the photo editor", async ({ page, request }) => {
+  const exposure = "app.graycard.instance.exposure";
+  const replacement = await seedTimedRoll(page, request);
+  const original = await record(request, PHOTO, "photo-1");
+  const previous = `at://${REPO}/${PHOTO}/old-scan`;
+  async function write(method, data) {
+    const response = await request.post(PDS + "/xrpc/com.atproto.repo." + method, { data: { repo: REPO, ...data } });
+    expect(response.ok()).toBe(true);
+  }
+  await write("createRecord", { collection: PHOTO, rkey: "old-scan", record: original });
+  const shot = await record(request, exposure, "shot");
+  await write("putRecord", {
+    collection: exposure,
+    rkey: "shot",
+    record: { ...shot, aperture: "5.6", photo: previous },
+  });
+  await write("deleteRecord", { collection: PHOTO, rkey: "old-scan" });
+  await page.reload();
+  const linker = page.getByRole("dialog", { name: "Link frames to photos" });
+  await page.getByRole("button", { name: "Link frames", exact: true }).click();
+  await expect(linker).toContainText("Photo unavailable");
+  await linker.getByRole("button", { name: "Auto-match in order" }).click();
+  await expect(linker).not.toContainText("pending link");
+  await linker.getByRole("button", { name: "Replace link", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Replace photo link" });
+  await picker.getByRole("button", { name: "First frame" }).click();
+  await picker.getByRole("button", { name: "Replace link", exact: true }).click();
+  await expect(linker).toContainText("Replacement pending");
+  await linker.getByRole("button", { name: "Undo" }).click();
+  await expect(linker).toContainText("Photo unavailable");
+  await linker.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
+  const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
+  await fields.locator('[data-photo-section="gear"] > summary').click();
+  await expect(fields).toContainText("previous photo is unavailable");
+  await fields.getByRole("button", { name: "Replace link on save" }).click();
+  await expect(fields.getByLabel("Frame # on roll")).toHaveValue("7");
+  expect((await record(request, exposure, "shot")).photo).toBe(previous);
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect
+    .poll(async () => await record(request, exposure, "shot"))
+    .toMatchObject({ ...shot, photo: replacement, aperture: "5.6" });
+});
+
+test("Grain descriptions are editable from a gallery or Photos without touching alt text", async ({
+  page,
+  request,
+}) => {
+  await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
+  const edit = page.getByRole("button", { name: "Edit Grain description" });
+  await expect(edit).toBeVisible();
+  const origin = await page.locator(".photo-origins").boundingBox();
+  const action = await edit.boundingBox();
+  expect(action.x).toBeGreaterThanOrEqual(origin.x + origin.width);
+  expect(action.y).toBeLessThan(origin.y + origin.height);
+  expect(action.y + action.height).toBeGreaterThan(origin.y);
+  if (page.viewportSize().width < 500) {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(edit.locator("span")).toBeHidden();
+    await expect(edit).toBeInViewport();
+  }
+  await edit.click();
+  const description = page.getByRole("dialog", { name: "Gallery details" }).getByLabel("Description");
+  await expect(description).toBeFocused();
+  await description.fill("Morning light");
+  await page.getByRole("button", { name: "Save gallery details" }).click();
+  await expect
+    .poll(async () => (await record(request, "social.grain.gallery", "disclosure")).description)
+    .toBe("Morning light");
+  await page.getByRole("button", { name: "Back to photos" }).click();
+  await page.getByRole("button", { name: "Back to galleries" }).click();
+  await page.locator('[data-browser="photos"]').click();
+  await page.getByRole("button", { name: "One frame · Posted on Grain" }).click();
+  await page.getByRole("button", { name: "Edit Grain description" }).click();
+  const modal = page.getByRole("dialog", { name: "Edit Grain description" });
+  await modal.getByRole("combobox", { name: "Grain gallery" }).selectOption({ label: "One frame" });
+  await expect(modal.getByLabel("Gallery description")).toHaveValue("Ilford FP4 Plus");
+  await modal.getByLabel("Gallery description").fill("Café #Sunset");
+  await modal.getByRole("button", { name: "Save description" }).click();
+  await expect(modal).toBeHidden();
+  expect(await record(request, "social.grain.gallery", "solo")).toMatchObject({
+    description: "Café #Sunset",
+    facets: [{ index: { byteStart: 6, byteEnd: 13 }, features: [{ tag: "Sunset" }] }],
+  });
+  expect((await record(request, "social.grain.gallery", "disclosure")).description).toBe("Morning light");
+  expect((await record(request, PHOTO, "photo-1")).alt).toBe("First frame");
 });
 
 test("photo dates narrow rolls and shoots and a chosen frame links only on save", async ({ page, request }) => {
@@ -174,17 +301,24 @@ test("photo dates narrow rolls and shoots and a chosen frame links only on save"
   });
 });
 
-test("gallery fields do not write on blur; Save changes persists the draft", async ({ page, request }) => {
+test("gallery details persist only when saved in the dialog", async ({ page, request }) => {
   const writes = [];
   page.on("request", (req) => {
     if (/repo\.(putRecord|createRecord)$/.test(new URL(req.url()).pathname)) writes.push(req.postDataJSON());
   });
-  await page.locator(".gallery-details > summary").click();
+  const details = page.getByRole("button", { name: "Gallery details" });
+  await details.click();
+  const dialog = page.getByRole("dialog", { name: "Gallery details" });
+  await dialog.getByLabel("Title").fill("Discarded draft");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await details.click();
+  await expect(dialog.getByLabel("Title")).toHaveValue("Contact sheet");
   await page.getByLabel("Title", { exact: true }).fill("Revised contact sheet");
-  await page.locator(".gallery-header textarea").focus();
+  await dialog.getByLabel("Description").focus();
   expect(writes).toHaveLength(0);
   expect((await record(request, "social.grain.gallery", "disclosure")).title).toBe("Contact sheet");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save gallery details" }).click();
   await expect(page.locator(".gallery-title")).toHaveText("Revised contact sheet");
   await expect
     .poll(async () => (await record(request, "social.grain.gallery", "disclosure")).title)
@@ -287,17 +421,16 @@ test("reordering is staged and can be saved repeatedly", async ({ page, request 
 
 test("gallery gear coverage includes shared gear and retains photo overrides", async ({ page, request }, testInfo) => {
   const galleryRow = page.locator("#gallery-list .gallery-row").filter({ hasText: "Contact sheet" });
-  const shared = page
-    .locator(".gallery-tools details")
-    .filter({ has: page.getByRole("heading", { name: "Shared gear", exact: true }) });
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
   await page.getByRole("button", { name: "Back to galleries" }).click();
   await expect(galleryRow).toContainText("gear 0/3");
   await galleryRow.click();
-  await shared.locator("summary").click();
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
   await shared
     .getByRole("combobox", { name: "Camera", exact: true })
     .selectOption(`at://${REPO}/app.graycard.instance.camera/camera-a`);
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await shared.getByRole("button", { name: "Save shared gear" }).click();
+  await expect(shared).toBeHidden();
   await expect(page.locator(".save-bar")).toBeHidden();
   const captures = await request.get(`${PDS}/xrpc/com.atproto.repo.listRecords`, {
     params: { repo: REPO, collection: "app.graycard.photo.capture" },
@@ -321,27 +454,26 @@ test("gallery gear coverage includes shared gear and retains photo overrides", a
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.locator(".save-bar")).toBeHidden();
   await page.getByRole("button", { name: "Back to photos" }).click();
-  await shared.locator("summary").click();
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
   await shared.getByRole("combobox", { name: "Camera", exact: true }).selectOption("");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await shared.getByRole("button", { name: "Save shared gear" }).click();
+  await expect(shared).toBeHidden();
   await expect(page.locator(".save-bar")).toBeHidden();
   await page.getByRole("button", { name: "Back to galleries" }).click();
   await expect(galleryRow).toContainText("gear 1/3");
 });
 
 test("shared gear saves explicitly and individual overrides preserve inheritance", async ({ page, request }) => {
-  const shared = page
-    .locator(".gallery-tools details")
-    .filter({ has: page.getByRole("heading", { name: "Shared gear", exact: true }) });
-  await shared.locator("summary").click();
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
+  await page.getByRole("button", { name: "Shared gear", exact: true }).click();
   const cameraA = `at://${REPO}/app.graycard.instance.camera/camera-a`;
   const cameraB = `at://${REPO}/app.graycard.instance.camera/camera-b`;
   const lens = `at://${REPO}/app.graycard.instance.lens/lens-a`;
   await shared.getByRole("combobox", { name: "Camera", exact: true }).selectOption(cameraA);
   await shared.getByRole("combobox", { name: "Lens", exact: true }).selectOption(lens);
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await shared.getByRole("button", { name: "Save shared gear" }).click();
+  await expect(shared).toBeHidden();
   await expect(page.locator(".save-bar")).toBeHidden();
-  await shared.locator("summary").click();
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
   const fields = page.locator(".photo-fields:not([hidden])");
   await fields.locator("summary", { hasText: "Capture and gear" }).click();
@@ -388,9 +520,7 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
   }
   await page.reload();
   await expect(page.getByRole("heading", { name: "Photos (3)" })).toBeVisible();
-  const shared = page
-    .locator(".gallery-tools details")
-    .filter({ has: page.getByRole("heading", { name: "Shared gear", exact: true }) });
+  const shared = page.getByRole("dialog", { name: "Shared gear" });
   const fields = page.locator(".photo-fields:not([hidden])");
   const inherited = fields.getByRole("combobox", { name: "Film back", exact: true });
   for (const [rkey, label] of [
@@ -398,11 +528,12 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
     ["spare", "Spare · Film back (details unavailable)"],
   ]) {
     const uri = `at://${REPO}/app.graycard.instance.filmBack/${rkey}`;
-    await shared.locator("summary").click();
+    await page.getByRole("button", { name: "Shared gear", exact: true }).click();
     const picker = shared.getByRole("combobox", { name: "Film back", exact: true });
     await picker.selectOption(uri);
     await expect(picker.locator("option:checked")).toHaveText(label);
-    await page.getByRole("button", { name: "Save changes", exact: true }).click();
+    await shared.getByRole("button", { name: "Save shared gear" }).click();
+    await expect(shared).toBeHidden();
     await expect(page.locator(".save-bar")).toBeHidden();
     await page.reload();
     await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
@@ -420,7 +551,7 @@ test("film-back labels stay readable in shared gear and inherited photo gear", a
 });
 
 test("contact sheet and inspector fit the viewport", async ({ page }) => {
-  await expect(page).toHaveScreenshot("gallery-contact-sheet.png");
+  await expect.soft(page).toHaveScreenshot("gallery-contact-sheet.png");
   const mobile = page.viewportSize().width < 720;
   if (mobile) {
     const current = page.locator('#bottom-nav [aria-current="page"]');
@@ -510,7 +641,7 @@ for (const theme of ["dark", "light"]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     await page.locator("#gallery-list .gallery-row").filter({ hasText: "Contact sheet" }).click();
-    if (theme === "light") await expect(page).toHaveScreenshot("gallery-contact-sheet-light.png");
+    if (theme === "light") await expect.soft(page).toHaveScreenshot("gallery-contact-sheet-light.png");
     await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
     const fields = page.locator(".photo-fields:not([hidden])");
     if (theme === "light") {
@@ -559,23 +690,19 @@ test("gallery panels respect shared density and remain contained at phone, table
       await page.evaluate((value) => {
         document.documentElement.dataset.density = value;
       }, density);
-      const panelPadding = await page
-        .locator(".gallery-details")
-        .evaluate((element) => getComputedStyle(element).paddingLeft);
+      const tools = page.locator(".gallery-tools > button");
+      await expect(tools).toHaveCount(2);
+      const [first, second] = await tools.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect()));
+      expect(first.y).toBe(second.y);
+      expect(second.right).toBeLessThanOrEqual(width);
+      await tools.first().click();
+      const dialog = page.getByRole("dialog", { name: "Gallery details" });
+      const panelPadding = await dialog.evaluate((element) => getComputedStyle(element).paddingLeft);
       if (density === "compact") expect(panelPadding).toBe("14px");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
       const toolbar = await page.locator("#editor-body > .section-head").boundingBox();
       const gridBox = await page.locator("#photos").boundingBox();
       expect(gridBox.y - (toolbar.y + toolbar.height)).toBeGreaterThanOrEqual(16);
-      const summariesContained = await page
-        .locator(".gallery-tools > details, .gallery-tools > div > details")
-        .evaluateAll((cards) =>
-          cards.every((card) => {
-            const cardBox = card.getBoundingClientRect();
-            const titleBox = card.querySelector("summary h2").getBoundingClientRect();
-            return titleBox.left >= cardBox.left + 12 && titleBox.right <= cardBox.right - 12;
-          }),
-        );
-      expect(summariesContained).toBe(true);
       await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
       const inspector = page.locator("#photo-inspector");
       await expect(inspector).toHaveCSS("padding-left", panelPadding);
@@ -593,7 +720,7 @@ test("gallery panels respect shared density and remain contained at phone, table
   }
 });
 
-test("photo captions, optional badges, and EXIF values keep aligned rows after editing", async ({ page }) => {
+test("image-only grid stays aligned after editing and list view retains metadata", async ({ page }) => {
   await page.getByRole("button", { name: "Edit Third frame", exact: true }).click();
   const fields = page.locator(".photo-fields:not([hidden])");
   await fields
@@ -607,26 +734,18 @@ test("photo captions, optional badges, and EXIF values keep aligned rows after e
   await expect(page.locator(".save-bar")).toBeHidden();
   await page.getByRole("button", { name: "Back to photos", exact: true }).click();
   const checkAlignment = async () => {
-    const geometry = await page.locator("#photos .photo-card").evaluateAll((cards) =>
-      cards.map((card) => ({
-        readoutOffset:
-          card.querySelector(".photo-readout").getBoundingClientRect().top - card.getBoundingClientRect().top,
-        captionHeight: card.querySelector(".photo-caption").getBoundingClientRect().height,
+    const cards = page.locator("#photos .photo-card");
+    await expect(page.locator("#photos .photo-meta:visible")).toHaveCount(0);
+    const sizes = await cards.evaluateAll((nodes) =>
+      nodes.map((card) => ({
+        height: card.querySelector(".thumb").getBoundingClientRect().height,
         overflow: card.scrollWidth - card.clientWidth,
-        readoutHeight: card.querySelector(".exif-readout").getBoundingClientRect().height,
-        readoutOverflow:
-          card.querySelector(".exif-readout").scrollWidth - card.querySelector(".exif-readout").clientWidth,
       })),
     );
-    // Compare raw CSS pixels: rounding each offset first can put subpixel
-    // differences on opposite sides of an integer boundary in WebKit.
-    for (const dimension of ["readoutOffset", "captionHeight", "readoutHeight"]) {
-      const sizes = geometry.map((card) => card[dimension]);
-      expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
-    }
-    for (const card of geometry) {
-      expect(card.overflow).toBeLessThanOrEqual(1);
-      expect(card.readoutOverflow).toBeLessThanOrEqual(1);
+    for (const { height, overflow } of sizes) {
+      expect(height).toBeGreaterThan(0);
+      expect(Math.abs(height - sizes[0].height)).toBeLessThanOrEqual(1);
+      expect(overflow).toBeLessThanOrEqual(1);
     }
   };
   await checkAlignment();
@@ -692,7 +811,7 @@ test("gallery covers are square and a single photo opens for editing on desktop"
   await expect(editor).toBeHidden();
   await expect(sheet).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   expect((await card.boundingBox()).width).toBeCloseTo((await sheet.boundingBox()).width, 0);
-  await card.locator(".photo-caption").click();
+  await card.locator(".thumb").click();
   await expect(editor).toBeVisible();
   await editor.locator('[data-photo-section="gear"] > summary').click();
   await editor.locator('[data-photo-section="exif"] > summary').click();
@@ -708,4 +827,24 @@ test("gallery covers are square and a single photo opens for editing on desktop"
   await expect(card.locator(".exif-readout")).toBeHidden();
   await card.locator(".photo-caption").click();
   await expect(editor).toBeVisible();
+});
+
+test("share and build a workflow for the active photo without losing its draft", async ({ page }) => {
+  await page.getByRole("button", { name: "Edit Third frame", exact: true }).click();
+  const editor = page.locator("#photo-inspector");
+  await expect(editor.locator(".photo-publications")).toContainText("Grain");
+  await editor.getByLabel("Alt text").fill("Evening");
+  await editor.locator('[data-photo-section="exif"] > summary').click();
+  await editor.getByLabel("Aperture", { exact: true }).fill("8");
+  await editor.getByRole("button", { name: "Share photo" }).click();
+  const post = page.getByRole("dialog", { name: "Share photo" });
+  await post.getByRole("button", { name: "Bluesky", exact: true }).click();
+  await post.getByLabel("Liquid template").fill("{{ alt }} at f/{{ aperture }}");
+  await expect(post.locator(".post-preview")).toContainText("Evening at f/8");
+  await post.getByRole("button", { name: "Close composer" }).click();
+  await editor.getByRole("button", { name: "Add workflow" }).click();
+  const builder = page.getByRole("dialog", { name: "Workflow builder" });
+  await expect(builder.getByRole("button", { name: "Save for photo #3" })).toBeVisible();
+  await builder.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(editor.getByLabel("Alt text")).toHaveValue("Evening");
 });

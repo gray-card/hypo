@@ -3,6 +3,7 @@
 // creates idempotent workflow templates with useful defaults.
 
 import { el, confirmModal } from "./dom.js";
+import { accountChoice, addAccountForm } from "./accounts.js";
 import { icon } from "./icons.js";
 import { kindLabel } from "./labels.js";
 import { NS, deleteRecord, instanceLabel, loadStore, saveWorkflowTemplate } from "../graycard.js";
@@ -59,7 +60,7 @@ type OnboardingStateSnapshot = Partial<OnboardingState> & { version: number; upd
 interface BasicStep {
   key: string;
   label: string;
-  type: "welcome" | "practice" | "workflow" | "review" | "done";
+  type: "welcome" | "practice" | "workflow" | "photos" | "publishing" | "profile" | "review" | "done";
 }
 
 interface GearStep {
@@ -116,6 +117,10 @@ interface StorageLike {
 }
 
 interface OpenOnboardingOptions {
+  accounts?: {
+    list: () => { did: string; label: string; active: boolean }[];
+    addAccount: (handle: string, signal?: AbortSignal) => Promise<string>;
+  };
   agent: unknown;
   did: string;
   onDone?: (destination: string) => void;
@@ -124,7 +129,6 @@ interface OpenOnboardingOptions {
 
 interface FooterOptions {
   nextLabel?: string;
-  skip?: boolean;
   next?: () => unknown;
   disabled?: boolean;
 }
@@ -232,10 +236,9 @@ export function onboardingSteps(state: Pick<OnboardingState, "practices" | "digi
   const film = hasPractice(state, "film-home", "film-lab", "instant", "darkroom");
   const home = hasPractice(state, "film-home", "darkroom");
   const lab = hasPractice(state, "film-lab") || state.digitize === "lab";
-  const steps: OnboardingStep[] = [
-    { key: "welcome", label: "Welcome", type: "welcome" },
-    { key: "practice", label: "Your practice", type: "practice" },
-  ];
+  const photosOnly = hasPractice(state, "photos");
+  const steps: OnboardingStep[] = [{ key: "welcome", label: "Welcome", type: "welcome" }];
+  if (!photosOnly) steps.push({ key: "practice", label: "Your practice", type: "practice" });
   if (capture)
     steps.push({
       key: "cameras",
@@ -305,15 +308,20 @@ export function onboardingSteps(state: Pick<OnboardingState, "practices" | "digi
       key: "extras",
       label: "Optional gear",
       type: "gear",
-      kinds: ["filter", "storageLocation"],
+      kinds: film ? ["filter", "storageLocation"] : ["filter"],
       title: "Add useful extras",
-      subtitle: "Filters and film-storage locations are optional and can be added later.",
+      subtitle: film
+        ? "Add filters and film storage locations now or later in Library."
+        : "Add filters now or later in Library.",
     });
+  if (!photosOnly) steps.push({ key: "workflow", label: "Workflow", type: "workflow" });
   steps.push(
-    { key: "workflow", label: "Workflow", type: "workflow" },
+    { key: "photos", label: "Photos", type: "photos" },
+    { key: "publishing", label: "Posting", type: "publishing" },
+    { key: "profile", label: "Profile", type: "profile" },
     { key: "review", label: "Review", type: "review" },
-    { key: "done", label: "Finish", type: "done" },
   );
+  if (!photosOnly) steps.push({ key: "done", label: "Finish", type: "done" });
   return steps;
 }
 
@@ -507,7 +515,13 @@ export function workflowPayload(
   };
 }
 
-export async function openOnboarding({ agent, did, onDone, signals = recordStore(did) }: OpenOnboardingOptions) {
+export async function openOnboarding({
+  agent,
+  did,
+  accounts,
+  onDone,
+  signals = recordStore(did),
+}: OpenOnboardingOptions) {
   let store = (getStore() || (await loadStore(agent, did))) as OnboardingStore;
   const saved = readOnboardingState(did);
   const initialState: OnboardingState = {
@@ -515,7 +529,7 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
     status: "in-progress",
     stepKey: "welcome",
     practices: [],
-    digitize: "own",
+    digitize: "none",
     workflowChoices: [],
   };
   let state: OnboardingState =
@@ -556,18 +570,21 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
   };
   const close = (destination = "setup", status: OnboardingStatus | null = null) => {
     if (status) persist({ status, stepKey: steps[i]?.key });
+    card.querySelectorAll<HTMLDetailsElement>(".add-account").forEach((node) => (node.open = false));
     disposeStoreSignals();
     document.removeEventListener("keydown", onKey);
     overlay.remove();
     previousFocus?.focus?.();
     onDone?.(destination);
   };
-  const focusables = () => [
-    ...card.querySelectorAll<HTMLElement>(
-      "button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex='-1'])",
-    ),
-  ];
+  const focusables = () =>
+    [
+      ...card.querySelectorAll<HTMLElement>(
+        "summary,button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex='-1'])",
+      ),
+    ].filter((node) => !node.closest("details:not([open])") || node.matches("summary"));
   function onKey(event: KeyboardEvent) {
+    if (overlay.inert || event.defaultPrevented || busy) return;
     if (event.key === "Escape") {
       event.preventDefault();
       close("setup", "dismissed");
@@ -594,12 +611,15 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
     i = nextIndex >= 0 ? nextIndex : Math.min(i, steps.length - 1);
   }
   function go(delta: number) {
+    if (busy) return;
+    card.querySelectorAll<HTMLDetailsElement>(".add-account").forEach((node) => (node.open = false));
     i = Math.max(0, Math.min(steps.length - 1, i + delta));
     persist({ stepKey: steps[i].key });
     render();
   }
   function progress() {
-    const current = i + 1;
+    const current = i;
+    const total = steps.length - 1;
     return el(
       "div",
       {
@@ -607,25 +627,24 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
         role: "progressbar",
         "aria-label": "Setup progress",
         "aria-valuemin": "1",
-        "aria-valuemax": String(steps.length),
+        "aria-valuemax": String(total),
         "aria-valuenow": String(current),
       },
       [
         el("div", { class: "row between wizard-progress-copy" }, [
-          el("span", {}, `Step ${current} of ${steps.length}`),
+          el("span", {}, `Step ${current} of ${total}`),
           el("strong", {}, steps[i].label),
         ]),
-        el("div", { class: "wizard-track" }, [
-          el("span", { style: `width:${Math.round((current / steps.length) * 100)}%` }),
-        ]),
+        el("div", { class: "wizard-track" }, [el("span", { style: `width:${Math.round((current / total) * 100)}%` })]),
       ],
     );
   }
-  function footer({ nextLabel = "Next", skip = false, next, disabled = false }: FooterOptions = {}) {
+  function footer({ nextLabel = "Next", next, disabled = false }: FooterOptions = {}) {
     return el("div", { class: "wizard-foot" }, [
-      i > 0 ? el("button", { class: "ghost", type: "button", onclick: () => go(-1) }, "Back") : el("span"),
+      i > 0
+        ? el("button", { class: "ghost", type: "button", disabled: busy, onclick: () => go(-1) }, "Back")
+        : el("span"),
       el("div", { class: "row" }, [
-        skip ? el("button", { class: "ghost", type: "button", onclick: () => go(1) }, "Skip for now") : null,
         el("button", { type: "button", disabled, onclick: next || (() => go(1)) }, nextLabel),
       ]),
     ]);
@@ -771,20 +790,40 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
   }
 
   function renderWelcome() {
+    function start(photosOnly: boolean) {
+      if (photosOnly || hasPractice(state, "photos")) {
+        state.practices = photosOnly ? ["photos"] : [];
+        state.digitize = "none";
+        state.workflowChoices = [];
+      }
+      rebuild("welcome");
+      go(1);
+    }
     card.replaceChildren(
-      progress(),
-      el("div", { class: "wizard-hero" }, [icon("camera", 40)]),
       ...heading(
-        "Build the setup you actually use",
-        "Choose how you work, add the essentials, and Hypo will connect compatible gear to reusable workflows. Shared model facts stay separate from details about your own copy.",
+        "Set up Hypo",
+        "Both paths cover posting and your public profile. You can return to Guided setup from the account menu.",
+      ),
+      el("button", { type: "button", class: "wizard-route", onclick: () => start(true) }, [
+        el("span", {}, [
+          el("strong", {}, "Start with photos"),
+          el("small", {}, "Find published images, choose posting accounts and set up your profile."),
+        ]),
+        icon("chevronRight", 18),
+      ]),
+      el(
+        "button",
+        { type: "button", class: "wizard-route", "aria-label": "Set up equipment", onclick: () => start(false) },
+        [
+          el("span", {}, [
+            el("strong", {}, "Set up equipment"),
+            el("small", {}, "Add cameras, lenses and other gear. Choose workflows for film or digital photography."),
+          ]),
+          icon("chevronRight", 18),
+        ],
       ),
       el("div", { class: "wizard-foot" }, [
         el("button", { class: "ghost", type: "button", onclick: () => close("setup", "dismissed") }, "Do this later"),
-        el(
-          "button",
-          { type: "button", onclick: () => go(1) },
-          saved?.status === "in-progress" ? "Resume setup" : "Get started",
-        ),
       ]),
     );
   }
@@ -803,6 +842,7 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
         persist({ practices: state.practices, digitize: state.digitize, workflowChoices: [] });
         rebuild("practice");
         render();
+        card.querySelector<HTMLInputElement>('.wizard-practice input[value="' + practice.id + '"]')?.focus();
       });
       choices.append(
         el("label", { class: `wizard-practice${checked ? " selected" : ""}` }, [
@@ -835,8 +875,8 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
     card.replaceChildren(
       progress(),
       ...heading(
-        "What belongs in your setup?",
-        "Choose every practice that applies. The remaining steps adapt to this selection.",
+        "How do you work?",
+        "Choose all that apply. Hypo keeps shared model facts separate from the details of your own equipment.",
       ),
       choices,
       ...(digitize ? [digitize] : []),
@@ -870,15 +910,11 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
       gearList(step.kinds),
       addButtons(step.kinds),
       ...callouts,
-      footer({ skip: true }),
+      footer(),
     );
   }
   function renderWorkflow() {
     const specs = workflowSpecs(state);
-    if (!state.workflowChoices.length && specs.length) {
-      state.workflowChoices = specs.map((x) => x.id);
-      persist({ workflowChoices: state.workflowChoices });
-    }
     const choices = el("div", { class: "wizard-choices" });
     for (const spec of specs) {
       const checked = state.workflowChoices.includes(spec.id);
@@ -889,7 +925,7 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
         else selected.delete(spec.id);
         state.workflowChoices = [...selected];
         persist({ workflowChoices: state.workflowChoices });
-        render();
+        input.closest("label")?.classList.toggle("chosen", input.checked);
       });
       choices.append(
         el("label", { class: `wizard-choice${checked ? " chosen" : ""}` }, [
@@ -905,7 +941,7 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
         "The selected gear will be saved as stage defaults. You can change every default later.",
       ),
       choices,
-      footer({ nextLabel: "Review setup", skip: true }),
+      footer(),
     );
   }
   function summaryGroup(title: string, kinds: string[]) {
@@ -935,6 +971,7 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
         await refresh();
       }
       persist({ status: "completed", stepKey: "done", completedAt: new Date().toISOString() });
+      busy = false;
       rebuild("done");
       render();
     } catch (error) {
@@ -943,7 +980,184 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
       render();
     }
   }
+  function topic(title: string, text: string) {
+    return el("details", { class: "wizard-topic" }, [el("summary", {}, title), el("p", {}, text)]);
+  }
+  function renderPhotos() {
+    const film = hasPractice(state, "film-home", "film-lab", "instant", "darkroom");
+    card.replaceChildren(
+      progress(),
+      ...heading(
+        "Find your photos",
+        "Photos brings together your uploads, Grain photos and images from your other apps. Filter by source or search for a caption.",
+      ),
+      topic(
+        "Add a photo from another app",
+        "Open a photo in Sources or paste a post link. Add and edit creates a public reference on your profile. The original post stays unchanged.",
+      ),
+      topic(
+        "Edit a gallery or link copies",
+        "Open any photo to edit its caption, alt text, exposure, location and equipment. Select several photos to make a gallery, edit them together or review possible duplicates before linking copies.",
+      ),
+      topic(
+        "Describe a scene",
+        "Use the scene graph icon to identify objects and their relationships. You can annotate by hand or connect an image analysis provider in Settings. Automatic analysis sends the photo to that provider.",
+      ),
+      topic(
+        "Track a shoot or process",
+        "In Sessions, start a shoot or log past work. Record editing, development, scanning or printing and reuse a workflow from the photo editor. Capture and gear suggests links using the photo date.",
+      ),
+      ...(film
+        ? [
+            topic(
+              "Follow a roll from camera to scan",
+              "Load film from Library, then log development and digitization in Sessions. Link frames in the gallery editor or roll details. The meter helps you check exposure.",
+            ),
+          ]
+        : []),
+      topic(
+        "Use a space",
+        "Spaces keeps uploads separate from your public profile. Choose a personal space or a supported Grain group. Anyone with read access to the space can see its photos.",
+      ),
+      footer(),
+    );
+  }
+  function renderPublishing() {
+    const note = el("p", { role: "status", class: "muted small" });
+    const choices = accounts
+      ? [
+          ["grain", "Grain"],
+          ["bluesky", "Bluesky"],
+          ["zeens", "Zeens"],
+        ].map(([provider, label]) => accountChoice(accounts, did, provider, label, () => {}, true))
+      : [];
+    const list = el(
+      "div",
+      { class: "wizard-destinations" },
+      choices.map((choice) => choice.node),
+    );
+    card.replaceChildren(
+      progress(),
+      ...heading(
+        "Where do you post?",
+        "Choose the default accounts for each service on this device. Leave a service empty to choose each time. You’ll confirm the destinations before posting.",
+      ),
+      ...(accounts ? [addAccountForm(accounts, () => choices.forEach((c) => c.render())), list] : []),
+      topic(
+        "Post to several services",
+        "Open a photo and choose Share photo, or select several and choose Post selected. Choose each service and the accounts to post from. Check the caption preview for each service. Grain also needs a gallery title.",
+      ),
+      topic(
+        "Include camera or process notes",
+        "Choose a metadata format, then add a shoot, development, scan, edit or print record. Edit the Liquid template and save it for later. To share process notes alone, choose + in Photos, then Write a post without photos.",
+      ),
+      samplePost(),
+      note,
+      footer({
+        nextLabel: "Continue",
+        next: () => {
+          try {
+            choices.forEach((choice) => choice.save());
+          } catch {
+            note.textContent = "Couldn’t save on this device.";
+            note.append(
+              el("button", { type: "button", class: "ghost", onclick: () => go(1) }, "Continue without saving"),
+            );
+            return;
+          }
+          go(1);
+        },
+      }),
+    );
+  }
+  function samplePost() {
+    const demo = el("details", { class: "wizard-topic" }, [el("summary", {}, "Try a caption with sample data")]);
+    demo.ontoggle = async () => {
+      if (!demo.open || demo.childElementCount > 1) return;
+      const message = el("p", { class: "muted small" }, "Loading formats…");
+      demo.append(message);
+      try {
+        const { templates, renderPost, checkPost } = await import("../publishing.js");
+        const preset = el(
+          "select",
+          { "aria-label": "Sample format" },
+          Object.keys(templates).map((label) => el("option", { value: label }, label)),
+        );
+        const film = hasPractice(state, "film-home", "film-lab", "instant");
+        preset.value = film ? "Film and processing" : "Digital exposure";
+        const caption = el("input", { "aria-label": "Sample caption", placeholder: "Write a caption" });
+        const preview = el("p", { class: "sample-caption", "aria-live": "polite" });
+        const show = () => {
+          const analog = preset.value === "Film and processing" || preset.value === "Process notes";
+          const data = {
+            camera: analog ? "Nikon F3" : "Nikon Z 6",
+            lens: "50mm",
+            aperture: "5.6",
+            shutter: "1/125",
+            iso: analog ? "400" : "200",
+            film: "Tri-X 400",
+            development: "D-76 · 20 °C",
+            digitization: "Camera scan",
+          };
+          const text = renderPost(templates[preset.value as keyof typeof templates], data, caption.value);
+          const result = checkPost("bluesky", text, "", 1);
+          preview.textContent = text;
+          message.textContent = "Bluesky · " + result.count + " " + result.problem;
+        };
+        preset.onchange = caption.oninput = show;
+        message.before(preset, caption, preview);
+        show();
+      } catch {
+        message.textContent = "Couldn’t load sample formats.";
+      }
+    };
+    return demo;
+  }
+  function renderProfile() {
+    card.replaceChildren(
+      progress(),
+      ...heading(
+        "Your public setup",
+        "Open your setup from the account menu. Your public photos and gear can be viewed by others. Hiding a section changes the layout only.",
+      ),
+      topic(
+        "Filter photos and share the view",
+        "Select a camera, lens, film or workflow. In Refine, drag across dates or exposure values, compare settings in the scatterplot or narrow the map. Galleries only keeps the filters. Copy the link to share that view.",
+      ),
+      topic(
+        "Find photographers and scenes",
+        "Search scenes by subject or relationship. Following shows recent activity. Discover lists public setups and lets you list your own.",
+      ),
+      topic(
+        "Manage your data",
+        "Use Accounts to switch libraries or sign out of a posting account. The account menu also lets you export or import a bundle, refresh records and review sync conflicts.",
+      ),
+      footer({ nextLabel: "Review" }),
+    );
+  }
   function renderReview() {
+    if (hasPractice(state, "photos")) {
+      card.replaceChildren(
+        progress(),
+        ...heading(
+          "Open your photos",
+          "Open a photo and choose Share photo. You can change the accounts below for any post.",
+        ),
+        ...(accounts
+          ? ["Grain", "Bluesky", "Zeens"].map((label) => {
+              const names = accountChoice(accounts, did, label.toLowerCase(), label, () => {}, true)
+                .values()
+                .map((a: { label: string }) => a.label);
+              return el("div", { class: "wizard-post-summary" }, [
+                el("strong", {}, label),
+                el("span", {}, names.join(", ") || "Choose when posting"),
+              ]);
+            })
+          : []),
+        footer({ nextLabel: "Open photos", next: () => close("photos", "completed") }),
+      );
+      return;
+    }
     const status = el(
       "p",
       {
@@ -966,7 +1180,7 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
       progress(),
       ...heading(
         "Review your setup",
-        "Gear is saved when you add it. Finish creates or updates the selected workflows, so retrying cannot create duplicates.",
+        "Equipment is saved as you add it. Finish saves the workflows below, updating any that have the same name and medium.",
       ),
       el(
         "div",
@@ -1006,32 +1220,18 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
     );
   }
   function renderDone() {
-    const film = hasPractice(state, "film-home", "film-lab", "instant", "darkroom");
-    const primary: [string, string] =
-      hasPractice(state, "darkroom") && !hasPractice(state, "film-home", "film-lab", "instant")
-        ? ["Open darkroom equipment", "setup-darkroom"]
-        : film
-          ? ["Open film reserve", "setup-film"]
-          : ["Import or create a gallery", "galleries"];
     card.replaceChildren(
       progress(),
-      el("div", { class: "wizard-hero" }, [icon("check", 40)]),
-      ...heading(
-        "Your working setup is ready",
-        film
-          ? "Your reserve, processing choices, and workflow defaults are ready. Load a roll or open a workflow when you begin."
-          : "Your capture defaults are ready to connect to a gallery.",
-      ),
+      ...heading("What would you like to do first?", "You can reopen Guided setup from the account menu."),
       el("div", { class: "wizard-next-actions" }, [
-        el("button", { type: "button", onclick: () => close(primary[1], "completed") }, primary[0]),
-        el(
-          "button",
-          {
-            class: "ghost",
-            type: "button",
-            onclick: () => close(state.workflowChoices.length ? "setup-workflows" : "setup", "completed"),
-          },
-          state.workflowChoices.length ? "Review workflows" : "Review library",
+        el("button", { type: "button", onclick: () => close("photos", "completed") }, "Open photos"),
+        ...[
+          ["sessions", "Start a session"],
+          ["setup", "Review library"],
+          ["spaces", "Open spaces"],
+          ["discover", "Discover setups"],
+        ].map(([dest, label]) =>
+          el("button", { class: "ghost", type: "button", onclick: () => close(dest, "completed") }, label),
         ),
       ]),
     );
@@ -1113,14 +1313,41 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
   function render() {
     const step = steps[Math.min(i, steps.length - 1)];
     persist({ stepKey: step.key });
+    card.scrollTop = 0;
     if (step.type === "welcome") renderWelcome();
     else if (step.type === "practice") renderPractice();
     else if (step.type === "gear") renderGear(step);
     else if (step.type === "workflow") renderWorkflow();
+    else if (step.type === "photos") renderPhotos();
+    else if (step.type === "publishing") renderPublishing();
+    else if (step.type === "profile") renderProfile();
     else if (step.type === "review") renderReview();
     else renderDone();
+    if (step.type !== "welcome" && step.type !== "done") {
+      const bar = card.querySelector(".wizard-progress");
+      if (bar) {
+        const header = el("div", { class: "wizard-nav" });
+        bar.before(header);
+        header.append(
+          bar,
+          el(
+            "button",
+            {
+              class: "icon-btn",
+              type: "button",
+              disabled: busy,
+              title: "Close setup",
+              "aria-label": "Close setup",
+              onclick: () => close("setup", "dismissed"),
+            },
+            [icon("x", 18)],
+          ),
+        );
+      }
+    }
     bindStoreSignals(step);
     requestAnimationFrame(() => {
+      if (!overlay.isConnected || card.contains(document.activeElement)) return;
       const target = (card.querySelector("h2") || card) as HTMLElement;
       target.setAttribute("tabindex", "-1");
       target.focus();
@@ -1129,14 +1356,14 @@ export async function openOnboarding({ agent, did, onDone, signals = recordStore
 
   async function refreshRecipeCatalog() {
     recipeLoad = { status: "loading", error: null };
-    render();
+    if (["chemistry", "review"].includes(steps[i].key)) render();
     try {
       await loadDevRecipes();
       recipeLoad = devRecipesStatus() as RecipeLoadState;
     } catch (error) {
       recipeLoad = { status: "error", error };
     }
-    if (overlay.isConnected) render();
+    if (overlay.isConnected && ["chemistry", "review"].includes(steps[i].key)) render();
   }
 
   render();

@@ -233,7 +233,7 @@ function sameStoreRecords(previous, next) {
   return true;
 }
 
-async function renderStoreView(body, render, refresh, key = "") {
+async function renderStoreView(body, render, refresh, key = "", manual = false) {
   const context = ctx;
   const load = {};
   viewLoads.set(body, load);
@@ -251,6 +251,12 @@ async function renderStoreView(body, render, refresh, key = "") {
     if (isCurrent()) readyViews.set(body, { context, store, key });
   };
   try {
+    // A request already in flight may predate changes made on another device.
+    // Finish it before a manual reload so the click gets a fresh snapshot.
+    if (manual && context?.storeLoad) {
+      await Promise.allSettled([context.storeLoad.promise]);
+      if (!isCurrent()) return;
+    }
     // A prior snapshot can be shown while the server catches up. A first
     // visit without one should fetch each collection just once.
     const cached =
@@ -848,8 +854,8 @@ function activityServices() {
   };
 }
 
-export function linkGalleryFrames(galleryPhotos, onDone) {
-  return openFrameLinker(onDone, activityServices(), { galleryPhotos });
+export function linkGalleryFrames(galleryPhotos, onDone, photosByUri) {
+  return openFrameLinker(onDone, activityServices(), { galleryPhotos, photosByUri });
 }
 
 function sessionViewServices() {
@@ -939,9 +945,9 @@ export async function renderLibrary(bodyElement) {
   restorePendingGearRouteFocus();
 }
 
-export async function openLibrary({ refresh = true } = {}) {
+export async function openLibrary({ refresh = true, manual = false } = {}) {
   const body = document.querySelector("#library-body");
-  if (body) await renderStoreView(body, () => renderLibrary(body), refresh, body.dataset.tab || "overview");
+  if (body) await renderStoreView(body, () => renderLibrary(body), refresh, body.dataset.tab || "overview", manual);
 }
 
 async function ensureSessionStore(options = {}) {

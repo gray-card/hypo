@@ -1,3 +1,4 @@
+import { destination } from "./destinationRecord.js";
 import { linkedEntries, linkedMetadata, photoGroups, groupedItems } from "./photoCatalog.js";
 // profile.js: read another user's public graycard setup with no backend and
 // no auth. Records on atproto are world-readable: resolve handle → DID → PDS,
@@ -138,6 +139,7 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
     albums,
     members,
     identities,
+    published,
   ] = await Promise.all([
     grab(NS.workflow.template),
     grab(NS.session.capture),
@@ -156,6 +158,7 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
     grab(NS.gallery.album),
     grab(NS.gallery.item),
     grab(NS.photo.identity),
+    forProfile ? grab(NS.photo.destination) : [],
     gear,
   ]);
   const catalogPhotos = await linkedEntries(repo.did, entries, links, photos);
@@ -168,6 +171,14 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
   if (forProfile) {
     const groups = photoGroups(photos, identities);
     photos.splice(0, photos.length, ...groups.photos);
+    // Only explicit public records belong in this view, even for the signed-in owner.
+    const byPhoto = new Map(photos.map((photo) => [photo.uri, photo]));
+    for (const record of published) {
+      const link = destination(repo.did, record.value);
+      if (!link) continue;
+      const photo = byPhoto.get(groups.root(link.photo));
+      if (photo) (photo.publicDestinations ??= []).push(link);
+    }
     galleryItems.splice(0, galleryItems.length, ...groupedItems(galleryItems, groups.root));
     for (const record of [...captures, ...photoWorkflows, ...exif, ...instance.exposure]) {
       if (record.value.photo) record.value = { ...record.value, photo: groups.root(record.value.photo) };

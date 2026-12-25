@@ -61,6 +61,7 @@ interface RecordValue {
 }
 
 interface RecordView {
+  publicDestinations?: Array<{ publication?: string; account: string; service: string }>;
   uri: string;
   cid?: string | null;
   value: RecordValue;
@@ -456,20 +457,21 @@ const grainRkey = (uri: string | null | undefined): string | undefined => (uri |
 const grainGalleryUrl = (repo: RepoView, galleryUri: string): string =>
   `https://grain.social/profile/${repo.did}/gallery/${grainRkey(galleryUri)}`;
 
-// header: centered, no card. Avatar, name, handle, a short gear summary, and the
-// two off-site links (Grain in our accent, Bluesky in Bluesky blue).
-// Your own profile carries the Discover listing control: "Publish to Discover"
-// when you are not listed, "Edit profile" once you are. It only renders on your
-// own profile while signed in — this is the page the listing is about, so it is
-// where the action belongs.
+// Keep the initial publish action explicit. Only the owner can edit a listing.
 function ownListingButton(repo: RepoView): HTMLButtonElement | null {
   if (!viewerDid || !viewerAgent || repo.did !== viewerDid) return null;
   const did = viewerDid;
   const agent = viewerAgent;
-  const btn = el("button", { class: "linkbtn", type: "button" }, "Publish to Discover");
+  const btn = el("button", { type: "button" });
   const paint = (setup: Listing | null | undefined): void => {
-    btn.textContent = setup ? "Edit profile" : "Publish to Discover";
+    const publish = setup === null;
+    const label = publish ? "Publish to Discover" : "Edit profile";
+    btn.className = publish ? "linkbtn" : "icon-btn";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.replaceChildren(publish ? label : icon("edit", 16));
   };
+  paint(undefined);
   let known: Listing | null | undefined; // the loaded setup, so the modal need not refetch
   getMySetup(agent, did)
     .then((s) => {
@@ -986,8 +988,13 @@ export async function openProfile(handle: string): Promise<void> {
       /* unavailable storage */
     }
     let only = params.get("view") === "galleries";
-    const choices = el("div", { class: "profile-choices" });
-    const customize = el("details", { class: "profile-options" }, [el("summary", {}, "Sections"), choices]);
+    const sectionIcons: Record<string, string> = {
+      Gear: "camera",
+      Refine: "sliders",
+      Workflows: "workflow",
+      Search: "search",
+    };
+    const choices = el("div", { class: "profile-choices", role: "group", "aria-label": "Visible sections" });
     const toggle = el("button", { type: "button", class: "icon-btn" });
     const reset = el(
       "button",
@@ -1007,7 +1014,7 @@ export async function openProfile(handle: string): Promise<void> {
     const count = el("span", { role: "status", class: "muted small" });
     const display = () => {
       for (const [name, panel] of panels) panel.hidden = only || hidden.has(name);
-      customize.hidden = only;
+      choices.hidden = only;
       toggle.title = only ? "Show setup" : "Galleries only";
       toggle.setAttribute("aria-label", toggle.title);
       toggle.replaceChildren(icon(only ? "layers" : "grid"));
@@ -1021,6 +1028,8 @@ export async function openProfile(handle: string): Promise<void> {
     for (const name of panels.keys()) {
       const choice = el("button", {
         type: "button",
+        class: "icon-btn",
+        "aria-label": name,
         onclick: () => {
           toggleSet(hidden, name);
           syncChoice();
@@ -1035,7 +1044,8 @@ export async function openProfile(handle: string): Promise<void> {
       const syncChoice = () => {
         const visible = !hidden.has(name);
         choice.setAttribute("aria-pressed", String(visible));
-        choice.replaceChildren(icon(visible ? "check" : "minus", 14), name);
+        choice.title = (visible ? "Hide " : "Show ") + name;
+        choice.replaceChildren(icon(sectionIcons[name], 20));
       };
       syncChoice();
       choices.append(choice);
@@ -1059,7 +1069,12 @@ export async function openProfile(handle: string): Promise<void> {
       }
     });
     body.append(
-      el("div", { class: "profile-tools" }, [toggle, customize, count, reset, handleSearch]),
+      el("div", { class: "profile-tools" }, [
+        el("div", { class: "profile-visibility" }, [toggle, choices]),
+        count,
+        reset,
+        handleSearch,
+      ]),
       ...panels.values(),
       galleriesMount,
     );
@@ -1492,6 +1507,21 @@ function viewImages(
               sourceName(source),
             )
           : null,
+        ...(photo?.publicDestinations || []).map((link) => {
+          const name = sourceName("at://" + link.account + "/" + link.service + "/");
+          return link.publication
+            ? el(
+                "a",
+                {
+                  class: "public-destination",
+                  href: sourceUrl(link.publication),
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                },
+                name,
+              )
+            : el("span", { class: "public-destination" }, name + " · " + link.account);
+        }),
       ]),
     );
   };

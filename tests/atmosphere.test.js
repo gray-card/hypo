@@ -250,3 +250,13 @@ describe("personal photo discovery", () => {
     expect(discovery.hasMore()).toBe(false);
   });
 });
+
+it("copies a foreign Grain image and groups only the publications in the destination repo", async () => {
+  const foreign = "at://did:plc:other/social.grain.photo/example";
+  const writes = await planPosts(did, ["grain", "bluesky", "zeens"].map(draft), [{ ...img, primary: foreign }]);
+  expect(JSON.stringify(writes)).not.toContain("did:plc:other");
+  const copy = writes.find((w) => w.collection === "social.grain.photo");
+  const links = writes.filter((w) => w.collection === NS.photo.identity);
+  expect(links).toHaveLength(2);
+  for (const link of links) expect(link.value.primary).toBe("at://" + did + "/social.grain.photo/" + copy.rkey);
+});

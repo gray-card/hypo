@@ -1,3 +1,4 @@
+import { suggestSessionRolls } from "./session-matches.ts";
 import { checkList, dateTimeRange, el, field, inputField, openModal, toast } from "@hypo/ui";
 import { inheritedShootGear, inheritedShootLocations } from "./shoots-selectors.ts";
 import type { ShootGearKind, ShootRecord, ShootServices, ShootValue } from "./shoots-types.ts";
@@ -59,6 +60,7 @@ export function openShootEditor(
   const filmBacks = createShootGearChecklist("filmBack", value.filmBacks || [], locked("filmBack"), services);
   const lenses = createShootGearChecklist("lens", value.lenses || [], locked("lens"), services);
   const rolls = createShootGearChecklist("filmRoll", value.rolls || [], locked("filmRoll"), services);
+  suggestSessionRolls("shoot", services.getStore().instance.filmRoll || [], rolls, timing, { cameras });
   const filters = createShootGearChecklist("filter", value.filters || [], locked("filter"), services);
   const { wrap: notesWrap, input: notesInput } = inputField("Notes", "notes", value.notes || "");
   const workflowSelect = el("select", {}, [

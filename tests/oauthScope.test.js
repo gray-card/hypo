@@ -41,7 +41,10 @@ describe("OAuth scope is granular and minimal", () => {
       "repo:app.zeens.postMeta?action=create",
       "repo:blue.flashes.photo.exif?action=create",
     ]);
-    expect(SPACE_SCOPES).toHaveLength(3);
+    expect(SPACE_SCOPES).toHaveLength(4);
+    expect(SPACE_SCOPES[3]).toBe(
+      "space:app.graycard.photo.destinations?authority=self&skey=self&manage=create&action=read_self&action=create&collection=app.graycard.photo.destination",
+    );
     for (const scope of SPACE_SCOPES) {
       expect(OAUTH_SCOPE.split(" ")).toContain(scope);
       expect(scope).not.toMatch(/space:\*|collection=\*|action=delete/);

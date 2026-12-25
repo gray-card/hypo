@@ -68,14 +68,32 @@ test("Rolls stays accessible from Library without a primary shortcut until a rol
   });
   await page.locator("#library-reload").click();
   await expect(shortcut).toBeVisible();
+  // Hold a snapshot from before the deletion until after the manual refresh.
+  const captured = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  await page.route(
+    (url) =>
+      url.pathname.endsWith("/com.atproto.repo.listRecords") && url.searchParams.get("collection") === collection,
+    async (route) => {
+      const response = await route.fetch();
+      captured.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
   await shortcut.click();
   await expect(shortcut).toHaveAttribute("aria-current", "page");
   await primary.locator('[data-section="setup"]').click();
   await expect(page.getByRole("heading", { name: "Library at a glance" })).toBeVisible();
-  // The warm Library paints before the refresh triggered by navigation finishes.
-  await page.waitForLoadState("networkidle");
-  await resetFixture(request);
-  await page.locator("#library-reload").click();
+  try {
+    await page.locator("#library-reload").click();
+    await captured.promise;
+    await resetFixture(request);
+    await page.locator("#library-reload").click();
+  } finally {
+    release.resolve();
+  }
   await expect(shortcut).toBeHidden();
 });
 

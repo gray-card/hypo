@@ -31,13 +31,29 @@ function sessionFor(value) {
     handle: value.handle,
     async signOut() {
       localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY + ":" + value.did);
     },
   };
 }
 
 function createOAuthClient(pdsOrigin) {
   return {
+    async authorize(handle, { state }) {
+      const result = await xrpc(pdsOrigin, "com.atproto.identity.resolveHandle", { params: { handle } });
+      const code = crypto.randomUUID();
+      localStorage.setItem("fixture:callback:" + code, JSON.stringify({ state, handle, did: result.data.did }));
+      return new URL("/#code=" + code + "&state=fixture", location.origin);
+    },
     async init() {
+      const code = new URLSearchParams(location.hash.slice(1)).get("code");
+      if (code) {
+        const key = "fixture:callback:" + code;
+        const { state, ...value } = JSON.parse(localStorage.getItem(key));
+        localStorage.removeItem(key);
+        history.replaceState(null, "", "/");
+        localStorage.setItem(SESSION_KEY + ":" + value.did, JSON.stringify(value));
+        return { session: sessionFor(value), state };
+      }
       try {
         const stored = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
         // Match BrowserOAuthClient.init(): no saved session returns undefined.
@@ -47,15 +63,22 @@ function createOAuthClient(pdsOrigin) {
         return undefined;
       }
     },
+    async restore(did) {
+      const value = JSON.parse(localStorage.getItem(SESSION_KEY + ":" + did) || "null");
+      if (!value) throw new Error("Sign in again.");
+      return sessionFor(value);
+    },
     async signIn(handle) {
       const result = await xrpc(pdsOrigin, "com.atproto.identity.resolveHandle", {
         params: { handle },
       });
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ did: result.data.did, handle }));
+      const value = { did: result.data.did, handle };
+      localStorage.setItem(SESSION_KEY + ":" + value.did, JSON.stringify(value));
+      localStorage.setItem(SESSION_KEY, JSON.stringify(value));
       location.reload();
     },
-    async revoke() {
-      localStorage.removeItem(SESSION_KEY);
+    async revoke(did) {
+      localStorage.removeItem(SESSION_KEY + ":" + did);
     },
   };
 }

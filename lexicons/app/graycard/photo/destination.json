@@ -1,0 +1,27 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.photo.destination",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "A photo published from another account. Stored in a personal Space by default. A record in the public repository discloses the link between the two accounts.",
+      "record": {
+        "type": "object",
+        "required": ["photo", "account", "service", "createdAt"],
+        "properties": {
+          "photo": { "type": "string", "format": "at-uri" },
+          "account": { "type": "string", "format": "did" },
+          "service": { "type": "string", "format": "nsid", "description": "The destination collection." },
+          "publication": { "type": "string", "format": "at-uri", "description": "The destination record, if known." },
+          "selector": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "The image path within a multi-image publication."
+          },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}
