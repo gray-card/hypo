@@ -495,13 +495,51 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   }
 }
 
-.photo-publications {
+.photo-publications,
+.photo-origins {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
   overflow-wrap: anywhere;
+}
+.photo-publications {
   margin-block: 0 12px;
+}
+.photo-origins {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.photo-publications .edit-grain-description {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  font-size: inherit;
+}
+.edit-grain-description:last-child {
+  margin-block: -12px;
+}
+@media (min-width: 900px) {
+  .photo-publications .edit-grain-description:last-child {
+    min-height: 32px;
+    margin-block: -6px;
+  }
+}
+.edit-grain-description:hover {
+  text-decoration: underline;
+}
+@container (max-width: 20rem) {
+  .edit-grain-description span {
+    display: none;
+  }
 }
 .photo-link-visibility {
   display: flex;

@@ -189,7 +189,19 @@ test("Grain descriptions are editable from a gallery or Photos without touching 
   request,
 }) => {
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
-  await page.getByRole("button", { name: "Edit Grain description" }).click();
+  const edit = page.getByRole("button", { name: "Edit Grain description" });
+  await expect(edit).toBeVisible();
+  const origin = await page.locator(".photo-origins").boundingBox();
+  const action = await edit.boundingBox();
+  expect(action.x).toBeGreaterThanOrEqual(origin.x + origin.width);
+  expect(action.y).toBeLessThan(origin.y + origin.height);
+  expect(action.y + action.height).toBeGreaterThan(origin.y);
+  if (page.viewportSize().width < 500) {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(edit.locator("span")).toBeHidden();
+    await expect(edit).toBeInViewport();
+  }
+  await edit.click();
   const description = page.locator(".gallery-details").getByLabel("Description");
   await expect(description).toBeFocused();
   await description.fill("Morning light");

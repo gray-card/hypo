@@ -2285,15 +2285,30 @@ function mountPhotoFields(
   const links = ctx.accounts ? photoDestinations(ctx.agent, ctx.did) : null;
   const accountName = (did: string) => ctx.accounts?.list().find((a) => a.did === did)?.label || did;
   function showDestinations() {
-    posted.replaceChildren(el("span", { class: "muted" }, "Posted on"));
+    const origins = el("div", { class: "photo-origins" }, [el("span", { class: "muted" }, "Posted on")]);
+    posted.replaceChildren(origins);
     for (const { source, service, account } of destinations) {
       const text = service + (account ? " · " + account : "");
-      posted.append(
+      origins.append(
         source && collectionOf(source) !== grainPhoto && !isEntry(source)
           ? el("a", { href: sourceUrl(source), target: "_blank", rel: "noopener noreferrer" }, text)
           : el("span", {}, text),
       );
     }
+    if (p.grainGalleries?.length)
+      posted.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "edit-grain-description",
+            title: "Edit Grain description",
+            "aria-label": "Edit Grain description",
+            onclick: () => editGrainDescription(p.grainGalleries),
+          },
+          [icon("edit", 16), el("span", {}, "Description")],
+        ),
+      );
     for (const row of links?.rows() || []) {
       const v = row.value;
       if (v.photo !== p.photo.uri || !links) continue;
@@ -2350,18 +2365,6 @@ function mountPhotoFields(
         ]),
       );
     }
-    if (p.grainGalleries?.length)
-      posted.append(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "ghost small-btn",
-            onclick: () => editGrainDescription(p.grainGalleries),
-          },
-          "Edit Grain description",
-        ),
-      );
     if (p.photo.value.target?.source)
       posted.append(el("span", { class: "muted" }, "Edits are public in Hypo. The original stays unchanged."));
   }
