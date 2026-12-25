@@ -808,3 +808,31 @@ test("share and build a workflow for the active photo without losing its draft",
   await builder.getByRole("button", { name: "Close", exact: true }).click();
   await expect(editor.getByLabel("Alt text")).toHaveValue("Evening");
 });
+
+test("digital edit sequence exports locally before explicit publication", async ({ page, request }) => {
+  await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
+  await page.getByRole("button", { name: "Digital edit sequence" }).click();
+  const modal = page.getByRole("dialog", { name: "Digital edit sequence" });
+  await modal.getByRole("button", { name: "Add adjustment" }).click();
+  await expect(modal.getByRole("listitem")).toHaveCount(1);
+  const pending = page.waitForEvent("download");
+  await modal.getByRole("button", { name: "Download sequence" }).click();
+  const file = await pending;
+  const fs = await import("node:fs/promises");
+  const value = JSON.parse(await fs.readFile(await file.path(), "utf8"));
+  expect(value.subject).toBe("at://did:plc:alice/social.grain.photo/photo-1");
+  expect(value.steps[0].kind).toBe("exposure");
+  const list = async () =>
+    (
+      await (
+        await request.get(PDS + "/xrpc/com.atproto.repo.listRecords", {
+          params: { repo: REPO, collection: "app.graycard.edit.sequence" },
+        })
+      ).json()
+    ).records;
+  expect(await list()).toHaveLength(0);
+  await modal.getByRole("button", { name: "Publish sequence" }).click();
+  await expect(modal).toBeHidden();
+  await expect.poll(async () => (await list()).length).toBe(1);
+  expect((await list())[0].value.steps).toEqual(value.steps);
+});

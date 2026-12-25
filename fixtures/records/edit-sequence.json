@@ -1,0 +1,28 @@
+{
+  "$type": "app.graycard.edit.sequence",
+  "subject": "at://did:plc:example/app.graycard.photo.entry/frame",
+  "steps": [
+    {
+      "id": "light",
+      "kind": "exposure",
+      "parameters": [
+        {
+          "name": "ev",
+          "value": -1,
+          "scale": 2,
+          "unit": "EV"
+        }
+      ],
+      "selectionSnapshot": {
+        "basis": "input",
+        "bbox": {
+          "x": 100000,
+          "y": 0,
+          "w": 750000,
+          "h": 500000
+        }
+      }
+    }
+  ],
+  "createdAt": "2026-12-25T00:00:00.000Z"
+}

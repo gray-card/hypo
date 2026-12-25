@@ -9,7 +9,7 @@ hide_title: true
 
 # Lexicon NSIDs
 
-This index covers 71 NSIDs: 67 record collections and 4 definition-only namespaces. Each page resolves refs, field shapes, constraints, and known values from the source JSON.
+This index covers 77 NSIDs: 73 record collections and 4 definition-only namespaces. Each page resolves refs, field shapes, constraints, and known values from the source JSON.
 
 > `knownValues` are open suggestions in the AT Protocol lexicon model. Clients should preserve unfamiliar string values.
 
@@ -44,9 +44,15 @@ This index covers 71 NSIDs: 67 record collections and 4 definition-only namespac
 
 ## Edits
 
-| NSID                                                        | Kind     | Definitions | Summary                                                                                                                                                                                                                                                                                                |
-| ----------------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`app.graycard.edit.recipe`](./app.graycard.edit.recipe.md) | `record` | 1           | A reproducible, shareable edit: the engine-native edit graph (module DAG / history stack) that produced a derivative. graph is an opaque, versioned bundle owned by the editing engine; schemaVersion lets a reader migrate it. Complements process.editSession, which records the human-facing event. |
+| NSID                                                              | Kind     | Definitions | Summary                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`app.graycard.edit.operation`](./app.graycard.edit.operation.md) | `record` | 3           | One committed adjustment. Divide a parameter value by its scale. Dependencies refer to earlier step IDs.                                                                                                                                                                                               |
+| [`app.graycard.edit.plan`](./app.graycard.edit.plan.md)           | `record` | 1           | Reusable ordered adjustments and their input requirements.                                                                                                                                                                                                                                             |
+| [`app.graycard.edit.preset`](./app.graycard.edit.preset.md)       | `record` | 1           | Named operation settings with optional applicability constraints.                                                                                                                                                                                                                                      |
+| [`app.graycard.edit.recipe`](./app.graycard.edit.recipe.md)       | `record` | 1           | A reproducible, shareable edit: the engine-native edit graph (module DAG / history stack) that produced a derivative. graph is an opaque, versioned bundle owned by the editing engine; schemaVersion lets a reader migrate it. Complements process.editSession, which records the human-facing event. |
+| [`app.graycard.edit.revision`](./app.graycard.edit.revision.md)   | `record` | 1           | Named branch point with frozen operations and optional parent revisions.                                                                                                                                                                                                                               |
+| [`app.graycard.edit.selection`](./app.graycard.edit.selection.md) | `record` | 3           | Frozen selection in the oriented input to a step. Box coordinates use millionths from the top left.                                                                                                                                                                                                    |
+| [`app.graycard.edit.sequence`](./app.graycard.edit.sequence.md)   | `record` | 1           | Committed authoring order for one input. Steps survive changes to the original plan.                                                                                                                                                                                                                   |
 
 ## Gallery
 

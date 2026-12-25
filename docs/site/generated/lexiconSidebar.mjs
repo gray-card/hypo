@@ -38,7 +38,15 @@ export const lexiconSidebarItems = [
     type: "category",
     label: "Edits",
     collapsed: true,
-    items: ["reference/lexicons/app.graycard.edit.recipe"],
+    items: [
+      "reference/lexicons/app.graycard.edit.operation",
+      "reference/lexicons/app.graycard.edit.plan",
+      "reference/lexicons/app.graycard.edit.preset",
+      "reference/lexicons/app.graycard.edit.recipe",
+      "reference/lexicons/app.graycard.edit.revision",
+      "reference/lexicons/app.graycard.edit.selection",
+      "reference/lexicons/app.graycard.edit.sequence",
+    ],
   },
   {
     type: "category",

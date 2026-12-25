@@ -1,0 +1,77 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.edit.sequence",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "Committed authoring order for one input. Steps survive changes to the original plan.",
+      "record": {
+        "type": "object",
+        "required": ["subject", "steps", "createdAt"],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.edit.operation#step"
+            },
+            "maxLength": 256
+          },
+          "plan": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "preset": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "baseArtifact": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "recipe": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "parentRevision": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "software": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "softwareVersion": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "provenance": {
+            "type": "ref",
+            "ref": "app.graycard.defs#provenance"
+          },
+          "fieldProvenance": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.defs#fieldProvenance"
+            },
+            "maxLength": 256
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

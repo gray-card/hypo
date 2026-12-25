@@ -40,9 +40,15 @@ export function parseBundle(text) {
   return records;
 }
 
+const reviewOnly = (collection) => collection.startsWith("app.graycard.edit.");
+
 export async function diffBundle(agent, did, records) {
   const plan = [];
   for (const r of records) {
+    if (reviewOnly(r.collection)) {
+      plan.push({ ...r, status: "review only", skip: true });
+      continue;
+    }
     let status = "create",
       existingCid = null,
       existingValue = null;
@@ -70,7 +76,7 @@ export async function diffBundle(agent, did, records) {
 export async function pruneCandidates(agent, did, records) {
   const keepByCollection = new Map();
   for (const r of records) {
-    if (!r.rkey) continue;
+    if (!r.rkey || reviewOnly(r.collection)) continue;
     if (!keepByCollection.has(r.collection)) keepByCollection.set(r.collection, new Set());
     keepByCollection.get(r.collection).add(r.rkey);
   }
@@ -129,10 +135,10 @@ export async function writeBundle(agent, did, plan, onProgress, sourceDid = null
       sourcePds = null;
     }
   }
-  const work = plan.filter((p) => p.status !== "unchanged" && !p.skip);
+  const work = plan.filter((p) => p.status !== "unchanged" && !p.skip && !reviewOnly(p.collection));
   let done = 0;
   for (const item of plan) {
-    if (item.status === "unchanged" || item.skip) {
+    if (item.status === "unchanged" || item.skip || reviewOnly(item.collection)) {
       results.push({ ...item, result: "skipped" });
       continue;
     }

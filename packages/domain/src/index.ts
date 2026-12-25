@@ -14,3 +14,4 @@ export * from "./timeSpan.ts";
 export * from "./printExposurePlan.ts";
 export * from "./developmentPlan.ts";
 export * from "./photoTarget.ts";
+export * from "./editing.ts";

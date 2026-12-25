@@ -37,7 +37,10 @@
           "fieldProvenance": {
             "type": "array",
             "maxLength": 256,
-            "items": { "type": "ref", "ref": "app.graycard.defs#fieldProvenance" }
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.defs#fieldProvenance"
+            }
           },
           "notes": {
             "type": "string",
@@ -50,10 +53,18 @@
           "updatedAt": {
             "type": "string",
             "format": "datetime"
+          },
+          "sequence": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "revision": {
+            "type": "string",
+            "format": "at-uri"
           }
         }
       },
-      "description": "One editing event — software and adjustments applied to a photo."
+      "description": "One editing event \u2014 software and adjustments applied to a photo."
     }
   }
 }

@@ -55,6 +55,21 @@ jobs:
         run: npm run check:lexicons
       - name: Check generated lexicon documentation
         run: npm run check:lexicon-docs
+      - name: Verify the client grant and edit exchange
+        run: |
+          node scripts/gen-client-metadata.mjs
+          git diff --exit-code -- public/client-metadata.json
+          npm test -- tests/oauthScope.test.js tests/editSequence.test.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graycard-contract
+          if-no-files-found: error
+          path: |
+            LICENSE
+            lexicons/
+            packages/domain/src/
+            packages/lexicon/src/
+            fixtures/records/
 
   static-analysis:
     name: Types, lint, and format

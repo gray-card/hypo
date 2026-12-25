@@ -26,6 +26,7 @@ const sidebars = {
         "how-to/time-c41",
         "how-to/log-completed-processing",
         "how-to/plan-darkroom-processing",
+        "how-to/digital-edit-sequences",
         "how-to/import-frames-files",
         "how-to/link-published-photos",
         "how-to/record-push-pull-processing",

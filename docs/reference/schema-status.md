@@ -5,9 +5,9 @@ description: Current stable and experimental app.graycard NSIDs supported by Hyp
 
 # State of the schemas
 
-**Repository snapshot:** 2026-12-23
+**Repository snapshot:** 2026-12-25
 
-The current suite contains 65 NSIDs across 61 record collections and four definition-only namespaces. This page separates two questions that were previously conflated: **schema maturity** and **client authoring support**.
+The current suite contains 77 NSIDs across 73 record collections and four definition-only namespaces. This page separates two questions that were previously conflated: **schema maturity** and **client authoring support**.
 
 “Stable” here means supported by current Hypo code, not frozen across releases. “Experimental” means that a record's shape may still change before it joins the compatibility baseline. An experimental record may have an authoring path, and a stable record may be read-only in a particular client. Neither label currently activates an automated compatibility rule.
 
@@ -38,7 +38,7 @@ The production OAuth scope identifies what Hypo can write. It is an authoring-su
 
 ## Experimental NSIDs
 
-Six record NSIDs are experimental:
+Six earlier record NSIDs are experimental. The additional editing records appear below.
 
 | NSID                                                                                     | Why its schema remains experimental                                                                                                          | Current authoring support                                                                                        |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -50,6 +50,10 @@ Six record NSIDs are experimental:
 | [`app.graycard.scene.ontology`](./lexicons/app.graycard.scene.ontology.md)               | The vocabulary contract has not yet been exercised across independently authored scene graphs.                                               | Hypo does not publish ontology records. They are intended for shared vocabulary exchange.                        |
 
 Experimental records pass the same source-shape, generated-code, and documentation checks as stable records. The label concerns application support and expected change, not whether the JSON parses or references resolve.
+
+## Additional records
+
+Twelve collections extend the groups above. Hypo authors `photo.destination`, `photo.entry`, `photo.exif`, `photo.identity`, `gallery.album` and `gallery.item`. The [digital editing workflow](../how-to/digital-edit-sequences.md) adds six experimental collections in the edit namespace. Hypo publishes new sequences. Operations, selections, plans, presets and revisions can travel in bundles. The existing edit and render session schemas accept optional sequence and revision links.
 
 ## What is enforced today
 
@@ -70,4 +74,4 @@ These checks establish freshness and current-program conformance. The pull-reque
 
 The repository pins `@panproto/core` and `panproto-cli` at 0.70.1. CI runs `npm run check:panproto`, which loads the root manifest as an ATProto bundle, checks theory diagnostics, stages the conformance-record corpus, exercises directory compatibility, and validates the parsed bundle with the TypeScript SDK.
 
-The checked-in sidecar records the 65-document suite under protocol `atproto` and tracks all ten files in `fixtures/records`. The `lexicons-v1` tag identifies the 1.0 baseline, `lexicons-v2` the ordered development-stage suite, `lexicons-v3` the canonical collection shapes, and `lexicons-v4` the workflow-stage record encoding. Pull-request checks use the latest `v1+` Git release reachable from the target branch and verify every acknowledged breaking transition declared in `lenses/breaking-change.json`. [How schema versions work](../explanation/schema-versions.md) describes the repository migration boundary and the separate application/schema version policy.
+The checked-in sidecar records the 77-document suite under protocol `atproto` and tracks all 17 files in `fixtures/records`. The `lexicons-v1` tag identifies the 1.0 baseline, `lexicons-v2` the ordered development-stage suite, `lexicons-v3` the canonical collection shapes, and `lexicons-v4` the workflow-stage record encoding. Pull-request checks use the latest `v1+` Git release reachable from the target branch and verify every acknowledged breaking transition declared in `lenses/breaking-change.json`. [How schema versions work](../explanation/schema-versions.md) describes the repository migration boundary and the separate application/schema version policy.

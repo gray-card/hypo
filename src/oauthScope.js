@@ -104,8 +104,10 @@ SPACE_SCOPES.push(
     "?authority=self&skey=self&manage=create&action=read_self&action=create&collection=" +
     NS.photo.destination,
 );
+// Publish a new sequence only after the photographer confirms.
 export const OAUTH_SCOPE = [
   "atproto",
+  "repo:" + NS.edit.sequence + "?action=create",
   ...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`),
   ...POST_SCOPES,
   ...SPACE_SCOPES,

@@ -33,10 +33,10 @@ within the original record. You can change your copy without rewriting the post.
 Hypo runs in your browser and writes to your personal data server (PDS) with
 AT Protocol OAuth. See [Photos, publishing and Spaces](docs/how-to/link-published-photos.md).
 
-This repository contains Hypo for web. Hypo is the metadata product; Gray Card is a
-separate, full-featured photo editor with a scope comparable to Lightroom. Both use the
-same `app.graycard.*` metadata model, but Gray Card's editing features have separate
-documentation.
+Hypo for web and the [Gray Card developer tools](https://github.com/gray-card/graycard)
+share the `app.graycard.*` metadata model. [Record an edit sequence](docs/how-to/digital-edit-sequences.md)
+in Hypo, render it locally with Gray Card, and keep the editing and rendering events
+separate from the instructions used to produce the image.
 
 ## What it manages
 

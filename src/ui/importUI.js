@@ -131,7 +131,7 @@ export function openBundleModal(agent, did) {
     }
     review.append(list);
 
-    const write = plan.filter((p) => p.status !== "unchanged");
+    const write = plan.filter((p) => !p.skip && p.status !== "unchanged");
     review.append(
       el("div", { class: "row modal-actions" }, [
         el(

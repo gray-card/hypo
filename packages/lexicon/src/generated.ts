@@ -730,6 +730,70 @@ export type AppGraycardDefsChemistryProductKind = KnownValue<"single-chemical" |
 
 export type AppGraycardDefsChemistryRole = KnownValue<"pre-soak" | "film-developer" | "paper-developer" | "first-developer" | "color-developer" | "reversal-bath" | "stop" | "bleach" | "fixer" | "conditioner" | "pre-bleach" | "stabilizer" | "wash" | "wash-aid" | "clearing-agent" | "hardener" | "toner" | "wetting-agent" | "final-rinse" | "sensitizer" | "intensifier" | "reducer" | "other">;
 
+export type AppGraycardEditOperationParameter = {
+  "name": string;
+  "value": number;
+  "scale": number;
+  "unit": string;
+};
+
+export type AppGraycardEditOperationStep = {
+  "id": string;
+  "kind": string;
+  "label"?: string;
+  "parameters": Array<AppGraycardEditOperationParameter>;
+  "dependsOn"?: Array<string>;
+  "selection"?: string;
+  "selectionSnapshot"?: AppGraycardEditSelectionSnapshot;
+  "enabled"?: boolean;
+  "model"?: string;
+  "modelDigest"?: string;
+  "engineData"?: unknown;
+};
+
+export type AppGraycardEditOperationMain = {
+  "id": string;
+  "kind": string;
+  "label"?: string;
+  "parameters": Array<AppGraycardEditOperationParameter>;
+  "dependsOn"?: Array<string>;
+  "selection"?: string;
+  "selectionSnapshot"?: AppGraycardEditSelectionSnapshot;
+  "enabled"?: boolean;
+  "model"?: string;
+  "modelDigest"?: string;
+  "engineData"?: unknown;
+  "provenance"?: AppGraycardDefsProvenance;
+  "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.edit.operation";
+};
+
+export type AppGraycardEditPlanMain = {
+  "name": string;
+  "steps": Array<AppGraycardEditOperationStep>;
+  "inputKinds"?: Array<AppGraycardWorkflowDefsArtifactKind>;
+  "description"?: string;
+  "provenance"?: AppGraycardDefsProvenance;
+  "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.edit.plan";
+};
+
+export type AppGraycardEditPresetMain = {
+  "name": string;
+  "steps": Array<AppGraycardEditOperationStep>;
+  "conditions"?: unknown;
+  "plan"?: string;
+  "provenance"?: AppGraycardDefsProvenance;
+  "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.edit.preset";
+};
+
 export type AppGraycardEditRecipeMain = {
   "engine": KnownValue<"graycard" | "darktable" | "lightroom" | "capture-one" | "other">;
   "engineVersion"?: string;
@@ -744,6 +808,69 @@ export type AppGraycardEditRecipeMain = {
   "createdAt": string;
   "updatedAt"?: string;
   $type?: "app.graycard.edit.recipe";
+};
+
+export type AppGraycardEditRevisionMain = {
+  "name": string;
+  "sequence": string;
+  "steps": Array<AppGraycardEditOperationStep>;
+  "parents"?: Array<string>;
+  "recipe"?: string;
+  "subject"?: string;
+  "provenance"?: AppGraycardDefsProvenance;
+  "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.edit.revision";
+};
+
+export type AppGraycardEditSelectionBox = {
+  "x": number;
+  "y": number;
+  "w": number;
+  "h": number;
+};
+
+export type AppGraycardEditSelectionSnapshot = {
+  "basis": string;
+  "bbox": AppGraycardEditSelectionBox;
+  "sourceRegion"?: string;
+  "targetNode"?: string;
+  "mask"?: string;
+  "invert"?: boolean;
+  "feather"?: number;
+};
+
+export type AppGraycardEditSelectionMain = {
+  "basis": string;
+  "bbox": AppGraycardEditSelectionBox;
+  "sourceRegion"?: string;
+  "targetNode"?: string;
+  "mask"?: string;
+  "invert"?: boolean;
+  "feather"?: number;
+  "provenance"?: AppGraycardDefsProvenance;
+  "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.edit.selection";
+};
+
+export type AppGraycardEditSequenceMain = {
+  "subject": string;
+  "steps": Array<AppGraycardEditOperationStep>;
+  "plan"?: string;
+  "preset"?: string;
+  "baseArtifact"?: string;
+  "recipe"?: string;
+  "parentRevision"?: string;
+  "software"?: string;
+  "softwareVersion"?: string;
+  "provenance"?: AppGraycardDefsProvenance;
+  "fieldProvenance"?: Array<AppGraycardDefsFieldProvenance>;
+  "createdAt": string;
+  "updatedAt"?: string;
+  $type?: "app.graycard.edit.sequence";
 };
 
 export type AppGraycardGalleryAlbumMain = {
@@ -1490,6 +1617,8 @@ export type AppGraycardProcessEditSessionMain = {
   "notes"?: string;
   "createdAt": string;
   "updatedAt"?: string;
+  "sequence"?: string;
+  "revision"?: string;
   $type?: "app.graycard.process.editSession";
 };
 
@@ -1616,6 +1745,8 @@ export type AppGraycardProcessRenderSessionMain = {
   "notes"?: string;
   "createdAt": string;
   "updatedAt"?: string;
+  "sequence"?: string;
+  "revision"?: string;
   $type?: "app.graycard.process.renderSession";
 };
 
@@ -2188,7 +2319,13 @@ export interface RecordTypeMap {
   "app.graycard.catalog.printerType": AppGraycardCatalogPrinterTypeMain;
   "app.graycard.catalog.scannerType": AppGraycardCatalogScannerTypeMain;
   "app.graycard.catalog.scanProfile": AppGraycardCatalogScanProfileMain;
+  "app.graycard.edit.operation": AppGraycardEditOperationMain;
+  "app.graycard.edit.plan": AppGraycardEditPlanMain;
+  "app.graycard.edit.preset": AppGraycardEditPresetMain;
   "app.graycard.edit.recipe": AppGraycardEditRecipeMain;
+  "app.graycard.edit.revision": AppGraycardEditRevisionMain;
+  "app.graycard.edit.selection": AppGraycardEditSelectionMain;
+  "app.graycard.edit.sequence": AppGraycardEditSequenceMain;
   "app.graycard.gallery.album": AppGraycardGalleryAlbumMain;
   "app.graycard.gallery.defaults": AppGraycardGalleryDefaultsMain;
   "app.graycard.gallery.item": AppGraycardGalleryItemMain;
@@ -6741,6 +6878,309 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
       }
     }
   },
+  "app.graycard.edit.operation": {
+    "lexicon": 1,
+    "id": "app.graycard.edit.operation",
+    "defs": {
+      "parameter": {
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "scale",
+          "unit"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "value": {
+            "type": "integer"
+          },
+          "scale": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "step": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "parameters"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "#parameter"
+            },
+            "maxLength": 64
+          },
+          "dependsOn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxLength": 64
+          },
+          "selection": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "selectionSnapshot": {
+            "type": "ref",
+            "ref": "app.graycard.edit.selection#snapshot"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "modelDigest": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "engineData": {
+            "type": "unknown"
+          }
+        }
+      },
+      "main": {
+        "type": "record",
+        "key": "tid",
+        "description": "One committed adjustment. Divide a parameter value by its scale. Dependencies refer to earlier step IDs.",
+        "record": {
+          "type": "object",
+          "required": [
+            "id",
+            "kind",
+            "parameters",
+            "createdAt"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "kind": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "#parameter"
+              },
+              "maxLength": 64
+            },
+            "dependsOn": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "maxLength": 64
+            },
+            "selection": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "selectionSnapshot": {
+              "type": "ref",
+              "ref": "app.graycard.edit.selection#snapshot"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "modelDigest": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "engineData": {
+              "type": "unknown"
+            },
+            "provenance": {
+              "type": "ref",
+              "ref": "app.graycard.defs#provenance"
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#fieldProvenance"
+              },
+              "maxLength": 256
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.edit.plan": {
+    "lexicon": 1,
+    "id": "app.graycard.edit.plan",
+    "defs": {
+      "main": {
+        "type": "record",
+        "key": "tid",
+        "description": "Reusable ordered adjustments and their input requirements.",
+        "record": {
+          "type": "object",
+          "required": [
+            "name",
+            "steps",
+            "createdAt"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.edit.operation#step"
+              },
+              "maxLength": 256
+            },
+            "inputKinds": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.workflow.defs#artifactKind"
+              },
+              "maxLength": 16
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "provenance": {
+              "type": "ref",
+              "ref": "app.graycard.defs#provenance"
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#fieldProvenance"
+              },
+              "maxLength": 256
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.edit.preset": {
+    "lexicon": 1,
+    "id": "app.graycard.edit.preset",
+    "defs": {
+      "main": {
+        "type": "record",
+        "key": "tid",
+        "description": "Named operation settings with optional applicability constraints.",
+        "record": {
+          "type": "object",
+          "required": [
+            "name",
+            "steps",
+            "createdAt"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.edit.operation#step"
+              },
+              "maxLength": 256
+            },
+            "conditions": {
+              "type": "unknown"
+            },
+            "plan": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "provenance": {
+              "type": "ref",
+              "ref": "app.graycard.defs#provenance"
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#fieldProvenance"
+              },
+              "maxLength": 256
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
   "app.graycard.edit.recipe": {
     "lexicon": 1,
     "id": "app.graycard.edit.recipe",
@@ -6808,6 +7248,298 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
                 "type": "ref",
                 "ref": "app.graycard.defs#fieldProvenance"
               }
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.edit.revision": {
+    "lexicon": 1,
+    "id": "app.graycard.edit.revision",
+    "defs": {
+      "main": {
+        "type": "record",
+        "key": "tid",
+        "description": "Named branch point with frozen operations and optional parent revisions.",
+        "record": {
+          "type": "object",
+          "required": [
+            "name",
+            "sequence",
+            "steps",
+            "createdAt"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "sequence": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.edit.operation#step"
+              },
+              "maxLength": 256
+            },
+            "parents": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "at-uri"
+              },
+              "maxLength": 8
+            },
+            "recipe": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "subject": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "provenance": {
+              "type": "ref",
+              "ref": "app.graycard.defs#provenance"
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#fieldProvenance"
+              },
+              "maxLength": 256
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.edit.selection": {
+    "lexicon": 1,
+    "id": "app.graycard.edit.selection",
+    "defs": {
+      "box": {
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "w": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "h": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        }
+      },
+      "snapshot": {
+        "type": "object",
+        "required": [
+          "basis",
+          "bbox"
+        ],
+        "properties": {
+          "basis": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "bbox": {
+            "type": "ref",
+            "ref": "#box"
+          },
+          "sourceRegion": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "targetNode": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "mask": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "invert": {
+            "type": "boolean"
+          },
+          "feather": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        }
+      },
+      "main": {
+        "type": "record",
+        "key": "tid",
+        "description": "Frozen selection in the oriented input to a step. Box coordinates use millionths from the top left.",
+        "record": {
+          "type": "object",
+          "required": [
+            "basis",
+            "bbox",
+            "createdAt"
+          ],
+          "properties": {
+            "basis": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "bbox": {
+              "type": "ref",
+              "ref": "#box"
+            },
+            "sourceRegion": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "targetNode": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "mask": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "invert": {
+              "type": "boolean"
+            },
+            "feather": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "provenance": {
+              "type": "ref",
+              "ref": "app.graycard.defs#provenance"
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#fieldProvenance"
+              },
+              "maxLength": 256
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.edit.sequence": {
+    "lexicon": 1,
+    "id": "app.graycard.edit.sequence",
+    "defs": {
+      "main": {
+        "type": "record",
+        "key": "tid",
+        "description": "Committed authoring order for one input. Steps survive changes to the original plan.",
+        "record": {
+          "type": "object",
+          "required": [
+            "subject",
+            "steps",
+            "createdAt"
+          ],
+          "properties": {
+            "subject": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.edit.operation#step"
+              },
+              "maxLength": 256
+            },
+            "plan": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "preset": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "baseArtifact": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "recipe": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "parentRevision": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "software": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "softwareVersion": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "provenance": {
+              "type": "ref",
+              "ref": "app.graycard.defs#provenance"
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "app.graycard.defs#fieldProvenance"
+              },
+              "maxLength": 256
             },
             "createdAt": {
               "type": "string",
@@ -10417,6 +11149,14 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "updatedAt": {
               "type": "string",
               "format": "datetime"
+            },
+            "sequence": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "revision": {
+              "type": "string",
+              "format": "at-uri"
             }
           }
         },
@@ -11010,6 +11750,14 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
             "updatedAt": {
               "type": "string",
               "format": "datetime"
+            },
+            "sequence": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "revision": {
+              "type": "string",
+              "format": "at-uri"
             }
           }
         }

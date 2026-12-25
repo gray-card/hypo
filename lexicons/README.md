@@ -4,7 +4,7 @@ The `app.graycard.*` namespace is the metadata model shared by **Hypo** and **Gr
 It defines provenance, workflow, and scene-graph records used with Grain
 (`social.grain.photo`, `social.grain.photo.exif`). Records live in the user's own repo
 and reference Grain records by AT-URI. Hypo writes metadata from the browser. Gray Card
-is a separate photo editor that reads and writes the same model.
+provides a local developer toolkit that reads and writes the same model.
 
 All lexicons validate with `@atproto/lexicon` (structural checks plus record-level ref
 resolution).
@@ -55,6 +55,10 @@ Gray Card's internal panproto scene tier.
   artifact).
 
 ## Reproducible edits
+
+- **edit.plan** and **edit.preset** hold intended and reusable adjustments.
+- **edit.operation** and **edit.selection** describe parameterized steps and bounded areas. Parameters store an integer divided by a positive scale, with a unit.
+- **edit.sequence** freezes the ordered steps and their local selections for a photo or scan. **edit.revision** identifies a named version and its parents. Both editing and rendering sessions can point to the sequence and revision. See [digital editing](../docs/how-to/digital-edit-sequences.md).
 
 - **edit.recipe**: engine-native, versioned edit graph (module DAG / history stack).
   `process.editSession` records the editing event. `process.renderSession` records a

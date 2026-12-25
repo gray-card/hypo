@@ -28,6 +28,10 @@ with those products.
 - `$type`, `exportedAt`, `did` are optional metadata. A `$type` inside a record
   `value` is optional too: Hypo sets it from `collection` on write.
 
+## Digital editing
+
+Gray Card can include sequences, revisions and engine recipes in a bundle. Hypo treats the edit namespace as read-only in bulk import and prune. Load a sequence's `value` in the [digital edit panel](./how-to/digital-edit-sequences.md) to review and publish a new copy. Other records require the corresponding [write grants](./reference/oauth-scopes.md). Keep the original bundle for records the account cannot write.
+
 ## Diff semantics (what Hypo shows before writing)
 
 For each record, Hypo compares against the current repo:

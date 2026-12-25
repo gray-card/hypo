@@ -22,7 +22,13 @@ export const NS = {
     "scanProfile": "app.graycard.catalog.scanProfile"
   },
   "edit": {
-    "recipe": "app.graycard.edit.recipe"
+    "operation": "app.graycard.edit.operation",
+    "plan": "app.graycard.edit.plan",
+    "preset": "app.graycard.edit.preset",
+    "recipe": "app.graycard.edit.recipe",
+    "revision": "app.graycard.edit.revision",
+    "selection": "app.graycard.edit.selection",
+    "sequence": "app.graycard.edit.sequence"
   },
   "gallery": {
     "album": "app.graycard.gallery.album",
@@ -112,7 +118,13 @@ export const RECORD_NSID_LIST = [
   "app.graycard.catalog.printerType",
   "app.graycard.catalog.scannerType",
   "app.graycard.catalog.scanProfile",
+  "app.graycard.edit.operation",
+  "app.graycard.edit.plan",
+  "app.graycard.edit.preset",
   "app.graycard.edit.recipe",
+  "app.graycard.edit.revision",
+  "app.graycard.edit.selection",
+  "app.graycard.edit.sequence",
   "app.graycard.gallery.album",
   "app.graycard.gallery.defaults",
   "app.graycard.gallery.item",

@@ -21,9 +21,9 @@ The repository pins `@panproto/core` and `panproto-cli` at 0.70.1. The `.panprot
 
 `npm run check:panproto` verifies the current package by:
 
-1. loading all 65 lexicon documents through the root manifest;
+1. loading all 77 lexicon documents through the root manifest;
 2. checking ATProto theory diagnostics;
-3. staging the ten records under `fixtures/records`;
+3. staging the 17 records under `fixtures/records`;
 4. exercising manifest-backed compatibility and diff loading;
 5. parsing the bundle through the TypeScript SDK; and
 6. confirming that the checked-in Panproto sidecar has committed the current lexicons and conformance corpus.

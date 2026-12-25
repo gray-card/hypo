@@ -19,7 +19,13 @@ describe("OAuth scope is granular and minimal", () => {
 
   it("has exactly one repo scope per written collection, and nothing else", () => {
     const repoScopes = OAUTH_SCOPE.split(" ").filter((s) => s.startsWith("repo:"));
-    expect(repoScopes.sort()).toEqual([...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`), ...POST_SCOPES].sort());
+    expect(repoScopes.sort()).toEqual(
+      [
+        ...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`),
+        ...POST_SCOPES,
+        "repo:app.graycard.edit.sequence?action=create",
+      ].sort(),
+    );
   });
 
   it("only ever requests write on our own namespace + the grain collections we integrate with", () => {
