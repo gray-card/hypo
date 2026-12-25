@@ -1,11 +1,14 @@
 import { Liquid } from "liquidjs";
 import { TID } from "@atproto/common-web";
 import { NS } from "@hypo/lexicon/namespaces";
-import { entryKey, PHOTO, ALBUM, MEMBER, EXIF } from "./photoCatalog.js";
+import { entryKey, PHOTO, ALBUM, EXIF } from "./photoCatalog.js";
 import { canonicalizeAndValidateGrainRecord } from "./grainValidation.js";
 import { validateSchemaRecordForWrite } from "./schemaRuntime.js";
 import { normalizeBlobRef, RepoClient, AtprotoAgentAdapter, generatedRecordValidator } from "@hypo/pds";
 import { SPACE_TYPES } from "./oauthScope.js";
+import { spaceClient, validateSpaceValue } from "./spaces.js";
+
+export { spaceClient, validateSpaceValue };
 
 export const templates = {
   "Camera and lens": "{{ camera }}{% if lens != blank %} · {{ lens }}{% endif %}",
@@ -81,95 +84,6 @@ export function facets(text) {
   return matches;
 }
 
-// Existing schema validators recognize the repository-local part of an
-// AT URI. Check the space boundary before validating those references.
-export function validateSpaceValue(space, did, collection, value) {
-  const local = { ...value };
-  const refs = [MEMBER, "social.grain.gallery.item"].includes(collection)
-    ? ["gallery", "item"]
-    : [EXIF, "social.grain.photo.exif"].includes(collection)
-      ? ["photo"]
-      : [];
-  const prefix = space + "/" + did + "/";
-  for (const key of refs) {
-    if (!local[key]?.startsWith(prefix)) throw new Error("The referenced record belongs to another space.");
-    local[key] = "at://" + local[key].slice(space.length + 1);
-  }
-  if (collection.startsWith("social.grain.")) canonicalizeAndValidateGrainRecord(collection, local);
-  else validateSchemaRecordForWrite(collection, local);
-  return value;
-}
-export function spaceClient(agent) {
-  async function call(method, data, write = false, blob = false) {
-    if (!agent.sessionManager?.fetchHandler)
-      throw new Error("Spaces require a signed-in account and a compatible PDS.");
-    const res = await agent.sessionManager.fetchHandler(
-      "/xrpc/com.atproto.space." + method + (write ? "" : "?" + new URLSearchParams(data)),
-      write
-        ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) }
-        : { method: "GET" },
-    );
-    if (!res.ok) {
-      if (res.status === 401 || (res.status === 403 && method === "listSpaces"))
-        throw new Error(
-          "Your server denied access to Spaces (" + res.status + "). Sign out and sign in again to review permissions.",
-        );
-      if (res.status === 403) throw new Error("Your server denied this action (403). Check your access to this space.");
-      if (method === "listSpaces" && [404, 501].includes(res.status))
-        throw new Error("Your account’s server doesn’t offer Spaces.");
-      throw new Error("Couldn’t complete the Spaces request (" + res.status + ").");
-    }
-    return blob ? res.blob() : res.json();
-  }
-  async function pages(method, params, key) {
-    const result = [];
-    let cursor;
-    do {
-      const page = await call(method, { ...params, ...(cursor ? { cursor } : {}) });
-      result.push(...page[key]);
-      cursor = page.cursor;
-    } while (cursor);
-    return result;
-  }
-  return {
-    create: async () =>
-      (
-        await call(
-          "createSpace",
-          { spaceType: SPACE_TYPES[0], policy: { $type: "com.atproto.personalspace.policy" } },
-          true,
-        )
-      ).space,
-    // The PDS checks the query filters against the OAuth grant. An omitted
-    // filter requests a wildcard, which only group authorities allow.
-    list: async (did, spaceType) => {
-      if (!did || !SPACE_TYPES.includes(spaceType)) throw new Error("Choose a supported space type and account.");
-      const group = spaceType === SPACE_TYPES[2];
-      const params = group ? { spaceType } : { spaceType, spaceDid: did };
-      const entries = await pages("listSpaces", params, "spaces");
-      return entries
-        .map((s) => s.space)
-        .filter((ref) => {
-          const [scheme, authority, type, key, ...rest] = ref.split("/");
-          return (
-            scheme === "at:space" &&
-            authority &&
-            (group || authority === did) &&
-            type === spaceType &&
-            key &&
-            !rest.length
-          );
-        });
-    },
-    records: (space, repo, collection) => pages("listRecords", { space, repo, collection }, "records"),
-    blob: (space, repo, cid) => call("getBlob", { space, repo, cid }, false, true),
-    write: (space, repo, writes) => {
-      for (const { collection, value } of writes) validateSpaceValue(space, repo, collection, value);
-      return call("applyWrites", { space, repo, writes, validate: false }, true);
-    },
-  };
-}
-
 // One PDS transaction for all public destinations, including the identity links.
 // A private transaction never gets a public identity, even on retry.
 function socialExposure(exif, zeens) {
@@ -185,7 +99,7 @@ function socialExposure(exif, zeens) {
   return values;
 }
 
-export async function planPosts(did, drafts, images, { space, film = false, includeExif = false } = {}) {
+export async function planPosts(did, drafts, images, { space, film = false, includeExif = false, destinations } = {}) {
   const createdAt = new Date().toISOString();
   const writes = [];
   const native = space && space.split("/")[2] === SPACE_TYPES[0];
@@ -216,6 +130,14 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
   const localPrimary = new Map();
   const link = (image, alternate, extra = {}) => {
     if (space) return;
+    // The caller saves these only after this account confirms the transaction.
+    destinations?.push({
+      index: images.indexOf(image),
+      uri: alternate,
+      publication: extra.publication || alternate,
+      selector: extra.selector,
+      createdAt,
+    });
     const primary = image.primary?.startsWith("at://" + did + "/") ? image.primary : localPrimary.get(image);
     if (!primary) localPrimary.set(image, alternate);
     else if (primary !== alternate) create(NS.photo.identity, { primary, alternate, ...extra });
@@ -242,7 +164,7 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
                 aspectRatio,
                 alt,
               });
-        create(native ? MEMBER : "social.grain.gallery.item", { gallery, item, position });
+        create(native ? NS.gallery.item : "social.grain.gallery.item", { gallery, item, position });
         if (includeExif && exif && item !== primary) {
           const safe = { photo: item };
           for (const key of [

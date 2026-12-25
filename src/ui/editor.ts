@@ -1,4 +1,5 @@
-import { isEntry, grainPhoto, collectionOf, sourceUrl } from "../photoCatalog.js";
+import { photoDestinations } from "../photoDestinations.js";
+import { sourceName, isEntry, grainPhoto, collectionOf, sourceUrl } from "../photoCatalog.js";
 // editor.ts: gallery editor, workflow builder, photo cards
 
 import {
@@ -2236,6 +2237,8 @@ function mountPhotoFields(
   }
   const posted = el("div", { class: "photo-publications small" });
   const destinations = [...(p.destinations || [])];
+  const links = ctx.accounts ? photoDestinations(ctx.agent, ctx.did) : null;
+  const accountName = (did: string) => ctx.accounts?.list().find((a) => a.did === did)?.label || did;
   function showDestinations() {
     posted.replaceChildren(el("span", { class: "muted" }, "Posted on"));
     for (const { source, service, account } of destinations) {
@@ -2246,11 +2249,69 @@ function mountPhotoFields(
           : el("span", {}, text),
       );
     }
+    for (const row of links?.rows() || []) {
+      const v = row.value;
+      if (v.photo !== p.photo.uri || !links) continue;
+      const service = sourceName("at://" + v.account + "/" + v.service + "/");
+      const name = service + " · " + accountName(v.account);
+      const visible = !!row.publicRecord;
+      const label = visible ? "Remove public link" : "Make public";
+      const button = el(
+        "button",
+        {
+          type: "button",
+          class: "small-btn",
+          onclick: async () => {
+            if (
+              !confirm(
+                visible
+                  ? "Remove this link from your public profile? Copies may remain elsewhere."
+                  : "Publicly link this photo on " +
+                      accountName(ctx.did) +
+                      " to " +
+                      name +
+                      "? Anyone can see the connection between these accounts. Copies may remain after removal.",
+              )
+            )
+              return;
+            button.disabled = true;
+            try {
+              await links.setPublic(row, !visible);
+              showDestinations();
+            } catch {
+              toast("Couldn’t change link visibility. Refresh Photos and try again.", "error");
+              button.disabled = false;
+            }
+          },
+        },
+        label,
+      );
+      const privacy = links.publicError
+        ? "Couldn’t check visibility"
+        : visible
+          ? "Public link"
+          : row.synced
+            ? "Private"
+            : links.durable
+              ? "Only on this device"
+              : "Only in this session";
+      posted.append(
+        el("div", { class: "photo-link-visibility" }, [
+          v.publication
+            ? el("a", { href: sourceUrl(v.publication), target: "_blank", rel: "noopener noreferrer" }, name)
+            : el("span", {}, name),
+          el("span", { class: "muted" }, privacy),
+          links.publicError ? null : button,
+        ]),
+      );
+    }
     if (p.photo.value.target?.source)
       posted.append(el("span", { class: "muted" }, "Edits are public in Hypo. The original stays unchanged."));
   }
   showDestinations();
-  function onPublished(target: { label: string }, services: string[]) {
+  void links?.refresh().then(showDestinations);
+  function onPublished(target: { did: string; label: string }, services: string[]) {
+    if (target.did !== ctx.did) return;
     for (const service of services) {
       if (!destinations.some((d) => d.service === service && d.account === target.label))
         destinations.push({ service, account: target.label, source: null });
@@ -2291,7 +2352,15 @@ function mountPhotoFields(
       const { compose } = await import("./composer.js");
       if (panel.isConnected)
         await compose(
-          { panel, agent: ctx.agent, did: ctx.did, accounts: ctx.accounts, onPublished, dialog: modal.modal },
+          {
+            panel,
+            agent: ctx.agent,
+            did: ctx.did,
+            accounts: ctx.accounts,
+            onPublished,
+            onLinksChanged: showDestinations,
+            dialog: modal.modal,
+          },
           [draft],
         );
     } catch {

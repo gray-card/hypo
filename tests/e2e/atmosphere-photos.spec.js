@@ -12,6 +12,20 @@ const records = async (request, collection) =>
     ).json()
   ).records;
 
+async function checkFieldAction(page, field, action) {
+  const viewport = page.viewportSize();
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    const search = await page.getByLabel(field, { exact: true }).boundingBox();
+    const refresh = await page.getByRole("button", { name: action }).boundingBox();
+    expect(Math.abs(search.y + search.height / 2 - refresh.y - refresh.height / 2)).toBeLessThan(2);
+    expect(refresh.x).toBeGreaterThanOrEqual(search.x + search.width);
+    expect(refresh.width).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.setViewportSize(viewport);
+}
+
 async function fixture(request) {
   expect((await request.post(pds + "/__fixture__/reset")).ok()).toBeTruthy();
   const image = readFileSync("public/apple-touch-icon.png");
@@ -145,6 +159,8 @@ test("two images in a post have independent edits, mixed galleries and a public 
     if (label === "Second view") {
       await tab("sources");
       await expect(tile("First view")).toHaveCount(0);
+      await expect(tile("Second view")).toBeVisible();
+      await checkFieldAction(page, "Find a photo", "Refresh photos");
     } else {
       await expect(page.getByRole("button", { name: "Add or share photos", exact: true }).locator("svg")).toBeVisible();
       await page.getByLabel("Photo source", { exact: true }).selectOption("Bluesky");
@@ -208,6 +224,7 @@ test("two images in a post have independent edits, mixed galleries and a public 
   const postUI = page.locator(".composer");
   for (const service of ["Bluesky", "Grain", "Zeens"])
     await postUI.getByRole("button", { name: service, exact: true }).click();
+  await checkFieldAction(page, "Metadata format", "Save template on this device");
   await postUI.getByLabel("Grain gallery title").fill("Windows");
   await postUI.getByLabel("Liquid template").fill("{{ alt }} · {{ aperture }}");
   await postUI.getByRole("checkbox", { name: /Include camera/ }).check();
@@ -286,6 +303,7 @@ test("personal space creation, upload and editing issue no public record writes"
   await page.route(pds + "/xrpc/com.atproto.space.**", async (route) => {
     const url = new URL(route.request().url());
     const method = url.pathname.split(".").pop();
+    if (method === "getSpace") return route.fulfill({ status: 400, json: { error: "SpaceNotFound" } });
     if (method === "getBlob")
       return route.fulfill({ contentType: "image/png", body: readFileSync("public/apple-touch-icon.png") });
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
@@ -340,6 +358,7 @@ test("personal space creation, upload and editing issue no public record writes"
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Create personal space" }).click();
   await expect(page.getByRole("button", { name: "Upload to space" })).toBeEnabled();
+  await checkFieldAction(page, "Space", "Upload to space");
   // One little-endian TIFF Make tag in a JPEG APP1 segment.
   const jpeg = await page.evaluate(() => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1]);
   const raw = Buffer.from(jpeg, "base64");
@@ -450,6 +469,39 @@ test("one photo can be posted to separate accounts and a failed account retried 
     confirmations.push(d.message());
     await d.accept();
   });
+  const collection = "app.graycard.photo.destination";
+  const space = "at:space/" + owner + "/app.graycard.photo.destinations/self";
+  const privateRecords = [];
+  let available = false,
+    created = false;
+  await page.route(pds + "/xrpc/com.atproto.space.**", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204 });
+    if (!available) return route.fulfill({ status: 501, json: { error: "MethodNotImplemented" } });
+    const url = new URL(route.request().url());
+    const method = url.pathname.split(".").pop();
+    const policy = { $type: "com.atproto.personalspace.policy" };
+    if (method === "getSpace") {
+      expect(url.searchParams.get("space")).toBe(space);
+      return created
+        ? route.fulfill({ json: { space, policy } })
+        : route.fulfill({ status: 400, json: { error: "SpaceNotFound" } });
+    }
+    if (method === "listRecords") {
+      expect(url.searchParams.get("collection")).toBe(collection);
+      return route.fulfill({ json: { records: privateRecords } });
+    }
+    const body = route.request().postDataJSON();
+    if (method === "createSpace") {
+      expect(body).toEqual({ spaceType: "app.graycard.photo.destinations", skey: "self", policy });
+      created = true;
+      return route.fulfill({ json: { space } });
+    }
+    expect(method).toBe("applyWrites");
+    expect(body.space).toBe(space);
+    expect(body.repo).toBe(owner);
+    privateRecords.push(...body.writes);
+    return route.fulfill({ json: { results: [] } });
+  });
   await editor.getByRole("button", { name: "Publish", exact: true }).click();
   await editor.getByRole("button", { name: "Retry unconfirmed posts" }).click();
   await expect(editor.getByRole("heading", { level: 2 })).toContainText("Published to");
@@ -466,9 +518,33 @@ test("one photo can be posted to separate accounts and a failed account retried 
   });
   expect((await second.json()).records[0].value.text).toContain("Last light");
   await page.getByRole("button", { name: "Close composer" }).click();
-  await expect(page.locator(".photo-publications")).toContainText("Bluesky");
+  const visibility = page.locator(".photo-link-visibility");
+  await expect(visibility).toContainText("Bluesky");
+  await expect(visibility).toContainText("Only on this device");
+  expect(await records(request, collection)).toHaveLength(0);
+  available = true;
   await page.reload();
-  await expect(page.locator(".photo-publications")).toContainText("Bluesky");
+  await expect(visibility).toContainText("Private");
+  expect(privateRecords).toHaveLength(1);
+  expect(privateRecords[0].value).toMatchObject({
+    $type: collection,
+    photo: "at://" + owner + "/social.grain.photo/original",
+    service: post,
+    account: "did:plc:photo",
+    selector: "/embed/images/0/image",
+  });
+  expect(privateRecords[0].value.publication).toContain("at://did:plc:photo/app.bsky.feed.post/");
+  await page.evaluate((did) => localStorage.removeItem("hypo:destinations:" + did), owner);
+  await page.reload();
+  await expect(visibility).toContainText("Private");
+  expect(privateRecords).toHaveLength(1);
+  expect(await records(request, collection)).toHaveLength(0);
+  await visibility.getByRole("button", { name: "Make public" }).click();
+  await expect(visibility).toContainText("Public link");
+  expect((await records(request, collection)).map((r) => r.value)).toEqual([privateRecords[0].value]);
+  await visibility.getByRole("button", { name: "Remove public link" }).click();
+  await expect(visibility).toContainText("Private");
+  expect(await records(request, collection)).toHaveLength(0);
   await page
     .getByRole("button", { name: /Back to (library )?photos/ })
     .first()

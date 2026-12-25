@@ -9,7 +9,8 @@ import { spaceClient, platforms, templates, checkPost, renderPost, planPosts, su
 import { accountChoice, addAccountForm } from "./accounts.js";
 import { SPACE_TYPES } from "../oauthScope.js";
 import { TID } from "@atproto/common-web";
-import { PHOTO, ALBUM, EXIF, collectionOf, rememberPosts } from "../photoCatalog.js";
+import { PHOTO, ALBUM, EXIF, collectionOf } from "../photoCatalog.js";
+import { photoDestinations, confirmedDestinations } from "../photoDestinations.js";
 import { COLLECTIONS, listPhotoCollections, blobBytes, blobCid, exifToForm, formToExifValue } from "../grain.js";
 import { readLibraryStore } from "./library.js";
 import { fileToExifForm } from "../readExif.js";
@@ -324,6 +325,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
     const libraryAccount = { did, label: did };
     const successes = new Set();
     const preparedPosts = new Map();
+    const plans = new Map();
     const results = el("div", { role: "status", class: "publication-results" });
     const summary = el("div", { class: "publication-summary small", "aria-live": "polite" });
     const destinationsByAccount = () => {
@@ -386,18 +388,39 @@ export async function compose(ctx, photos = [], space = null, files = []) {
                 });
               }
               // Retry with the exact same record keys if a response is lost.
-              preparedPosts.set(target.did, await planPosts(target.did, target.posts, images, options));
+              const destinations = [];
+              preparedPosts.set(
+                target.did,
+                await planPosts(target.did, target.posts, images, { ...options, destinations }),
+              );
+              plans.set(target.did, destinations);
             }
             await submitPosts(client, target.did, preparedPosts.get(target.did), space);
             successes.add(target.did);
             if (!space) {
               const services = target.posts.map((post) => platforms[post.provider]);
-              rememberPosts(did, items, target.did, services);
               ctx.onPublished?.(target, services);
             }
             messages[index].textContent = "Published to " + describe(target);
           }),
         );
+        const links = confirmedDestinations(did, items, plans, successes);
+        let note = "";
+        if (links.length) {
+          status.textContent = "Saving photo links…";
+          try {
+            const store = photoDestinations(agent, did);
+            await store.remember(links);
+            note = store.problem
+              ? (store.durable
+                  ? "Photo links saved only on this device. "
+                  : "Photo links kept for this session only. ") + store.problem
+              : "Photo links synced privately.";
+            ctx.onLinksChanged?.();
+          } catch {
+            note = "Couldn’t save the photo links. Your posts succeeded.";
+          }
+        }
         if (outcomes.some((o) => o.status === "rejected")) {
           outcomes.forEach((o, i) => {
             if (o.status === "rejected") messages[i].textContent = describe(targets[i]) + " — " + error(o.reason);
@@ -405,7 +428,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
           locked = true;
           for (const child of root.children)
             if (![ctx.dialog ? null : root.firstChild, results, status, submit].includes(child)) child.inert = true;
-          status.textContent = "Check unconfirmed posts before retrying. Confirmed accounts will be skipped.";
+          status.textContent = "Check unconfirmed posts before retrying. Confirmed accounts will be skipped. " + note;
           submit.textContent = "Retry unconfirmed posts";
           submit.disabled = false;
           return;
@@ -416,6 +439,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
             {},
             space ? "Published in this space" : "Published to " + destinationsByAccount().map(describe).join(" · "),
           ),
+          ...(note ? [el("p", { role: "status", class: "small" }, note)] : []),
           ...(ctx.dialog ? [] : [close]),
         );
         if (space) ctx.refresh?.();
@@ -501,7 +525,7 @@ export async function compose(ctx, photos = [], space = null, files = []) {
       accountRows,
       items.length > 1 ? choose : null,
       picker.node,
-      el("div", { class: "photo-actions" }, [preset, storeTemplate]),
+      el("div", { class: "photo-actions field-actions" }, [preset, storeTemplate]),
       pattern,
       el("details", {}, [
         el("summary", {}, "Available Liquid fields"),
@@ -594,7 +618,7 @@ export async function spaces(ctx) {
         "Set up a private account on Grain",
       ),
     ]),
-    el("div", { class: "photo-actions" }, [group, openGroup]),
+    el("div", { class: "photo-actions field-actions" }, [group, openGroup]),
   ]);
   const files = el("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
   const upload = iconButton(icon("upload", 20), "Upload to space", () => files.click());
@@ -755,7 +779,11 @@ export async function spaces(ctx) {
       { class: "muted small" },
       "Space photos stay off your public profile. Anyone with access to the space can see them.",
     ),
-    el("div", { class: "photo-actions" }, [list, upload, create, files]),
+    el("div", { class: "photo-actions" }, [
+      el("div", { class: "field-actions space-choice" }, [list, upload]),
+      create,
+      files,
+    ]),
     status,
     warning,
     retry,

@@ -503,6 +503,18 @@ main:has(#editor-view:not(.hidden) #photos > .photo-card:only-child) {
   overflow-wrap: anywhere;
   margin-block: 0 12px;
 }
+.photo-link-visibility {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  min-width: 0;
+}
+.photo-link-visibility button {
+  min-height: 44px;
+  margin-inline-start: auto;
+}
 .photo-publications a {
   color: var(--accent);
 }

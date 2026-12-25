@@ -151,35 +151,11 @@ export function groupedItems(items, root) {
 // Presentation is separate from the editable record. A gallery title is never
 // copied into alt text, and publication links are not descriptions.
 export const photoOrigin = (p) => sourceName(p.value.target?.source || p.uri);
-// Keep cross-account receipts on this device. Publishing an identity record
-// across DIDs would reveal an association the photographer may keep private.
-const receiptKey = (owner) => "hypo:posted:" + owner;
-function receipts(owner) {
-  try {
-    return JSON.parse(localStorage.getItem(receiptKey(owner)) || "{}") || {};
-  } catch {
-    return {};
-  }
-}
-export function rememberPosts(owner, photos, account, services) {
-  if (owner === account) return;
-  const saved = receipts(owner);
-  for (const { uri } of photos) {
-    if (!uri) continue;
-    saved[uri] ??= {};
-    saved[uri][account] = [...new Set([...(saved[uri][account] || []), ...services])];
-  }
-  try {
-    localStorage.setItem(receiptKey(owner), JSON.stringify(saved));
-  } catch {
-    /* storage is optional */
-  }
-}
 export function catalogLabels(
   { records, identities, galleries = [], members = [] },
   candidates = [],
-  owner = "",
   accounts = [],
+  links = [],
 ) {
   const all = [...records, ...candidates];
   const { root } = photoGroups(all, identities);
@@ -189,7 +165,6 @@ export function catalogLabels(
     singles = new Map(),
     posts = new Map();
   const labels = new Map(accounts.map((a) => [a.did, a.label]));
-  const local = receipts(owner);
   for (const { value: m } of members) counts.set(m.gallery, (counts.get(m.gallery) || 0) + 1);
   for (const { value: m } of members) {
     const title = galleryNames.get(m.gallery);
@@ -207,10 +182,9 @@ export function catalogLabels(
   }
   for (const p of all) {
     add(p.uri, p.value.target?.source || p.uri);
-    for (const [did, services] of Object.entries(local[p.uri] || {})) {
-      if (labels.has(did) && Array.isArray(services)) for (const service of services) add(p.uri, null, service, did);
-    }
   }
+  for (const { value } of links)
+    add(value.photo, value.publication, sourceName("at://" + value.account + "/" + value.service + "/"), value.account);
   for (const { value: v } of identities) if (v.publication) add(v.primary, v.publication);
   return (p) => {
     const id = root(p.uri);

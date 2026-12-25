@@ -61,6 +61,7 @@ interface RecordValue {
 }
 
 interface RecordView {
+  publicDestinations?: Array<{ publication?: string; account: string; service: string }>;
   uri: string;
   cid?: string | null;
   value: RecordValue;
@@ -1505,6 +1506,21 @@ function viewImages(
               sourceName(source),
             )
           : null,
+        ...(photo?.publicDestinations || []).map((link) => {
+          const name = sourceName("at://" + link.account + "/" + link.service + "/");
+          return link.publication
+            ? el(
+                "a",
+                {
+                  class: "public-destination",
+                  href: sourceUrl(link.publication),
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                },
+                name,
+              )
+            : el("span", { class: "public-destination" }, name + " · " + link.account);
+        }),
       ]),
     );
   };

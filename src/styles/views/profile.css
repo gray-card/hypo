@@ -542,6 +542,9 @@ main:has(#profile-view:not(.hidden) .profile-tools) {
   padding-top: 0.65rem;
   overflow-wrap: anywhere;
 }
+.profile-viewer .public-destination {
+  grid-column: 1/-1;
+}
 .profile-viewer figcaption a {
   justify-self: start;
   white-space: nowrap;

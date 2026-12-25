@@ -55,6 +55,7 @@ export const NS = {
   },
   "photo": {
     "capture": "app.graycard.photo.capture",
+    "destination": "app.graycard.photo.destination",
     "entry": "app.graycard.photo.entry",
     "exif": "app.graycard.photo.exif",
     "identity": "app.graycard.photo.identity",
@@ -136,6 +137,7 @@ export const RECORD_NSID_LIST = [
   "app.graycard.meter.calibration",
   "app.graycard.meter.reading",
   "app.graycard.photo.capture",
+  "app.graycard.photo.destination",
   "app.graycard.photo.entry",
   "app.graycard.photo.exif",
   "app.graycard.photo.identity",

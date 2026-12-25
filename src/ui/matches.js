@@ -104,12 +104,14 @@ export async function review(ctx, collect, selected, library, label, discovery) 
         display(primary),
         display(alternate),
         el("span", { class: "muted small" }, reason),
-        iconButton(icon("reorder"), "Swap primary photo", () => {
-          [primary, alternate] = [alternate, primary];
-          draw();
-        }),
-        iconButton(icon("check"), "Link these photos", () => pair.save()),
-        iconButton(icon("x"), "Skip this pair", remove),
+        el("span", { class: "photo-icon-group" }, [
+          iconButton(icon("reorder"), "Swap primary photo", () => {
+            [primary, alternate] = [alternate, primary];
+            draw();
+          }),
+          iconButton(icon("check"), "Link these photos", () => pair.save()),
+          iconButton(icon("x"), "Skip this pair", remove),
+        ]),
       );
     draw();
     rows.append(row);

@@ -356,12 +356,7 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true,
 
   // resolve each item's photo record.
   const photos = [];
-  const label = catalogLabels(
-    { records: photoRecords, identities, galleries, members: galleryItems },
-    [],
-    did,
-    accounts,
-  );
+  const label = catalogLabels({ records: photoRecords, identities, galleries, members: galleryItems }, [], accounts);
   const photosByUri = new Map(photoRecords.map((record) => [record.uri, record]));
   for (const item of items) {
     const photoUri = item.value.item;

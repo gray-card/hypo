@@ -1214,6 +1214,16 @@ export type AppGraycardPhotoCaptureMain = {
   $type?: "app.graycard.photo.capture";
 };
 
+export type AppGraycardPhotoDestinationMain = {
+  "photo": string;
+  "account": string;
+  "service": string;
+  "publication"?: string;
+  "selector"?: string;
+  "createdAt": string;
+  $type?: "app.graycard.photo.destination";
+};
+
 export type AppGraycardPhotoEntryMain = {
   "target"?: AppGraycardPhotoLinkPhotoTarget;
   "image"?: BlobRef;
@@ -2203,6 +2213,7 @@ export interface RecordTypeMap {
   "app.graycard.meter.calibration": AppGraycardMeterCalibrationMain;
   "app.graycard.meter.reading": AppGraycardMeterReadingMain;
   "app.graycard.photo.capture": AppGraycardPhotoCaptureMain;
+  "app.graycard.photo.destination": AppGraycardPhotoDestinationMain;
   "app.graycard.photo.entry": AppGraycardPhotoEntryMain;
   "app.graycard.photo.exif": AppGraycardPhotoExifMain;
   "app.graycard.photo.identity": AppGraycardPhotoIdentityMain;
@@ -9093,6 +9104,55 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "format": "datetime"
             },
             "updatedAt": {
+              "type": "string",
+              "format": "datetime"
+            }
+          }
+        }
+      }
+    }
+  },
+  "app.graycard.photo.destination": {
+    "lexicon": 1,
+    "id": "app.graycard.photo.destination",
+    "defs": {
+      "main": {
+        "type": "record",
+        "key": "any",
+        "description": "A photo published from another account. Stored in a personal Space by default. A record in the public repository discloses the link between the two accounts.",
+        "record": {
+          "type": "object",
+          "required": [
+            "photo",
+            "account",
+            "service",
+            "createdAt"
+          ],
+          "properties": {
+            "photo": {
+              "type": "string",
+              "format": "at-uri"
+            },
+            "account": {
+              "type": "string",
+              "format": "did"
+            },
+            "service": {
+              "type": "string",
+              "format": "nsid",
+              "description": "The destination collection."
+            },
+            "publication": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "The destination record, if known."
+            },
+            "selector": {
+              "type": "string",
+              "maxLength": 256,
+              "description": "The image path within a multi-image publication."
+            },
+            "createdAt": {
               "type": "string",
               "format": "datetime"
             }

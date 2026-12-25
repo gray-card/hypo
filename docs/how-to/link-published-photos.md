@@ -42,7 +42,15 @@ Choose Bluesky, Zeens or Grain. Add separate text for each destination. Bluesky 
 
 When posting to multiple services from one account, Hypo records which copies represent the same photograph. Choose the link icon in **Photos** to review identical files. **Compare appearance** downloads the images for local comparison. Check similar compositions and adjacent frames carefully. Swap the primary photo, skip a pair, accept each match or **Accept all**.
 
-Hypo checks older posts in the current library, including photos you haven’t added to Hypo. Accepting a match adds public references for those photos. When you post from another account, Hypo remembers that destination on this device while the account is signed in. It keeps that association out of your public records.
+Hypo checks older posts in the current library, including photos you haven’t added to Hypo. Accepting a match adds public references for those photos.
+
+## Share a photo from another account
+
+Open the photo, choose **Share photo**, and select the service and account. After the post succeeds, Hypo saves the connection in a personal Space on the library account’s server. Open the same library on another device to see the destination under **Posted on**. The post itself is public. The server can read the private link.
+
+If the server lacks Spaces support, the link stays in this browser. Clearing site data can remove it. Refresh **Photos** on this device to try again. If Hypo asks for permission, sign in again.
+
+To show a single connection on your public profile, choose **Make public** beside that destination and confirm. **Remove public link** removes the association from your public repository. The posts remain, and other services may retain copies of the link.
 
 To choose a pair yourself, use **Select photos**, select both images and choose **Link copies**. The primary provides the profile image and editing record. **Linked copies** lets you unlink a pair without deleting either original.
 

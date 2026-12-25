@@ -4,7 +4,8 @@ import { icon } from "./icons.js";
 import { lazyThumb } from "./lazy.js";
 import { lookupPublication } from "../externalPhotos.js";
 import { additions, discoveryFor } from "../photoDiscovery.js";
-import { ALBUM, MEMBER, sourceName, catalogLabels, displayEntry } from "../photoCatalog.js";
+import { photoDestinations } from "../photoDestinations.js";
+import { PHOTO, entryKey, ALBUM, MEMBER, sourceName, catalogLabels, displayEntry } from "../photoCatalog.js";
 import { addGalleryItem, createAlbum, createEntry, getPhotoLibrary, keepPublication, listRecords } from "../grain.js";
 import "../styles/views/photos.css";
 
@@ -23,6 +24,7 @@ export async function openBrowser(ctx) {
   if (ctx.route === "spaces") return (await import("./composer.js")).spaces(ctx);
   const sources = ctx.route === "sources";
   const { agent, did, panel, navigate } = ctx;
+  const links = photoDestinations(agent, did);
   const search = el("input", { type: "search", placeholder: "Find a photo", "aria-label": "Find a photo" });
   const provider = el("select", { "aria-label": "Photo source" });
   const status = statusNode();
@@ -131,11 +133,11 @@ export async function openBrowser(ctx) {
 
   const duplicates = iconButton(icon("link"), "Review duplicate photos", match);
 
-  const header = el(
-    "div",
-    { class: "photo-actions" },
-    sources ? [search, provider, refresh] : [search, provider, select, refresh, duplicates, upload, file, postFiles],
-  );
+  const header = el("div", { class: "photo-actions browser-tools" }, [
+    el("div", { class: "field-actions" }, [search, refresh]),
+    provider,
+    ...(sources ? [] : [el("span", { class: "photo-icon-group" }, [select, duplicates, upload]), file, postFiles]),
+  ]);
   panel.replaceChildren(header, tools, status, grid, more);
   if (sources) {
     header.before(
@@ -156,6 +158,7 @@ export async function openBrowser(ctx) {
         lazyThumb(agent, did, photo, "publication-preview", image.alt),
         action("Share photo", async () => {
           dialog.close();
+          source.uri = "at://" + did + "/" + PHOTO + "/" + (await entryKey(image.target));
           (await import("./composer.js")).compose(ctx, [source]);
         }),
         el("p", {}, "Add and edit creates a public link on your Hypo profile. The original stays unchanged."),
@@ -169,7 +172,7 @@ export async function openBrowser(ctx) {
   }
   function updateSources() {
     candidates = additions(library, discovery.photos.values());
-    labels = catalogLabels(library, candidates, did, ctx.accounts?.list());
+    labels = catalogLabels(library, candidates, ctx.accounts?.list(), links.rows());
     const previous = provider.value;
     const names = [
       ...new Set((sources ? candidates : [...photos, ...candidates]).flatMap((p) => labels(p).services)),
@@ -266,6 +269,7 @@ export async function openBrowser(ctx) {
       discovery = discoveryFor(agent, did, force);
       finding = true;
       const scan = discovery.initial();
+      const synced = links.refresh(force);
       const next = await getPhotoLibrary(agent, did, { refresh: force, includeTitles: true });
       if (request !== revision || !panel.isConnected) return;
       library = next;
@@ -273,6 +277,12 @@ export async function openBrowser(ctx) {
       selection.clear();
       updateSources();
       if (!sources && !candidates.length && photos.length) render();
+      void synced.then(() => {
+        if (request === revision && panel.isConnected) {
+          updateSources();
+          render();
+        }
+      });
       await scan;
       if (request !== revision || !panel.isConnected) return;
       finding = false;
@@ -340,7 +350,7 @@ function linkSearch({ agent, did, navigate }, confirmPhoto) {
   const find = el("button", { type: "submit", class: "small-btn" }, "Find photos");
   const status = statusNode();
   const results = el("div", { class: "photo-catalog" });
-  const form = el("form", { class: "photo-actions" }, [input, find]);
+  const form = el("form", { class: "photo-actions field-actions" }, [input, find]);
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (find.disabled) return;

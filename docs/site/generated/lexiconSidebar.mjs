@@ -91,6 +91,7 @@ export const lexiconSidebarItems = [
     collapsed: true,
     items: [
       "reference/lexicons/app.graycard.photo.capture",
+      "reference/lexicons/app.graycard.photo.destination",
       "reference/lexicons/app.graycard.photo.entry",
       "reference/lexicons/app.graycard.photo.exif",
       "reference/lexicons/app.graycard.photo.identity",
