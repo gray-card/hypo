@@ -848,8 +848,8 @@ function activityServices() {
   };
 }
 
-export function linkGalleryFrames(galleryPhotos, onDone) {
-  return openFrameLinker(onDone, activityServices(), { galleryPhotos });
+export function linkGalleryFrames(galleryPhotos, onDone, photosByUri) {
+  return openFrameLinker(onDone, activityServices(), { galleryPhotos, photosByUri });
 }
 
 function sessionViewServices() {

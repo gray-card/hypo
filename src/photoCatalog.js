@@ -159,7 +159,8 @@ export function catalogLabels(
 ) {
   const all = [...records, ...candidates];
   const { root } = photoGroups(all, identities);
-  const galleryNames = new Map(galleries.map((g) => [g.uri, g.value.title?.trim()]));
+  const galleryByUri = new Map(galleries.map((g) => [g.uri, g]));
+  const grainParents = new Map();
   const counts = new Map(),
     titles = new Map(),
     singles = new Map(),
@@ -167,9 +168,15 @@ export function catalogLabels(
   const labels = new Map(accounts.map((a) => [a.did, a.label]));
   for (const { value: m } of members) counts.set(m.gallery, (counts.get(m.gallery) || 0) + 1);
   for (const { value: m } of members) {
-    const title = galleryNames.get(m.gallery);
+    const gallery = galleryByUri.get(m.gallery);
+    const title = gallery?.value.title?.trim();
     if (!title) continue;
     const id = root(m.item);
+    // A photo can belong to several Grain galleries, including through a linked copy.
+    if (collectionOf(gallery.uri) === "social.grain.gallery") {
+      if (!grainParents.has(id)) grainParents.set(id, new Set());
+      grainParents.get(id).add(gallery);
+    }
     if (!titles.has(id)) titles.set(id, new Set());
     titles.get(id).add(title);
     if (counts.get(m.gallery) === 1 && !singles.has(id)) singles.set(id, title);
@@ -197,6 +204,12 @@ export function catalogLabels(
       names[0] ||
       "Untitled photo";
     const destinations = [...(posts.get(id)?.values() || [])];
-    return { title, galleries: names, destinations, services: [...new Set(destinations.map((d) => d.service))] };
+    return {
+      title,
+      galleries: names,
+      grainGalleries: [...(grainParents.get(id) || [])],
+      destinations,
+      services: [...new Set(destinations.map((d) => d.service))],
+    };
   };
 }

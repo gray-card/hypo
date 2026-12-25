@@ -71,6 +71,33 @@ describe("capture times", () => {
     expect(dirty).toBe(true);
     expect(ui.pending()?.uri).toBe("digital");
   });
+  it("requires a reviewed replacement and detects a concurrent change to the old link", () => {
+    const shot = rec("shot", { photo: "old", roll: "r1", frameNumber: 1, takenAt: time });
+    const roll = document.createElement("select");
+    roll.add(new Option("Roll", "r1"));
+    const frame = document.createElement("input");
+    frame.value = "1";
+    const ui = captureSuggestions({
+      roll,
+      frame,
+      shoot: document.createElement("select"),
+      date: document.createElement("input"),
+      shoots: [],
+      rolls,
+      shots: [shot],
+      photosByUri: new Map([["old", rec("old", { alt: "Other scan" })]]),
+      photo: "new",
+      markDirty: () => {},
+    });
+    expect(ui.links.textContent).toContain("Other scan");
+    expect(ui.pending()).toBeUndefined();
+    ui.links.querySelector("button")!.click();
+    expect(ui.pending()).toBe(shot);
+    expect(shot.value.photo).toBe("old");
+    expect(() => ui.check()).not.toThrow();
+    shot.value.photo = "third";
+    expect(() => ui.check()).toThrow(/changed/);
+  });
   it("preserves overrides and excludes shots linked elsewhere, with a manual fallback", () => {
     const select = (ids: string[]) => {
       const node = document.createElement("select");

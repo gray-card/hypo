@@ -692,6 +692,24 @@ describe("extracted library activity views", () => {
     );
   });
 
+  it("can unlink even the last deleted scan without losing the logged exposure", async () => {
+    const roll = item("at://roll", { label: "Test roll" });
+    const shot = item("at://shot", { roll: roll.uri, frameNumber: 4, aperture: "8", photo: "at://gone" });
+    const services = createServices(emptyStore({ instance: { filmRoll: [roll], exposure: [shot] } }));
+    const { modal } = openFrameLinker(undefined, services);
+    const button = (label) => [...modal.querySelectorAll("button")].find((b) => b.textContent === label);
+    await vi.waitFor(() => expect(modal.textContent).toContain("Photo unavailable"));
+    button("Unlink").click();
+    expect(modal.textContent).toContain("Link will be removed");
+    expect(services.saveRecord).not.toHaveBeenCalled();
+    button("Save links").click();
+    await vi.waitFor(() => expect(services.saveRecord).toHaveBeenCalledOnce());
+    const [, value, existing] = services.saveRecord.mock.calls[0];
+    expect(value).toMatchObject({ roll: roll.uri, frameNumber: 4, aperture: "8" });
+    expect(value).not.toHaveProperty("photo");
+    expect(existing).toBe(shot);
+  });
+
   it("does not offer the finish shortcut when all the session's frames are linked", async () => {
     const roll = item("at://roll", { label: "Roll 1", status: "developed" });
     const exposure = item("at://frame", { roll: roll.uri, frameNumber: 1, photo: "at://photo" });

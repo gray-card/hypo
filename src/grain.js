@@ -26,6 +26,7 @@ import {
   photoGroups,
 } from "./photoCatalog.js";
 import { NS } from "@hypo/lexicon/namespaces";
+import { editedFacets } from "./postFacets.js";
 import { repoClient } from "./pds.js";
 import * as outbox from "./outbox.js";
 import { normalizeBlobRef, normalizeRecordBlobRefs } from "@hypo/pds";
@@ -366,10 +367,12 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true,
       ? { ...record, uri: record.uri, cid: record.cid, value: record.value }
       : { uri: photoUri, cid: null, value: null, error: "Photo record is unavailable" };
 
+    const info = record ? label(photo) : null;
     photos.push({
       item: { uri: item.uri, cid: item.cid, value: item.value },
       photo,
-      destinations: record ? label(photo).destinations : [],
+      destinations: info?.destinations || [],
+      grainGalleries: info?.grainGalleries || [],
       exif: exifByPhoto.get(photoUri) || null,
     });
   }
@@ -382,6 +385,7 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true,
       value: gallery.value,
     },
     photos,
+    photosByUri,
   };
 }
 
@@ -596,6 +600,11 @@ export async function saveGallery(agent, did, gallery, { title, description }) {
   }
   if (value.description === undefined) {
     delete value.description;
+    delete value.facets;
+  } else if (value.description !== gallery.value.description) {
+    const facets = editedFacets(gallery.value, value.description);
+    if (facets.length) value.facets = facets;
+    else delete value.facets;
   }
   value = canonicalizeAndValidateGrainRecord(COLLECTIONS.gallery, value);
 

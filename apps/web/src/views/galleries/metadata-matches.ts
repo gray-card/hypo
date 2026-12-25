@@ -69,8 +69,21 @@ export function photoSuggestions(
   shots: readonly LibraryRecord[],
   selected: { roll: string; shoot: string; frame: string; photo: string },
   hints: PhotoHints,
+  photosByUri?: ReadonlyMap<string, LibraryRecord>,
 ) {
-  const available = shots.filter((s) => !s.value.photo || s.value.photo === selected.photo);
+  // Offer an explicit replacement for a missing photo or an exact frame.
+  // Other occupied shots are still reachable via Show all shots.
+  const available = shots.filter(
+    ({ value }) =>
+      !value.photo ||
+      value.photo === selected.photo ||
+      (photosByUri &&
+        (!photosByUri.has(value.photo) ||
+          (selected.roll &&
+            value.roll === selected.roll &&
+            selected.frame &&
+            value.frameNumber === Number(selected.frame)))),
+  );
   const times = captureMatches(date, rolls, shoots, available);
   const distances = new Map(times.nearby.map(({ shot, delta }) => [shot.uri, delta]));
   const rollSet = new Set<string>(),

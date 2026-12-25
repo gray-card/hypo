@@ -140,6 +140,81 @@ test("gallery frame linking respects the selection and saves only reviewed links
   await expect(linker.getByRole("button", { name: "Change" })).toBeEnabled();
 });
 
+test("a deleted scan can be replaced on its original shot from the photo editor", async ({ page, request }) => {
+  const exposure = "app.graycard.instance.exposure";
+  const replacement = await seedTimedRoll(page, request);
+  const original = await record(request, PHOTO, "photo-1");
+  const previous = `at://${REPO}/${PHOTO}/old-scan`;
+  async function write(method, data) {
+    const response = await request.post(PDS + "/xrpc/com.atproto.repo." + method, { data: { repo: REPO, ...data } });
+    expect(response.ok()).toBe(true);
+  }
+  await write("createRecord", { collection: PHOTO, rkey: "old-scan", record: original });
+  const shot = await record(request, exposure, "shot");
+  await write("putRecord", {
+    collection: exposure,
+    rkey: "shot",
+    record: { ...shot, aperture: "5.6", photo: previous },
+  });
+  await write("deleteRecord", { collection: PHOTO, rkey: "old-scan" });
+  await page.reload();
+  const linker = page.getByRole("dialog", { name: "Link frames to photos" });
+  await page.getByRole("button", { name: "Link frames", exact: true }).click();
+  await expect(linker).toContainText("Photo unavailable");
+  await linker.getByRole("button", { name: "Auto-match in order" }).click();
+  await expect(linker).not.toContainText("pending link");
+  await linker.getByRole("button", { name: "Replace link", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Replace photo link" });
+  await picker.getByRole("button", { name: "First frame" }).click();
+  await picker.getByRole("button", { name: "Replace link", exact: true }).click();
+  await expect(linker).toContainText("Replacement pending");
+  await linker.getByRole("button", { name: "Undo" }).click();
+  await expect(linker).toContainText("Photo unavailable");
+  await linker.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
+  const fields = page.locator("#photo-inspector .photo-fields:not([hidden])");
+  await fields.locator('[data-photo-section="gear"] > summary').click();
+  await expect(fields).toContainText("previous photo is unavailable");
+  await fields.getByRole("button", { name: "Replace link on save" }).click();
+  await expect(fields.getByLabel("Frame # on roll")).toHaveValue("7");
+  expect((await record(request, exposure, "shot")).photo).toBe(previous);
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect
+    .poll(async () => await record(request, exposure, "shot"))
+    .toMatchObject({ ...shot, photo: replacement, aperture: "5.6" });
+});
+
+test("Grain descriptions are editable from a gallery or Photos without touching alt text", async ({
+  page,
+  request,
+}) => {
+  await page.getByRole("button", { name: "Edit First frame", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Grain description" }).click();
+  const description = page.locator(".gallery-details").getByLabel("Description");
+  await expect(description).toBeFocused();
+  await description.fill("Morning light");
+  await page.getByRole("button", { name: "Save gallery details" }).click();
+  await expect
+    .poll(async () => (await record(request, "social.grain.gallery", "disclosure")).description)
+    .toBe("Morning light");
+  await page.getByRole("button", { name: "Back to galleries" }).click();
+  await page.locator('[data-browser="photos"]').click();
+  await page.getByRole("button", { name: "One frame · Posted on Grain" }).click();
+  await page.getByRole("button", { name: "Edit Grain description" }).click();
+  const modal = page.getByRole("dialog", { name: "Edit Grain description" });
+  await modal.getByRole("combobox", { name: "Grain gallery" }).selectOption({ label: "One frame" });
+  await expect(modal.getByLabel("Gallery description")).toHaveValue("Ilford FP4 Plus");
+  await modal.getByLabel("Gallery description").fill("Café #Sunset");
+  await modal.getByRole("button", { name: "Save description" }).click();
+  await expect(modal).toBeHidden();
+  expect(await record(request, "social.grain.gallery", "solo")).toMatchObject({
+    description: "Café #Sunset",
+    facets: [{ index: { byteStart: 6, byteEnd: 13 }, features: [{ tag: "Sunset" }] }],
+  });
+  expect((await record(request, "social.grain.gallery", "disclosure")).description).toBe("Morning light");
+  expect((await record(request, PHOTO, "photo-1")).alt).toBe("First frame");
+});
+
 test("photo dates narrow rolls and shoots and a chosen frame links only on save", async ({ page, request }) => {
   const photo = await seedTimedRoll(page, request);
   await page.getByRole("button", { name: "Edit First frame", exact: true }).click();

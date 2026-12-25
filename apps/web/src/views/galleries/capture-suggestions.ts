@@ -11,6 +11,7 @@ interface CaptureOptions {
   shoots: readonly LibraryRecord[];
   shots: readonly LibraryRecord[];
   photo: string;
+  photosByUri?: ReadonlyMap<string, LibraryRecord>;
   markDirty: () => void;
   hints?: () => PhotoHints;
   applyShot?: (shot: LibraryRecord) => void;
@@ -57,6 +58,11 @@ export function captureSuggestions(options: CaptureOptions) {
   const shootChoices = suggestedSelect(shoot, "shoots");
   const links = el("div", { class: "capture-links" });
   let pending: LibraryRecord | undefined;
+  let previous: string | undefined;
+  const elsewhere = (shot: LibraryRecord) => shot.value.photo && shot.value.photo !== photo;
+  const missing = (shot: LibraryRecord) =>
+    elsewhere(shot) && options.photosByUri && !options.photosByUri.has(shot.value.photo);
+  const linked = (shot: LibraryRecord) => (missing(shot) ? "Photo unavailable" : "Linked to another photo");
   let showAll = false;
   const restore = () => {
     rollChoices.restore();
@@ -78,7 +84,8 @@ export function captureSuggestions(options: CaptureOptions) {
       frame.dispatchEvent(new Event("input", { bubbles: true }));
     }
     options.applyShot?.(shot);
-    if (!shot.value.photo) {
+    if (shot.value.photo !== photo) {
+      previous = shot.value.photo;
       pending = shot;
       options.markDirty();
     }
@@ -97,13 +104,20 @@ export function captureSuggestions(options: CaptureOptions) {
       shots,
       { roll: roll.value, shoot: shoot.value, frame: frame.value, photo },
       options.hints?.() || {},
+      options.photosByUri,
     );
     rollChoices.render(rollMatches);
     shootChoices.render(shootMatches);
     links.replaceChildren();
     if (pending) {
       links.append(
-        el("span", { class: "small", role: "status" }, "Saving will also link this photo to the logged shot."),
+        el(
+          "span",
+          { class: "small", role: "status" },
+          previous
+            ? "Saving will link this shot to the new photo and remove its previous link."
+            : "Saving will also link this photo to the logged shot.",
+        ),
         el(
           "button",
           {
@@ -122,7 +136,7 @@ export function captureSuggestions(options: CaptureOptions) {
     const reasons = new Map(results.map((r) => [r.shot.uri, r.reason]));
     const matches = results.map((r) => r.shot);
     const filtered = matches.length > 0 && !showAll;
-    if (!available.length) return;
+    if (!shots.length) return;
     if (!matches.length && !roll.value && !shoot.value && !showAll) {
       links.append(
         el(
@@ -141,13 +155,15 @@ export function captureSuggestions(options: CaptureOptions) {
       );
       return;
     }
-    const choices = filtered ? matches : available;
+    const suggested = matches.length ? matches : available;
+    const choices = showAll || !suggested.length ? shots : suggested;
     const picker = el("select", {}, [
       el("option", { value: "" }, filtered ? "Choose a matching shot" : "Choose a logged shot"),
-      ...choices.map(({ uri, value }) => {
+      ...choices.map((shot) => {
+        const { uri, value } = shot;
         const parts = [
           value.frameNumber != null ? "Frame " + value.frameNumber : "Shot",
-          reasons.get(uri),
+          elsewhere(shot) ? linked(shot) : reasons.get(uri),
           value.roll && rollChoices.labels.get(value.roll),
           value.shoot && shootChoices.labels.get(value.shoot),
           value.takenAt && new Date(value.takenAt).toLocaleString(),
@@ -156,11 +172,20 @@ export function captureSuggestions(options: CaptureOptions) {
       }),
     ]);
     const use = el("button", { type: "button", class: "ghost small-btn", disabled: true }, "Use shot and link on save");
+    const note = el("span", { class: "muted small", role: "status", hidden: true });
     picker.onchange = () => {
-      use.disabled = !picker.value;
-      use.textContent = choices.find((s) => s.uri === picker.value)?.value.photo
-        ? "Use shot details"
-        : "Use shot and link on save";
+      const selected = choices.find((s) => s.uri === picker.value);
+      use.disabled = !selected;
+      note.hidden = !selected || !elsewhere(selected);
+      if (selected && elsewhere(selected)) {
+        const title = options.photosByUri?.get(selected.value.photo)?.value.alt?.trim();
+        note.textContent = missing(selected)
+          ? "The previous photo is unavailable."
+          : title
+            ? "Currently linked to “" + title.slice(0, 90) + "”"
+            : "This shot is linked to another photo.";
+        use.textContent = "Replace link on save";
+      } else use.textContent = selected?.value.photo ? "Use shot details" : "Use shot and link on save";
     };
     use.onclick = () => {
       const shot = choices.find((s) => s.uri === picker.value);
@@ -171,8 +196,8 @@ export function captureSuggestions(options: CaptureOptions) {
       picker.dispatchEvent(new Event("change"));
     }
     const label = results.every((r) => r.delta != null) ? "Shots within 5 minutes" : "Matching shots";
-    links.append(field(filtered ? label : "Logged shots", picker), use);
-    if (matches.length && matches.length < available.length)
+    links.append(field(filtered ? label : "Logged shots", picker), note, use);
+    if (suggested.length && suggested.length < shots.length)
       links.append(
         el(
           "button",
@@ -184,7 +209,7 @@ export function captureSuggestions(options: CaptureOptions) {
               render();
             },
           },
-          showAll ? "Show matches" : "Show all shots",
+          showAll ? "Show suggested shots" : "Show all shots",
         ),
       );
   }
@@ -207,8 +232,8 @@ export function captureSuggestions(options: CaptureOptions) {
     reset,
     pending: () => pending,
     check: () => {
-      if (pending?.value.photo && pending.value.photo !== photo)
-        throw new Error("This shot is already linked to another photo. Choose another shot.");
+      if (pending && pending.value.photo !== previous)
+        throw new Error("The shot’s photo link changed. Reopen the photo to review it.");
     },
   };
 }

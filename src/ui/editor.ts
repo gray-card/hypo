@@ -816,7 +816,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
         const scope = ctx.detail.photos.filter(
           ({ photo }) => photo.value && (!selected.size || selected.has(photo.uri)),
         );
-        linkGalleryFrames(scope, () => openGallery(galleryUri));
+        linkGalleryFrames(scope, () => openGallery(galleryUri), ctx.detail.photosByUri);
       },
     },
     "Link frames",
@@ -906,6 +906,44 @@ export async function openGallery(galleryUri: string): Promise<void> {
   }
 }
 
+function editGrainDescription(galleries: StoredRecord[]): void {
+  // Keep a single draft if the photographer is already editing this gallery.
+  if (galleries.some((g) => g.uri === ctx.galleryUri)) {
+    document.querySelector("#editor-body .gallery-details")?.dispatchEvent(new Event("edit-description"));
+    return;
+  }
+  const selector = el(
+    "select",
+    {},
+    galleries.map((g) => el("option", { value: g.uri }, g.value.title)),
+  );
+  let parent = galleries[0];
+  const description = el("textarea", { rows: 4 }, parent.value.description || "");
+  selector.onchange = () => {
+    parent = galleries[selector.selectedIndex];
+    description.value = parent.value.description || "";
+  };
+  description.oninput = () => {
+    selector.disabled = description.value !== (parent.value.description || "");
+  };
+  openModal(
+    "Edit Grain description",
+    [
+      galleries.length > 1 ? field("Grain gallery", selector) : el("strong", {}, parent.value.title),
+      field("Gallery description", description),
+    ],
+    async () => {
+      if (description.value === (parent.value.description || "")) return;
+      const saved = await saveGallery(ctx.agent, ctx.did, parent, {
+        title: parent.value.title,
+        description: description.value,
+      });
+      Object.assign(parent, { cid: saved.cid, value: saved.value });
+    },
+    { saveLabel: "Save description" },
+  );
+}
+
 function buildGalleryHeader(): HTMLDivElement {
   let gallery = ctx.detail.gallery;
   const title = el("h1", { class: "view-title gallery-title" }, gallery.value.title || "Untitled gallery");
@@ -940,6 +978,12 @@ function buildGalleryHeader(): HTMLDivElement {
     ]),
   ]);
   details.classList.add("gallery-details");
+  details.addEventListener("edit-description", () => {
+    details.dispatchEvent(new Event("reveal-gallery-settings", { bubbles: true }));
+    details.open = true;
+    descInput.focus();
+    descInput.scrollIntoView({ block: "center" });
+  });
   ctl.reveal = () => {
     details.dispatchEvent(new Event("reveal-gallery-settings", { bubbles: true }));
     details.open = true;
@@ -2045,6 +2089,7 @@ function mountPhotoFields(
     rolls: ctx.store.instance.filmRoll || [],
     shoots: ctx.store.shoots || [],
     shots: ctx.store.instance.exposure || [],
+    photosByUri: ctx.detail.photosByUri,
     photo: p.photo.uri,
     markDirty,
   });
@@ -2305,6 +2350,18 @@ function mountPhotoFields(
         ]),
       );
     }
+    if (p.grainGalleries?.length)
+      posted.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ghost small-btn",
+            onclick: () => editGrainDescription(p.grainGalleries),
+          },
+          "Edit Grain description",
+        ),
+      );
     if (p.photo.value.target?.source)
       posted.append(el("span", { class: "muted" }, "Edits are public in Hypo. The original stays unchanged."));
   }

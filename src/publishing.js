@@ -7,8 +7,9 @@ import { validateSchemaRecordForWrite } from "./schemaRuntime.js";
 import { normalizeBlobRef, RepoClient, AtprotoAgentAdapter, generatedRecordValidator } from "@hypo/pds";
 import { SPACE_TYPES } from "./oauthScope.js";
 import { spaceClient, validateSpaceValue } from "./spaces.js";
+import { bytes, facets } from "./postFacets.js";
 
-export { spaceClient, validateSpaceValue };
+export { spaceClient, validateSpaceValue, facets };
 
 export const templates = {
   "Camera and lens": "{{ camera }}{% if lens != blank %} · {{ lens }}{% endif %}",
@@ -25,7 +26,6 @@ const liquid = new Liquid({
   renderLimit: 80,
   memoryLimit: 50000,
 });
-const bytes = (text) => new TextEncoder().encode(text).length;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export function renderPost(pattern, metadata, body = "") {
   // No includes, evaluation, loops, variable assignment or filesystem access.
@@ -65,25 +65,6 @@ export function checkPost(provider, text, title, count) {
     count: gallery ? size + " / 1000 bytes" : length + " / 300 characters · " + size + " / 3000 bytes",
   };
 }
-export function facets(text) {
-  const matches = [];
-  for (const match of text.matchAll(/(?:^|\s)(https?:\/\/[^\s]+|#[\p{L}\p{N}_-]+)/gu)) {
-    const token = match[1].replace(/[.,!?;:]+$/, "");
-    const tag = token.startsWith("#");
-    if (tag && (bytes(token) > 640 || Array.from(token).length > 65)) continue;
-    const byteStart = bytes(text.slice(0, match.index + match[0].length - match[1].length));
-    matches.push({
-      index: { byteStart, byteEnd: byteStart + bytes(token) },
-      features: [
-        tag
-          ? { $type: "app.bsky.richtext.facet#tag", tag: token.slice(1) }
-          : { $type: "app.bsky.richtext.facet#link", uri: token },
-      ],
-    });
-  }
-  return matches;
-}
-
 // One PDS transaction for all public destinations, including the identity links.
 // A private transaction never gets a public identity, even on retry.
 function socialExposure(exif, zeens) {
