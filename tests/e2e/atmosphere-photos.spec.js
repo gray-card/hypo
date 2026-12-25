@@ -50,6 +50,39 @@ async function fixture(request) {
   return { seed, image, blob };
 }
 
+test("a listed photographer can edit their profile with the pencil", async ({ page, request }) => {
+  const { seed } = await fixture(request);
+  await seed("app.graycard.setup", {
+    name: "Alice’s photographs",
+    registry: "https://hypo.graycard.app/ns/registry/1",
+  });
+  await page.route("https://public.api.bsky.app/**", (route) =>
+    route.fulfill({ json: { did: owner, handle: "alice.test" } }),
+  );
+  await page.route("https://plc.directory/**", (route) =>
+    route.fulfill({ json: { service: [{ id: "#atproto_pds", serviceEndpoint: pds }] } }),
+  );
+  await page.goto("/");
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.goto("/?profile=alice.test");
+  const edit = page.getByRole("button", { name: "Edit profile", exact: true });
+  await expect(edit.locator("svg")).toBeVisible();
+  await expect(edit).toHaveText("");
+  await expect(edit).toHaveAttribute("title", "Edit profile");
+  if (page.viewportSize().width < 500) {
+    const { width, height } = await edit.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+  }
+  await edit.click();
+  const dialog = page.getByRole("dialog", { name: "Edit profile" });
+  await expect(dialog.getByLabel("Name")).toHaveValue("Alice’s photographs");
+  page.once("dialog", (prompt) => prompt.accept());
+  await dialog.getByRole("button", { name: "Remove from Discover" }).click();
+  await expect(page.locator(".profile-links").getByRole("button", { name: "Publish to Discover" })).toBeVisible();
+});
+
 test("a photographer without Grain edits a nested image and posts process notes without images", async ({
   page,
   request,

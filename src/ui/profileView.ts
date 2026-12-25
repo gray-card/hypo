@@ -457,20 +457,21 @@ const grainRkey = (uri: string | null | undefined): string | undefined => (uri |
 const grainGalleryUrl = (repo: RepoView, galleryUri: string): string =>
   `https://grain.social/profile/${repo.did}/gallery/${grainRkey(galleryUri)}`;
 
-// header: centered, no card. Avatar, name, handle, a short gear summary, and the
-// two off-site links (Grain in our accent, Bluesky in Bluesky blue).
-// Your own profile carries the Discover listing control: "Publish to Discover"
-// when you are not listed, "Edit profile" once you are. It only renders on your
-// own profile while signed in — this is the page the listing is about, so it is
-// where the action belongs.
+// Keep the initial publish action explicit. Only the owner can edit a listing.
 function ownListingButton(repo: RepoView): HTMLButtonElement | null {
   if (!viewerDid || !viewerAgent || repo.did !== viewerDid) return null;
   const did = viewerDid;
   const agent = viewerAgent;
-  const btn = el("button", { class: "linkbtn", type: "button" }, "Publish to Discover");
+  const btn = el("button", { type: "button" });
   const paint = (setup: Listing | null | undefined): void => {
-    btn.textContent = setup ? "Edit profile" : "Publish to Discover";
+    const publish = setup === null;
+    const label = publish ? "Publish to Discover" : "Edit profile";
+    btn.className = publish ? "linkbtn" : "icon-btn";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.replaceChildren(publish ? label : icon("edit", 16));
   };
+  paint(undefined);
   let known: Listing | null | undefined; // the loaded setup, so the modal need not refetch
   getMySetup(agent, did)
     .then((s) => {
