@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { breakingChangesBelongOnlyToAddedNsids } from "./panproto-pr-compat.mjs";
+import { breakingChangesBelongOnlyToAddedNsids, verifyAddedEntries } from "./panproto-pr-compat.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const schemaBin = process.env.PANPROTO_SCHEMA_BIN || "schema";
@@ -49,11 +49,10 @@ const sandbox = mkdtempSync(join(tmpdir(), "hypo-panproto-base-"));
 try {
   const archive = run("git", ["archive", mergeBase, "lexicons"], { encoding: null }).stdout;
   run("tar", ["-x", "-C", sandbox], { input: archive });
-  const compat = run(
-    schemaBin,
-    ["compat", join(sandbox, "lexicons"), "lexicons", "--protocol", "atproto", "--format", "json"],
-    { allowFailure: true },
-  );
+  const compare = (from, to) =>
+    run(schemaBin, ["compat", from, to, "--protocol", "atproto", "--format", "json"], { allowFailure: true });
+  const base = join(sandbox, "lexicons");
+  const compat = compare(base, "lexicons");
   if (compat.status === 0) {
     console.log(
       `Panproto PR compatibility: ${JSON.parse(compat.stdout).classification} against merge base ${mergeBase} (release baseline ${releaseBaseline}).`,
@@ -62,11 +61,14 @@ try {
     throw new Error(`schema compat failed to load the merge-base suite:\n${compat.stdout}${compat.stderr}`);
   } else {
     const report = JSON.parse(compat.stdout);
-    // Panproto 0.70.1 classifies required properties within an entirely new
+    // Panproto classifies required properties within an entirely new
     // NSID as required-edge additions. Those constraints cannot invalidate an
     // existing record because the collection itself did not exist in the base
     // suite. Changes to any pre-existing NSID still take the migration path.
-    if (breakingChangesBelongOnlyToAddedNsids(report)) {
+    if (
+      breakingChangesBelongOnlyToAddedNsids(report) ||
+      verifyAddedEntries(report, base, "lexicons", join(sandbox, "expanded"), compare)
+    ) {
       console.log(
         `Panproto PR compatibility: additive new records against merge base ${mergeBase} (release baseline ${releaseBaseline}).`,
       );
