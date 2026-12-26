@@ -12,9 +12,14 @@
     "./photo-capture": {
       "types": "./src/photoCapture.ts",
       "import": "./src/photoCapture.ts"
+    },
+    "./projection": {
+      "types": "./src/projection.ts",
+      "import": "./src/projection.ts"
     }
   },
   "dependencies": {
-    "@hypo/lexicon": "*"
+    "@hypo/lexicon": "*",
+    "@panproto/core": "0.79.0"
   }
 }

@@ -22,7 +22,31 @@ export function checkSelection(selection: Selection) {
 
 export function checkSteps(steps: Step[]) {
   const ids = new Set<string>();
-  for (const step of steps) {
+  let session = false;
+  for (const [index, step] of steps.entries()) {
+    if (step.kind === "graycard.session" || step.kind === "graycard.operator") {
+      if (step.selection || step.selectionSnapshot || step.model || step.modelDigest || step.parameters.length)
+        throw Error("Native parameters belong in engineData.");
+      const data = step.engineData as { state?: string; operator?: string; params?: string };
+      if (step.kind === "graycard.session") {
+        if (index !== 0 || step.id !== "session" || step.enabled === false || typeof data?.state !== "string")
+          throw Error("Keep the native session first.");
+        const state = JSON.parse(data.state);
+        if (!state || typeof state !== "object" || Array.isArray(state) || "settings" in state)
+          throw Error("Settings belong in the operator steps.");
+        session = true;
+      } else {
+        if (
+          !session ||
+          typeof data?.operator !== "string" ||
+          !/^(0|[1-9]\d*)$/.test(data.operator) ||
+          step.id !== "operator-" + data.operator ||
+          typeof data.params !== "string" ||
+          !JSON.parse(data.params)?.values
+        )
+          throw Error("Expected a native operator after its session.");
+      }
+    } else session = false;
     if (!step.id.trim() || !step.kind.trim() || ids.has(step.id))
       throw new Error("Each edit needs a distinct ID and an operation.");
     if (step.dependsOn?.some((id) => !ids.has(id))) throw new Error("An edit can depend only on earlier steps.");

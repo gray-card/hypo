@@ -16,7 +16,7 @@ concurrency:
 
 env:
   NODE_VERSION: 22
-  PANPROTO_VERSION: 0.70.1
+  PANPROTO_VERSION: 0.79.0
 
 jobs:
   schema:
@@ -33,7 +33,7 @@ jobs:
       - run: npm ci
       - name: Install Panproto ${{ env.PANPROTO_VERSION }}
         env:
-          PANPROTO_INSTALLER_SHA256: 4d8cae5f15c5ae5ed28aa9a5366c47ce60d49e740b46c133661f88031b129482
+          PANPROTO_INSTALLER_SHA256: b034ffa3b925a48ca039d6caf84b906fdbe7788f3bd48ef24a8c40b044811e2f
           PANPROTO_CLI_INSTALL_DIR: ${{ runner.temp }}/panproto-cli
           PANPROTO_CLI_NO_MODIFY_PATH: 1
         run: |
@@ -59,7 +59,7 @@ jobs:
         run: |
           node scripts/gen-client-metadata.mjs
           git diff --exit-code -- public/client-metadata.json
-          npm test -- tests/oauthScope.test.js tests/editSequence.test.ts
+          npm test -- tests/oauthScope.test.js tests/editSequence.test.ts tests/linkedWorkspace.test.ts
       - uses: actions/upload-artifact@v4
         with:
           name: graycard-contract
@@ -67,6 +67,7 @@ jobs:
           path: |
             LICENSE
             lexicons/
+            lenses/
             packages/domain/src/
             packages/lexicon/src/
             fixtures/records/

@@ -1,4 +1,5 @@
-import type { LensHandle, ProtolensChainHandle } from "@panproto/core";
+import { instantiateProjection, type Projection } from "@hypo/domain/projection";
+import type { ProtolensChainHandle } from "@panproto/core";
 import { loadPanproto } from "@hypo/schema-runtime";
 import type { ApplyWrite, RecordView, RepoRecord } from "@hypo/pds";
 
@@ -76,13 +77,13 @@ async function createDevelopSessionTransform(): Promise<DevelopSessionTransform>
   const panproto = await loadPanproto();
   const schema = panproto.parseSchemaBundle("atproto", [developSessionProjectionLexicon]);
   let chain: ProtolensChainHandle | undefined;
-  let lens: LensHandle | undefined;
+  let lens: Projection | undefined;
   try {
     chain = panproto.compileLensDocument(developSessionLens, DEVELOP_ROOT);
     if (!(chain.fieldTransforms()[DEVELOP_ROOT]?.length >= 1)) {
       throw new Error("Panproto did not compile the development-stage value transform");
     }
-    lens = chain.instantiate(schema);
+    lens = instantiateProjection(panproto, schema, chain, developSessionLens, DEVELOP_ROOT);
     return {
       primary(record) {
         const projection: RepoRecord = {

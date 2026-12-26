@@ -38,6 +38,10 @@ share the `app.graycard.*` metadata model. [Record an edit sequence](docs/how-to
 in Hypo, render it locally with Gray Card, and keep the editing and rendering events
 separate from the instructions used to produce the image.
 
+For local collaboration, [link a Gray Card folder](docs/how-to/digital-edit-sequences.md#work-in-a-linked-gray-card-folder).
+The editor follows incoming scenes and recipes while it is open. Save a local copy
+to send an edit back to Gray Card. Publication remains a separate action.
+
 ## What it manages
 
 Hypo stores public metadata in your repository. Personal and group spaces have their own access rules. An image from a private space stays out of the public profile.

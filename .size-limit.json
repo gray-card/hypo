@@ -21,8 +21,14 @@
   {
     "name": "lazy Panproto WASM (raw)",
     "path": "dist/assets/panproto_wasm_bg.wasm",
-    "limit": "9 MB",
+    "limit": "21 MB",
     "gzip": false,
     "brotli": false
+  },
+  {
+    "name": "lazy Panproto WASM (gzip)",
+    "path": "dist/assets/panproto_wasm_bg.wasm",
+    "limit": "6 MB",
+    "gzip": true
   }
 ]

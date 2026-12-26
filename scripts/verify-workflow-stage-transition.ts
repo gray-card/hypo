@@ -1,3 +1,4 @@
+import { instantiateProjection } from "@hypo/domain/projection";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadPanproto } from "@hypo/schema-runtime";
@@ -12,7 +13,7 @@ const panproto = await loadPanproto();
 const root = `${NS.workflow.stage}:body`;
 using schema = panproto.parseSchemaBundle("atproto", [projection]);
 using chain = panproto.compileLensDocument(lens, root);
-using transform = chain.instantiate(schema);
+using transform = instantiateProjection(panproto, schema, chain, lens, root);
 
 for (const legacy of records) {
   const candidate = encodeWorkflowStage(legacy);

@@ -1,4 +1,5 @@
-import type { LensHandle, ProtolensChainHandle } from "@panproto/core";
+import { instantiateProjection, type Projection } from "@hypo/domain/projection";
+import type { ProtolensChainHandle } from "@panproto/core";
 import { loadPanproto } from "@hypo/schema-runtime";
 import type { RepoRecord } from "@hypo/pds";
 
@@ -57,17 +58,17 @@ export async function createCanonicalShapeTransforms(): Promise<CanonicalShapeTr
     ["outputStage", outputStageLens, ROOTS.outputStage, schemas[5]],
   ] as const;
   const chains = new Map<string, ProtolensChainHandle>();
-  const lenses = new Map<string, LensHandle>();
+  const lenses = new Map<string, Projection>();
   try {
     for (const [name, document, root, schema] of specifications) {
       const chain = panproto.compileLensDocument(document, root);
-      // rename_field is structural and Panproto 0.70.1 does not expose it in
+      // rename_field is structural and Panproto 0.79.0 does not expose it in
       // fieldTransforms(); compute_field transforms must remain observable.
       if (name !== "captureStage" && !(chain.fieldTransforms()[root]?.length >= 1)) {
         throw new Error(`Panproto did not compile the ${name} canonical-shape transform`);
       }
       chains.set(name, chain);
-      lenses.set(name, chain.instantiate(schema));
+      lenses.set(name, instantiateProjection(panproto, schema, chain, document, root));
     }
     const project = (name: string, root: string, value: RepoRecord): RepoRecord =>
       lenses.get(name)!.getJson(value, root).view as RepoRecord;

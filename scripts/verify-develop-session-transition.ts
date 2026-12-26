@@ -1,3 +1,4 @@
+import { instantiateProjection } from "@hypo/domain/projection";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -73,7 +74,7 @@ const chain = panproto.compileLensDocument(lensDocument, root);
 if (!(chain.fieldTransforms()[root]?.length >= 1)) {
   throw new Error("the reviewed Panproto lens has no development-session field transform");
 }
-const lens = chain.instantiate(projectionSchema);
+const lens = instantiateProjection(panproto, projectionSchema, chain, lensDocument, root);
 const fixture = JSON.parse(readFileSync(dataPath, "utf8"));
 if (!Array.isArray(fixture.records) || !fixture.records.length) throw new Error("transition fixture has no records");
 

@@ -24,3 +24,11 @@ Rendering writes a new image and prints the render session as JSON. Keep the ori
 ## Exchange records
 
 A [sequence](../reference/lexicons/app.graycard.edit.sequence.md) orders steps with stable IDs. For instance, `value: -1` with `scale: 2` and unit `EV` represents half a stop less light. Box coordinates use millionths of the input dimensions. External tools can also record a plan, reusable preset, independent selection, operation or frozen revision. An edit or render session can reference a sequence and revision. Engine-specific graphs remain in `edit.recipe`.
+
+## Work in a linked Gray Card folder
+
+Use a private folder in a browser that supports the File System Access API. In Bundle, choose **Copy records to Gray Card folder**. This writes a snapshot of your records to `hypo.json`. Run `graycard sync watch library.json FOLDER` with your local library for the same DID. Gray Card reads `hypo.json` and writes `graycard.json`. Keep these files private. They may contain location and equipment metadata.
+
+In the photo editor, open **Digital edit sequence** and choose **Connect Gray Card folder**. While the dialog is open, Hypo checks for new sequences, native recipes and scene regions every two seconds. Select the revision to load. Refreshing the list leaves your current edits alone. **Save local copy** sends a new sequence to Gray Card. To refresh other records, repeat the Bundle export. File synchronization never calls the public write API or deletes records.
+
+Panproto 0.79.0 projects each recipe into an ordered sequence and a complement that retains the original engine state. The native pass comes first. Toggle its operators or append adjustments. Keep the complement with the sequence when moving it between applications. **Publish sequence** accepts standalone steps only. Use local exchange for native passes. Browsers without directory access can still download and load JSON.

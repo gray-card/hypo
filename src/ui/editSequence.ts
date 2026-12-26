@@ -1,5 +1,7 @@
 import { el, field, openModal } from "@hypo/ui";
-import { createSequence, readSequence, checkSteps } from "@hypo/domain";
+import { loadPanproto } from "@hypo/schema-runtime";
+import { linkDirectory, readLinked, sendLinked, draftRow } from "../linkedWorkspace.ts";
+import { projectRecipe, restoreRecipe, createSequence, readSequence, checkSteps } from "@hypo/domain";
 import type { AppGraycardEditSequenceMain as Sequence, AppGraycardEditOperationStep as Step } from "@hypo/lexicon";
 
 interface Stored {
@@ -11,6 +13,7 @@ export function openEditSequence(
   subject: string,
   records: Record<string, Stored[]>,
   publish?: (value: Sequence) => Promise<string>,
+  did?: string,
 ) {
   let steps: Step[] = [];
   let original: Sequence | undefined;
@@ -23,17 +26,19 @@ export function openEditSequence(
   );
   const amount = el("input", { type: "number", value: 0.5, step: 0.05, min: -8, max: 8 });
   const region = el("select", {}, [el("option", { value: "" }, "Entire image")]);
-  const regions = (records["app.graycard.scene.region"] || []).filter((r) => r.value.photo === subject && r.value.bbox);
-  const nodes = records["app.graycard.scene.node"] || [];
-  regions.forEach((r, i) =>
-    region.append(
-      el(
-        "option",
-        { value: r.uri },
-        String(nodes.find((n) => n.value.region === r.uri)?.value.label || "Region " + (i + 1)),
+  let regions = (records["app.graycard.scene.region"] || []).filter((r) => r.value.photo === subject && r.value.bbox);
+  let nodes = records["app.graycard.scene.node"] || [];
+  const showRegions = () =>
+    regions.forEach((r, i) =>
+      region.append(
+        el(
+          "option",
+          { value: r.uri },
+          String(nodes.find((n) => n.value.region === r.uri)?.value.label || "Region " + (i + 1)),
+        ),
       ),
-    ),
-  );
+    );
+  showRegions();
   kind.onchange = () => {
     amount.disabled = kind.value === "invert";
     amount.value = kind.value === "exposure" ? "0.5" : "1";
@@ -135,7 +140,7 @@ export function openEditSequence(
       file.value = "";
     }
   };
-  const saved = (records["app.graycard.edit.sequence"] || []).filter((r) => r.value.subject === subject);
+  let saved = (records["app.graycard.edit.sequence"] || []).filter((r) => r.value.subject === subject);
   const select = el("select", {}, [
     el("option", { value: "" }, "Choose a sequence"),
     ...saved.map((r) => el("option", { value: r.uri }, String(r.value.createdAt))),
@@ -147,6 +152,77 @@ export function openEditSequence(
       showError(e);
     }
   };
+  const linkedStatus = el("p", { class: "muted small", role: "status" });
+  let directory: FileSystemDirectoryHandle | undefined;
+  const send = button("Save local copy", async () => {
+    try {
+      if (!directory || !did) throw Error("Connect the Gray Card folder first.");
+      const value = sequence();
+      if (value.steps.some((s) => s.kind.startsWith("graycard."))) restoreRecipe(await loadPanproto(), value);
+      await sendLinked(directory, did, [draftRow(value)]);
+      linkedStatus.textContent = "Local sequence saved in hypo.json.";
+    } catch (e) {
+      showError(e);
+    }
+  });
+  send.hidden = true;
+  const link = button("Connect Gray Card folder", async () => {
+    try {
+      if (!did) return;
+      directory = await linkDirectory();
+      send.hidden = false;
+      link.disabled = true;
+      let previous = "";
+      const poll = async () => {
+        if (!linkedStatus.isConnected || !directory) return;
+        try {
+          const data = await readLinked(directory, did);
+          const current = JSON.stringify(data.records);
+          if (current !== previous) {
+            const get = (name: string) =>
+              data.records
+                .filter((row) => row.collection === name)
+                .map((row) => ({ uri: "at://" + did + "/" + name + "/" + row.rkey, value: row.value }));
+            const recipes = get("app.graycard.edit.recipe").filter(
+              (r) => r.value.subject === subject && r.value.engine === "graycard",
+            );
+            const views: Stored[] = [];
+            for (const r of recipes)
+              views.push({ uri: r.uri, value: { ...projectRecipe(await loadPanproto(), r.value) } });
+            const merge = (name: string, extra: Stored[] = []) => [
+              ...new Map([...(records[name] || []), ...get(name), ...extra].map((r) => [r.uri, r])).values(),
+            ];
+            saved = merge("app.graycard.edit.sequence", views).filter((r) => r.value.subject === subject);
+            select.replaceChildren(
+              el("option", { value: "" }, "Choose a sequence"),
+              ...saved.map((r) =>
+                el("option", { value: r.uri }, String(r.value.createdAt) + " · " + r.uri.split("/").pop()),
+              ),
+            );
+            regions = merge("app.graycard.scene.region").filter((r) => r.value.photo === subject && r.value.bbox);
+            nodes = merge("app.graycard.scene.node");
+            const target = region.value;
+            region.replaceChildren(el("option", { value: "" }, "Entire image"));
+            showRegions();
+            if (regions.some((r) => r.uri === target)) region.value = target;
+            previous = current;
+          }
+          linkedStatus.textContent =
+            "Connected · " +
+            saved.length +
+            " sequences and recipes · " +
+            regions.length +
+            " regions. Select a sequence to load it.";
+        } catch (e) {
+          linkedStatus.textContent = String(e);
+        }
+        if (linkedStatus.isConnected) window.setTimeout(poll, 2000);
+      };
+      await poll();
+    } catch (e) {
+      showError(e);
+    }
+  });
   const download = button("Download sequence", () => {
     try {
       const url = URL.createObjectURL(new Blob([JSON.stringify(sequence(), null, 2)], { type: "application/json" }));
@@ -166,7 +242,10 @@ export function openEditSequence(
         { class: "muted small" },
         "Record adjustments in execution order. Exposure uses stops. Contrast and saturation use multipliers. Download to render with Gray Card. Closing discards unsaved changes.",
       ),
-      saved.length ? field("Saved sequences", select) : null,
+      field("Saved sequences", select),
+      did ? link : null,
+      linkedStatus,
+      send,
       field("Load sequence", file),
       el("div", { class: "row wrap" }, [
         field("Operation", kind),
@@ -189,6 +268,8 @@ export function openEditSequence(
     publish
       ? async () => {
           if (!steps.length) throw Error("Add an adjustment first.");
+          if (steps.some((s) => s.kind.startsWith("graycard.")))
+            throw Error("Native passes require local recipe data. Save this sequence locally.");
           await publish(createSequence(subject, steps));
         }
       : null,
