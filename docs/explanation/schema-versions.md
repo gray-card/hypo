@@ -17,13 +17,13 @@ The shared schema uses `lexicons-vN` tags. A Panproto-breaking schema transition
 
 ## Checked-in schema data
 
-The repository pins `@panproto/core` and `panproto-cli` at 0.70.1. The `.panproto/` sidecar stores the current schema objects and conformance records. Production builds copy that sidecar to `/.panproto/`, where the read-only `StaticPanprotoStore` can resolve refs and retrieve object bytes without an application server.
+The repository pins `@panproto/core` and `panproto-cli` at 0.79.0. The `.panproto/` sidecar stores the current schema objects and conformance records. Production builds copy that sidecar to `/.panproto/`, where the read-only `StaticPanprotoStore` can resolve refs and retrieve object bytes without an application server.
 
 `npm run check:panproto` verifies the current package by:
 
-1. loading all 65 lexicon documents through the root manifest;
+1. loading all 77 lexicon documents through the root manifest;
 2. checking ATProto theory diagnostics;
-3. staging the ten records under `fixtures/records`;
+3. staging the 17 records under `fixtures/records`;
 4. exercising manifest-backed compatibility and diff loading;
 5. parsing the bundle through the TypeScript SDK; and
 6. confirming that the checked-in Panproto sidecar has committed the current lexicons and conformance corpus.
@@ -63,3 +63,9 @@ The source suite, lens document, projection schema, and migration fixtures are c
 Hypo 1.8.0 removes writable legacy mirrors from workflow templates, runs, and stages; wraps singular film-stock formats in `formats[]`; and moves grouped film-roll reserve counts into stockpiles. The reviewed Panproto lenses and fixtures live under `lenses/canonical-shapes-v3/`.
 
 The migration preserves workflow defaults inside stable template steps, represents published photos as `digital-raster` workflow products, renames capture-session and output-photo aliases, and preserves a legacy roll quantity of N as one physical roll plus N−1 reserve rolls. Every replacement is applied with the current repository commit CID before the first current-schema read.
+
+## Gray Card exchange
+
+A Gray Card recipe uses `graycard.edit.v1`. Its `graph.steps` is the same ordered list as the sequence. A session step stores the frame context. Its operator steps carry the parameter maps and enabled flags. Any subsequent adjustments act on the rendered frame. The Panproto lens projects this list and retains recipe metadata in its complement. Replacing the list invalidates the old parameter hash.
+
+The 0.79.0 runtime validates computed attribute writes separately from AT Protocol properties. Hypo compiles each reviewed document and evaluates its computed properties with Panproto expressions. Structural transforms use instantiated lenses. The web build loads the 20.8 MB WebAssembly module on demand. CI limits the raw module to 21 MB and the compressed transfer to 6 MB.

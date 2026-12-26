@@ -12,6 +12,7 @@ Use these guides when the desired outcome is already known:
 - [Create and run a workflow](./create-and-run-a-workflow.md)
 - [Time a C-41 development session](./time-c41.md)
 - [Log completed development and scanning](./log-completed-processing.md)
+- [Record a digital edit sequence](./digital-edit-sequences.md)
 - [Plan film development and print exposures](./plan-darkroom-processing.md)
 - [Import `.frames` files](./import-frames-files.md)
 - [Link published photos](./link-published-photos.md)

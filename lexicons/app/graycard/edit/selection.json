@@ -1,0 +1,125 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.edit.selection",
+  "defs": {
+    "box": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["basis", "bbox"],
+      "properties": {
+        "basis": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "bbox": {
+          "type": "ref",
+          "ref": "#box"
+        },
+        "sourceRegion": {
+          "type": "string",
+          "format": "at-uri"
+        },
+        "targetNode": {
+          "type": "string",
+          "format": "at-uri"
+        },
+        "mask": {
+          "type": "string",
+          "format": "at-uri"
+        },
+        "invert": {
+          "type": "boolean"
+        },
+        "feather": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
+    },
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "Frozen selection in the oriented input to a step. Box coordinates use millionths from the top left.",
+      "record": {
+        "type": "object",
+        "required": ["basis", "bbox", "createdAt"],
+        "properties": {
+          "basis": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "bbox": {
+            "type": "ref",
+            "ref": "#box"
+          },
+          "sourceRegion": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "targetNode": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "mask": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "invert": {
+            "type": "boolean"
+          },
+          "feather": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "provenance": {
+            "type": "ref",
+            "ref": "app.graycard.defs#provenance"
+          },
+          "fieldProvenance": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.defs#fieldProvenance"
+            },
+            "maxLength": 256
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

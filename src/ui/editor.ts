@@ -2434,6 +2434,17 @@ function mountPhotoFields(
   const actions = el("div", { class: "photo-toolbar", role: "group", "aria-label": "Photo actions" }, [
     sharePhoto,
     workflowButton,
+    iconButton(icon("layers", 20), "Digital edit sequence", async () => {
+      const { openEditSequence } = await import("./editSequence.ts");
+      openEditSequence(
+        p.photo.uri,
+        ctx.store.recordsByCollection,
+        async (sequence) => {
+          return saveRecord(ctx.agent, ctx.did, NS.edit.sequence, sequence, null);
+        },
+        ctx.did,
+      );
+    }),
     iconButton(icon("scene", 20), "Scene graph", async () => {
       const { openSceneEditor } = await import("./sceneEditor.js");
       return openSceneEditor(

@@ -1,4 +1,5 @@
-import type { LensHandle, ProtolensChainHandle } from "@panproto/core";
+import { instantiateProjection, type Projection } from "@hypo/domain/projection";
+import type { ProtolensChainHandle } from "@panproto/core";
 import { loadPanproto } from "@hypo/schema-runtime";
 import type { ApplyWrite, RecordView, RepoRecord } from "@hypo/pds";
 
@@ -48,7 +49,7 @@ async function createFilterStackTransforms(): Promise<FilterStackTransforms> {
   const panproto = await loadPanproto();
   const schema = panproto.parseSchemaBundle("atproto", [exposureProjectionLexicon, meterReadingProjectionLexicon]);
   const chains = new Map<FilterStackCollection, ProtolensChainHandle>();
-  const lenses = new Map<FilterStackCollection, LensHandle>();
+  const lenses = new Map<FilterStackCollection, Projection>();
   try {
     for (const [collection, document] of [
       [FILTER_STACK_COLLECTIONS.exposure, exposureLensDocument],
@@ -60,7 +61,7 @@ async function createFilterStackTransforms(): Promise<FilterStackTransforms> {
         throw new Error(`Panproto did not compile the ${collection} filter-stack transform`);
       }
       chains.set(collection, chain);
-      lenses.set(collection, chain.instantiate(schema));
+      lenses.set(collection, instantiateProjection(panproto, schema, chain, document, root));
     }
     return {
       project(collection, record) {

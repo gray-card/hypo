@@ -1,4 +1,5 @@
-import type { LensHandle, ProtolensChainHandle } from "@panproto/core";
+import { instantiateProjection, type Projection } from "@hypo/domain/projection";
+import type { ProtolensChainHandle } from "@panproto/core";
 import { loadPanproto } from "@hypo/schema-runtime";
 import type { ApplyWrite, RecordView, RepoRecord } from "@hypo/pds";
 
@@ -95,7 +96,7 @@ function dispose(value: { [Symbol.dispose]?: () => void } | undefined): void {
 }
 
 /**
- * Compile the value-level part of the migration with Panproto 0.70.1.
+ * Compile the value-level part of the migration with Panproto 0.79.0.
  *
  * We intentionally project only fields needed by the lens and merge its patch
  * into the untouched source value. The full legacy records contain open and
@@ -111,41 +112,35 @@ async function createPanprotoTransforms(): Promise<PanprotoTransforms> {
   let typeChain: ProtolensChainHandle | undefined;
   let instanceChain: ProtolensChainHandle | undefined;
   let workflowChain: ProtolensChainHandle | undefined;
-  let typeLens: LensHandle | undefined;
-  let instanceLens: LensHandle | undefined;
-  let workflowLens: LensHandle | undefined;
+  let typeLens: Projection | undefined;
+  let instanceLens: Projection | undefined;
+  let workflowLens: Projection | undefined;
 
   try {
-    typeChain = panproto.compileLensDocument(
-      {
-        id: "graycard.developer-type-to-chemistry-type.v1",
-        source: LEGACY_DEVELOPER_TYPE,
-        target: CHEMISTRY_TYPE,
-        steps: [
-          { compute_field: { target: "roles", kind: "array", expr: '["film-developer"]' } },
-          { compute_field: { target: "$type", kind: "string", expr: `"${CHEMISTRY_TYPE}"` } },
-        ],
-      },
-      TYPE_ROOT,
-    );
-    instanceChain = panproto.compileLensDocument(
-      {
-        id: "graycard.developer-instance-to-chemistry-instance.v1",
-        source: LEGACY_DEVELOPER_INSTANCE,
-        target: CHEMISTRY_INSTANCE,
-        steps: [{ compute_field: { target: "$type", kind: "string", expr: `"${CHEMISTRY_INSTANCE}"` } }],
-      },
-      INSTANCE_ROOT,
-    );
-    workflowChain = panproto.compileLensDocument(
-      {
-        id: "graycard.workflow-default-developer-to-chemistry.v1",
-        source: WORKFLOW_TEMPLATE,
-        target: WORKFLOW_TEMPLATE,
-        steps: [{ rename_field: { old: "defaultDeveloper", new: "defaultChemistry" } }],
-      },
-      WORKFLOW_ROOT,
-    );
+    const typeDoc = {
+      id: "graycard.developer-type-to-chemistry-type.v1",
+      source: LEGACY_DEVELOPER_TYPE,
+      target: CHEMISTRY_TYPE,
+      steps: [
+        { compute_field: { target: "roles", kind: "array", expr: '["film-developer"]' } },
+        { compute_field: { target: "$type", kind: "string", expr: `"${CHEMISTRY_TYPE}"` } },
+      ],
+    };
+    typeChain = panproto.compileLensDocument(typeDoc, TYPE_ROOT);
+    const instanceDoc = {
+      id: "graycard.developer-instance-to-chemistry-instance.v1",
+      source: LEGACY_DEVELOPER_INSTANCE,
+      target: CHEMISTRY_INSTANCE,
+      steps: [{ compute_field: { target: "$type", kind: "string", expr: `"${CHEMISTRY_INSTANCE}"` } }],
+    };
+    instanceChain = panproto.compileLensDocument(instanceDoc, INSTANCE_ROOT);
+    const workflowDoc = {
+      id: "graycard.workflow-default-developer-to-chemistry.v1",
+      source: WORKFLOW_TEMPLATE,
+      target: WORKFLOW_TEMPLATE,
+      steps: [{ rename_field: { old: "defaultDeveloper", new: "defaultChemistry" } }],
+    };
+    workflowChain = panproto.compileLensDocument(workflowDoc, WORKFLOW_ROOT);
 
     // A regression in older toolkit releases discarded value transforms at
     // the WASM boundary. Fail closed if the required transforms are absent.
@@ -156,9 +151,9 @@ async function createPanprotoTransforms(): Promise<PanprotoTransforms> {
       throw new Error("Panproto did not compile the developer instance value transform");
     }
 
-    typeLens = typeChain.instantiate(typeSchema);
-    instanceLens = instanceChain.instantiate(instanceSchema);
-    workflowLens = workflowChain.instantiate(workflowSchema);
+    typeLens = instantiateProjection(panproto, typeSchema, typeChain, typeDoc, TYPE_ROOT);
+    instanceLens = instantiateProjection(panproto, instanceSchema, instanceChain, instanceDoc, INSTANCE_ROOT);
+    workflowLens = instantiateProjection(panproto, workflowSchema, workflowChain, workflowDoc, WORKFLOW_ROOT);
 
     return {
       type(record) {
