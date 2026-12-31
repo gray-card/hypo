@@ -74,6 +74,7 @@ interface StoreView {
 }
 
 interface SetupView {
+  setupOwner?: string;
   repo: RepoView;
   store: StoreView;
   templates: RecordView[];
@@ -495,6 +496,7 @@ function ownListingButton(repo: RepoView): HTMLButtonElement | null {
       onChange: (s) => {
         known = s;
         paint(s);
+        void openProfile(repo.handle || did);
       },
     });
   });
@@ -1133,6 +1135,18 @@ export async function openProfile(handle: string): Promise<void> {
       }
     }
     rerender();
+    if (data.setupOwner) {
+      // Keep the delegated public view out of the profile account's writable cache.
+      headerMount.replaceChildren(
+        headerBar(
+          repo,
+          store,
+          share,
+          photos.some((p) => collectionOf(p.uri) === grainPhoto),
+        ),
+      );
+      return;
+    }
     const signals = recordStore(repo.did);
     signals.replaceRemote(NS.instance.camera, store.instance.camera || []);
     signals.replaceRemote(NS.instance.lens, store.instance.lens || []);

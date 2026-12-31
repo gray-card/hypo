@@ -1,3 +1,4 @@
+import { sharedSetup } from "../sharedSetup.js";
 import { photoDestinations } from "../photoDestinations.js";
 import { sourceName, isEntry, grainPhoto, collectionOf, sourceUrl } from "../photoCatalog.js";
 // editor.ts: gallery editor, workflow builder, photo cards
@@ -749,7 +750,7 @@ export async function openGallery(galleryUri: string): Promise<void> {
   body.append(galleryHeader);
   if (single) galleryHeader.append(el("h1", { class: "view-title" }, "Photo"));
   const builderButton = iconButton(icon("workflow", 20), "Workflow builder", () => focusWorkflowBuilder());
-  const signals = ctx.signals || recordStore(ctx.did);
+  const signals = ctx.signals || recordStore(sharedSetup(ctx.agent, ctx.did)?.did ?? ctx.did);
   signals.replaceRemote(NS.workflow.template, ctx.store.workflowTemplates || []);
   disposeEditorSignals = renderEditorTemplatesOn(signals, (records) => {
     ctx.store.workflowTemplates = [...records.values()] as typeof ctx.store.workflowTemplates;
@@ -1232,7 +1233,7 @@ function openStepConfigModal(
   const processStore = ctx.store as unknown as Parameters<typeof buildProcessSessionForm>[1];
   const processForm = processKind
     ? buildProcessSessionForm(processKind, processStore, step.processFields || {}, {
-        signals: ctx.signals || recordStore(ctx.did),
+        signals: ctx.signals || recordStore(sharedSetup(ctx.agent, ctx.did)?.did ?? ctx.did),
       })
     : null;
   const extraForm = stageExtraFields(step.kind, processStore, step.stageFields || {});

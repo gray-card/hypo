@@ -2,6 +2,7 @@
 
 // Self-hosted, Latin-only variable fonts (bundled by Vite, no external requests).
 import "./fonts.css";
+import { bindSetup, sharedSetup } from "./sharedSetup.js";
 
 import {
   el,
@@ -270,7 +271,10 @@ async function openMeter() {
   const store = await library.refreshStore();
   showView("library-view");
   setActiveSection("setup");
-  return (await loadMeterModule()).openMeter({ agent, did, store });
+  const source = sharedSetup(agent, did);
+  return (await loadMeterModule()).openMeter(
+    source?.activity ? { agent: source.agent, did: source.did, store } : { agent, did, store },
+  );
 }
 
 async function refreshAccountData() {
@@ -495,7 +499,8 @@ const appBootstrap = createAppBootstrap({
     if (did !== session.did) $("#photo-browser")?.replaceChildren();
     agent = session.agent;
     did = session.did;
-    watchRolls(session);
+    const source = sharedSetup(agent, did);
+    watchRolls(source?.activity ? source : session);
   },
   showAuthenticated: (nextDid) => shell.showAuthenticated(nextDid),
   showLoggedOut: () => {
@@ -503,7 +508,20 @@ const appBootstrap = createAppBootstrap({
     watchRolls(null);
     shell.showLoggedOut();
   },
-  loadOutbox: loadOutboxModule,
+  loadOutbox: async () => {
+    const { installAutoFlush } = await loadOutboxModule();
+    return {
+      installAutoFlush(active, account, notify) {
+        const stop = installAutoFlush(active, account, notify);
+        const source = sharedSetup(active, account);
+        const stopShared = source && installAutoFlush(source.agent, source.did, notify);
+        return () => {
+          stop();
+          stopShared?.();
+        };
+      },
+    };
+  },
   loadOnboarding: async () => {
     const [onboarding] = await Promise.all([loadOnboardingModule(), loadLibraryModule().then(initializeLibrary)]);
     return {
@@ -549,7 +567,14 @@ const sessionController = createSessionController({
       return createE2ERuntime({ pdsOrigin });
     },
   },
-  onAuthenticated: appBootstrap.onAuthenticated,
+  onAuthenticated: async (session) => {
+    try {
+      await bindSetup(session.agent, session.did, accountActions);
+    } catch {
+      toast("Shared setup unavailable. Using this account’s own library. Sign in again in Accounts.", "err", 8000);
+    }
+    await appBootstrap.onAuthenticated(session);
+  },
   onLoggedOut: appBootstrap.onLoggedOut,
 });
 
@@ -559,6 +584,7 @@ const accountActions = {
   accountAgent: sessionController.accountAgent,
   switchAccount: sessionController.switchAccount,
   removeAccount: sessionController.removeAccount,
+  editPublicProfile: () => openPublishSetup(agent, did, { handle: shell.handle() }),
 };
 
 function setActiveSection(name) {

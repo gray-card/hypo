@@ -1911,6 +1911,7 @@ export type AppGraycardSetupMain = {
   "registry": string;
   "name": string;
   "summary"?: string;
+  "setupOwner"?: string;
   "gallery"?: string;
   "gear"?: Array<string>;
   "schemaVersion"?: string;
@@ -12601,6 +12602,11 @@ export const SCHEMAS: Readonly<Record<string, LexiconSchema>> = {
               "maxLength": 3000,
               "maxGraphemes": 1000,
               "description": "Optional longer description of the setup."
+            },
+            "setupOwner": {
+              "type": "string",
+              "format": "did",
+              "description": "Optional public reference to the account whose gear, film stocks and reusable workflow templates appear on this profile. Resolve one hop only. Does not grant write access."
             },
             "gallery": {
               "type": "string",

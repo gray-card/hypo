@@ -604,6 +604,14 @@ test("guided setup can start with photos, preview metadata and remember differen
   await page.getByRole("menuitem", { name: "Guided setup" }).click();
   const wizard = page.getByRole("dialog", { name: "Set up Hypo" });
   await expect(wizard).toBeVisible();
+  const equipment = wizard.getByRole("button", { name: "Set up equipment" });
+  await equipment.hover();
+  const row = await equipment.boundingBox();
+  const label = await equipment.locator("strong").boundingBox();
+  const title = await wizard.locator(".wizard-title").boundingBox();
+  expect(label.x - row.x).toBeGreaterThanOrEqual(8);
+  expect(label.x).toBeCloseTo(title.x, 0);
+  expect(await wizard.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await wizard.screenshot({ path: testInfo.outputPath("setup-start.png"), scale: "css" });
   await wizard.getByRole("button", { name: /Start with photos/ }).click();
   const guide = page.locator(".wizard");
@@ -719,4 +727,64 @@ test("account suggestions float and a Grain photo can be matched to an unsaved B
   await ford.click();
   await expect(page.locator(".photo-publications")).toContainText("Grain");
   await expect(page.locator(".photo-publications")).toContainText("Bluesky");
+});
+
+test("two accounts can share a setup without changing the active account or publishing", async ({ page, request }) => {
+  await fixture(request);
+  const other = "did:plc:photo";
+  const collection = "app.graycard.catalog.filmStock";
+  const result = await request.post(pds + "/xrpc/com.atproto.repo.createRecord", {
+    data: {
+      repo: other,
+      collection,
+      record: { $type: collection, brand: "Kodak", name: "Gold 200", iso: 200, createdAt: new Date().toISOString() },
+    },
+  });
+  expect(result.ok()).toBeTruthy();
+  await page.route("https://public.api.bsky.app/**", (r) => r.fulfill({ json: { did: owner, handle: "alice.test" } }));
+  await page.goto("/");
+  await page.evaluate(
+    (did) => localStorage.setItem("hypo:onboarding:v2:" + did, JSON.stringify({ version: 2, status: "dismissed" })),
+    owner,
+  );
+  await page.getByRole("combobox").fill("alice.test");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  async function openAccounts() {
+    await expect(page.locator(".library-inventory")).toBeVisible();
+    await page.locator("#account-btn:visible,#bottom-account:visible").first().click();
+    await page.getByRole("menuitem", { name: "Accounts" }).click();
+  }
+  await openAccounts();
+  const inventory = await page.locator(".library-inventory").textContent();
+  const dialog = page.getByRole("dialog", { name: "Accounts" });
+  await dialog.getByRole("button", { name: "Add another account" }).click();
+  await dialog.getByLabel("Account handle").fill("photo.test");
+  await dialog.getByRole("button", { name: "Sign in" }).click();
+  const selector = dialog.getByLabel("Setup for @alice.test");
+  await selector.selectOption(other);
+  await expect(dialog.getByLabel(/Include rolls/)).not.toBeChecked();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await dialog.screenshot({ path: test.info().outputPath("share-setup.png"), scale: "css" });
+  await dialog.getByRole("button", { name: "Use shared setup" }).click();
+  await expect(page.getByText(/Equipment and workflows saved to @photo.test/)).toBeVisible();
+  await expect(page.locator(".library-inventory")).toContainText("Film stocks");
+  await openAccounts();
+  await expect(selector).toHaveValue(other);
+  await dialog.getByRole("button", { name: "Public profile settings" }).click();
+  const listing = page.getByRole("dialog", { name: "Publish to Discover" });
+  const publicSetup = listing.getByLabel("Public equipment and workflows");
+  await expect(publicSetup).toHaveValue("");
+  await publicSetup.selectOption(other);
+  await listing.getByRole("button", { name: "Cancel" }).click();
+  await openAccounts();
+  await dialog.getByLabel(/Include rolls/).check();
+  await dialog.getByRole("button", { name: "Use shared setup" }).click();
+  await expect(page.getByText(/workflows and activity saved to @photo.test/)).toBeVisible();
+  await openAccounts();
+  await selector.selectOption(owner);
+  await dialog.getByRole("button", { name: "Use my own setup" }).click();
+  await expect(page.locator(".library-inventory")).toHaveText(inventory);
+  expect(await records(request, "app.graycard.setup")).toHaveLength(0);
+  expect(await records(request, collection)).toHaveLength(0);
+  expect(await page.evaluate(() => localStorage.getItem("hypo:library-account"))).toBe(owner);
 });

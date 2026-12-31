@@ -95,6 +95,11 @@ body:has(.wizard-overlay) {
   text-align: left;
   cursor: pointer;
 }
+.wizard :is(.wizard-route, .wizard-practice, .wizard-choice) {
+  margin-inline: -10px;
+  padding-inline: 10px;
+  max-width: none;
+}
 .wizard-route {
   justify-content: space-between;
   border-top: 1px solid var(--border);

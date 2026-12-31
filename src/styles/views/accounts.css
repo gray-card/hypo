@@ -141,3 +141,32 @@
   grid-template-columns: 5rem minmax(0, 1fr);
   gap: 8px;
 }
+
+.setup-picker {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+}
+.setup-picker > * {
+  margin: 0;
+  min-width: 0;
+}
+.setup-picker select {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+}
+.setup-picker label:has(input) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setup-picker [hidden],
+.setup-picker [role="status"]:empty {
+  display: none;
+}
+.setup-picker button {
+  justify-self: start;
+}

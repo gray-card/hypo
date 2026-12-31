@@ -1,3 +1,4 @@
+import { chooseSetup, setupChoice } from "../sharedSetup.js";
 import { el, openModal, userFacingError } from "./dom.js";
 import { icon } from "./icons.js";
 import { iconButton } from "../../apps/web/src/views/icon-button.ts";
@@ -64,12 +65,79 @@ export function addAccountForm(accounts, added, signal) {
   return container;
 }
 
+export function setupPicker(accounts, guard = () => true, publicProfile) {
+  const people = accounts.list();
+  const current = people.find((person) => person.active);
+  if (!current) return null;
+  const previous = setupChoice(current.did);
+  const missing = !people.some((person) => person.did === previous.owner);
+  if (!missing && people.length < 2) return null;
+
+  const select = el(
+    "select",
+    {},
+    people.map(({ did, label }) => el("option", { value: did }, did === current.did ? "My own setup" : label)),
+  );
+  select.value = missing ? current.did : previous.owner;
+  const activity = el("input", { type: "checkbox" });
+  activity.checked = previous.activity;
+  const extra = el("label", {}, [activity, "Include rolls, shoots and processing sessions"]);
+  const explanation = el("p", { class: "small muted" });
+  const status = el("div", { role: "status", class: "small" });
+  const apply = el("button", { class: "small-btn", type: "button" }, "Use setup");
+  const profile = el("button", { type: "button", class: "linkbtn", onclick: publicProfile }, "Public profile settings");
+  const group = el("div", { class: "setup-picker" }, [
+    el("label", {}, ["Setup for " + current.label, select]),
+    extra,
+    explanation,
+    apply,
+    publicProfile ? profile : null,
+    status,
+  ]);
+  function update() {
+    const own = select.value === current.did;
+    extra.hidden = own;
+    const account = select.selectedOptions[0].textContent;
+    explanation.textContent = own
+      ? (missing ? "The shared account is signed out. " : "") +
+        "Use this account’s own equipment and workflows on this device."
+      : "Edit gear, film stocks and workflow templates" +
+        (activity.checked ? " and record activity" : "") +
+        " as " +
+        account +
+        " on this device. Existing records stay in place. Public metadata can link the accounts.";
+    const unchanged = select.value === previous.owner && (own || activity.checked === previous.activity);
+    apply.hidden = unchanged;
+    profile.hidden = !unchanged || own;
+    apply.disabled = unchanged;
+    apply.textContent = own ? "Use my own setup" : "Use shared setup";
+    status.textContent = "";
+  }
+  select.onchange = activity.onchange = update;
+  apply.onclick = async () => {
+    if (!guard()) return;
+    const owner = select.value;
+    select.disabled = activity.disabled = apply.disabled = true;
+    try {
+      if (owner !== current.did) await accounts.accountAgent(owner);
+      if (!group.isConnected || !accounts.list().some((person) => person.active && person.did === current.did)) return;
+      chooseSetup(current.did, owner, activity.checked, accounts.list());
+      window.location.reload();
+    } catch (error) {
+      select.disabled = activity.disabled = apply.disabled = false;
+      status.textContent = userFacingError(error);
+    }
+  };
+  update();
+  return group;
+}
+
 export function manageAccounts(accounts, guard) {
   const list = el("div", { class: "account-list" });
   const status = el("p", { role: "status", class: "small muted" });
   const controller = new AbortController();
   const add = addAccountForm(accounts, render, controller.signal);
-  openModal("Accounts", [list, add, status], null, {
+  const modal = openModal("Accounts", [list, add, status], null, {
     hideSave: true,
     cancelLabel: "Done",
     onClose: () => controller.abort(),
@@ -103,11 +171,26 @@ export function manageAccounts(accounts, guard) {
           active
             ? null
             : iconButton(icon("x"), "Sign out " + label, () => {
+                const current = accounts.list().find((person) => person.active);
+                if (current && setupChoice(current.did).owner === did) {
+                  status.textContent = "Choose your own setup before signing out of " + label + ".";
+                  return;
+                }
                 if (confirm("Sign out " + label + " on this device?")) run(() => accounts.removeAccount(did));
               }),
         ]),
       ),
     );
+    const picker = setupPicker(
+      accounts,
+      guard,
+      accounts.editPublicProfile &&
+        (() => {
+          modal.close();
+          accounts.editPublicProfile();
+        }),
+    );
+    if (picker) list.append(picker);
   }
   render();
 }

@@ -50,8 +50,10 @@ export async function publishSetup(agent, did, input = {}, existing = null) {
   };
   const summary = (input.summary || "").trim();
   if (summary) value.summary = summary;
-  if (input.gallery) value.gallery = input.gallery;
-  if (Array.isArray(input.gear) && input.gear.length) value.gear = input.gear.slice(0, 200);
+  const { setupOwner, gallery, gear } = { ...existing?.value, ...input };
+  if (setupOwner && setupOwner !== did) value.setupOwner = setupOwner;
+  if (gallery) value.gallery = gallery;
+  if (Array.isArray(gear) && gear.length) value.gear = gear.slice(0, 200);
 
   if (existing) {
     const prepared = await prepareSchemaWrite(SETUP_NSID, value, existing);

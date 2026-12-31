@@ -3,10 +3,11 @@
 // creates idempotent workflow templates with useful defaults.
 
 import { el, confirmModal } from "./dom.js";
-import { accountChoice, addAccountForm } from "./accounts.js";
+import { accountChoice, addAccountForm, setupPicker } from "./accounts.js";
 import { icon } from "./icons.js";
 import { kindLabel } from "./labels.js";
 import { NS, deleteRecord, instanceLabel, loadStore, saveWorkflowTemplate } from "../graycard.js";
+import { setupRepo } from "../sharedSetup.js";
 import { recordStore } from "../grain.js";
 import { renderOn, type RecordStore } from "@hypo/store";
 import { allRecipes, devRecipesStatus, loadDevRecipes } from "../devRecipes.js";
@@ -520,7 +521,7 @@ export async function openOnboarding({
   did,
   accounts,
   onDone,
-  signals = recordStore(did),
+  signals = { collection: (name) => recordStore(setupRepo(agent, did, name)).collection(name) },
 }: OpenOnboardingOptions) {
   let store = (getStore() || (await loadStore(agent, did))) as OnboardingStore;
   const saved = readOnboardingState(did);
@@ -799,6 +800,7 @@ export async function openOnboarding({
       rebuild("welcome");
       go(1);
     }
+    const picker = accounts && setupPicker(accounts);
     card.replaceChildren(
       ...heading(
         "Set up Hypo",
@@ -822,6 +824,7 @@ export async function openOnboarding({
           icon("chevronRight", 18),
         ],
       ),
+      ...(picker ? [el("details", {}, [el("summary", {}, "Use an existing setup"), picker])] : []),
       el("div", { class: "wizard-foot" }, [
         el("button", { class: "ghost", type: "button", onclick: () => close("setup", "dismissed") }, "Do this later"),
       ]),

@@ -1,3 +1,4 @@
+import { sharedSetup } from "../sharedSetup.js";
 // gearImage.js: resolve the display image for a gear instance: the user's
 // own uploaded photo if present, else the catalog type's Wikidata/Commons
 // stock image.
@@ -16,9 +17,11 @@ const TYPE_OF_INSTANCE = {
 };
 
 export async function instanceImageUrl(agent, did, store, kind, value) {
+  const setup = sharedSetup(agent, did);
   if (value?.image) {
     try {
-      return await blobUrl(agent, did, value.image);
+      const local = !setup || (!setup.activity && ["filmRoll", "filmStockpile", "chemistry"].includes(kind));
+      return await (local ? blobUrl(agent, did, value.image) : blobUrl(setup.agent, setup.did, value.image));
     } catch {
       return null;
     }
@@ -28,7 +31,9 @@ export async function instanceImageUrl(agent, did, store, kind, value) {
   const typeVal = typeUri ? store.byUri.get(typeUri)?.item?.value : null;
   // the type's own image (link or uploaded file), else a curated manufacturer
   // product shot, else the Wikidata stock image.
-  return tk && typeVal ? catalogImageUrl(tk, typeVal, { blobUrl: (b) => blobUrl(agent, did, b) }) : null;
+  return tk && typeVal
+    ? catalogImageUrl(tk, typeVal, { blobUrl: (b) => blobUrl(setup?.agent ?? agent, setup?.did ?? did, b) })
+    : null;
 }
 
 // attach a thumbnail element that (re)loads when `getValue()` changes.
