@@ -1,0 +1,164 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.edit.operation",
+  "defs": {
+    "parameter": {
+      "type": "object",
+      "required": ["name", "value", "scale", "unit"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "value": {
+          "type": "integer"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["id", "kind", "parameters"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#parameter"
+          },
+          "maxLength": 64
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "maxLength": 64
+        },
+        "selection": {
+          "type": "string",
+          "format": "at-uri"
+        },
+        "selectionSnapshot": {
+          "type": "ref",
+          "ref": "app.graycard.edit.selection#snapshot"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "modelDigest": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "engineData": {
+          "type": "unknown"
+        }
+      }
+    },
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "One committed adjustment. Divide a parameter value by its scale. Dependencies refer to earlier step IDs.",
+      "record": {
+        "type": "object",
+        "required": ["id", "kind", "parameters", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "#parameter"
+            },
+            "maxLength": 64
+          },
+          "dependsOn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxLength": 64
+          },
+          "selection": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "selectionSnapshot": {
+            "type": "ref",
+            "ref": "app.graycard.edit.selection#snapshot"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "modelDigest": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "engineData": {
+            "type": "unknown"
+          },
+          "provenance": {
+            "type": "ref",
+            "ref": "app.graycard.defs#provenance"
+          },
+          "fieldProvenance": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.defs#fieldProvenance"
+            },
+            "maxLength": 256
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

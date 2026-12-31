@@ -241,6 +241,15 @@
 .framelink-list {
   margin-top: 8px;
 }
+.framelink-row > .row {
+  gap: 8px;
+}
+.framelink-row > .row:last-child {
+  margin-inline-start: auto;
+}
+.framelink-row button {
+  min-height: 44px;
+}
 .framelink-thumb {
   width: 40px;
   height: 28px;

@@ -8,6 +8,7 @@ import {
   parseAtUri,
   recordRkey,
 } from "./grain.js";
+import { sharedSetup, usesSource } from "./sharedSetup.js";
 import * as outbox from "./outbox.js";
 import { prepareSchemaWrite } from "./schemaRuntime.js";
 import {
@@ -136,6 +137,14 @@ function refreshMigratedCollections(agent, did) {
   return refresh;
 }
 
+function writeTarget(agent, did, collection, uri) {
+  const source = sharedSetup(agent, did);
+  const target = source && usesSource(source, collection) ? source : { agent, did };
+  if (source && uri && !uri.startsWith("at://" + target.did + "/" + collection + "/"))
+    throw new Error("This record belongs to a different setup. Switch accounts to edit it.");
+  return target;
+}
+
 /** Assemble a store snapshot from the collection cache unless refresh is explicit. */
 export async function readStoreSnapshot(agent, did, { refresh = false, refreshCollections = [] } = {}) {
   const migration = await migrateLegacyDeveloperRecords(agent, did);
@@ -158,11 +167,24 @@ export async function readStoreSnapshot(agent, did, { refresh = false, refreshCo
   // Migration results stay memoized for the agent. Share the post-migration
   // refresh once instead of turning every later cached read into a full sync.
   const migrationRefresh = migrated && refreshMigratedCollections(agent, did);
-  const collectionLists = await (migrationRefresh ||
-    listRecordCollections(agent, did, RECORD_NSID_LIST, { refresh, refreshCollections }));
+  const source = sharedSetup(agent, did);
+  const options = { refresh, refreshCollections };
+  const shared = source ? RECORD_NSID_LIST.filter((name) => usesSource(source, name)) : [];
+  const [collectionLists, setupLists] = await Promise.all([
+    migrationRefresh || listRecordCollections(agent, did, RECORD_NSID_LIST, options),
+    source ? listRecordCollections(source.agent, source.did, shared, options) : [],
+  ]);
   const recordsByCollection = Object.fromEntries(
     RECORD_NSID_LIST.map((collection, index) => [collection, mapRecords(collectionLists[index])]),
   );
+
+  // Keep older references resolvable without mixing the two inventories in pickers.
+  shared.forEach((name, index) => {
+    const [, , layer, kind] = name.split(".");
+    const info = layer === "catalog" || layer === "instance" ? { layer, kind } : { layer: "other", collection: name };
+    for (const item of recordsByCollection[name]) byUri.set(item.uri, { ...info, item });
+    recordsByCollection[name] = mapRecords(setupLists[index]);
+  });
 
   // Index every record, including types whose primary editor is outside the
   // Library. Catalog and instance entries below replace this generic metadata
@@ -371,6 +393,7 @@ export async function prepareRecordWrite(collection, record, existing) {
 }
 
 export async function saveRecord(agent, did, collection, record, existing, options) {
+  ({ agent, did } = writeTarget(agent, did, collection, existing?.uri));
   const value = await prepareRecordWrite(collection, record, existing);
   if (existing) {
     const operation = outbox.enqueuePut(did, {
@@ -389,6 +412,7 @@ export async function saveRecord(agent, did, collection, record, existing, optio
 }
 
 export async function deleteRecord(agent, did, uri, swapRecord) {
+  if (sharedSetup(agent, did)) ({ agent, did } = writeTarget(agent, did, parseAtUri(uri).collection, uri));
   const operation = outbox.enqueueDelete(did, uri, swapRecord);
   await flushRecordOperation(agent, did, operation);
 }

@@ -360,7 +360,7 @@ export function createAppBootstrap(services: AppBootstrapServices) {
       void renderRoute(route);
     });
     try {
-      await sessionController.bootstrap();
+      if ((await sessionController.bootstrap()) === "account-window") return;
     } catch (error) {
       sessionController.clearOAuthCallbackParams();
       onLoggedOut();

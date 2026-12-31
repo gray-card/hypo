@@ -9,8 +9,8 @@ Sign in to Hypo with an Atmosphere account. If you have used an earlier release,
 
 ## Edit an image
 
-1. Open **Photos**. Photos in your Grain repository and images you have already linked appear here. **Upload photo** creates an independent public photo.
-2. In **Sources**, browse your Bluesky posts, choose another collection in your repository, or paste a Bluesky URL or AT-URI. For other collections, Hypo looks for image blobs inside the record. It cannot import a web page, external image URL or private record through this field.
+1. Open **Photos**. Search by gallery title, description or service. Open an image to see where it was posted. To upload a file directly to your public Hypo profile, choose **+** and then **Upload photo to my Hypo profile**.
+2. **Sources** shows images from your other apps that you haven’t added to Hypo. To find a specific post, open **Find photos by link** and paste a Bluesky URL or AT-URI. Hypo looks for images in the public record.
 3. Choose **Add and edit** on the image. This publishes a reference with its caption and alt text to your repository. Only add photographs you have permission to share. The source still hosts the file, so a deleted source may leave the reference without an image.
 4. Edit alt text, camera, lens, exposure or other details. Choose **Save changes**. A replacement file for a referenced image is stored in your account. Your own original Grain photos continue to use Grain records.
 5. To group images, use **Select photos**, choose the photos, then **Add to gallery**. Hypo galleries can include different sources. **Galleries** also lets you create a new gallery from files in Hypo or Grain.
@@ -19,7 +19,9 @@ Your public profile shows unfiled photos under **Photos**. Search, exposure char
 
 ## Publish or share processing notes
 
-In **Photos**, choose **Select photos**, select one or more images, then **Post selected**. For a text-only post, use the **New post** share icon with no photos selected. Choose a process or shoot to include. You can combine development, digitization and printing records or use a digital workflow. Review the preview for each service, including locations or notes you explicitly include.
+Open a photo in **Photos** or **Galleries** and choose **Share photo**. To share a Grain photo on Bluesky, select **Bluesky** and the handle you want to post from. Leave Grain off unless you also want a new Grain gallery. You can select several handles or **All accounts** separately for each service.
+
+For several photos, choose **Select photos** and then **Post selected**. For files on your device or a post without photos, start with **+** in Photos. Choose a shoot or process to include. Review the preview for each service, including any locations or notes you choose to share.
 
 Choose a format or write a [Liquid](https://shopify.github.io/liquid/) template. Open **Available Liquid fields** to see the values for the selected photograph and records. For instance, this format omits absent fields.
 
@@ -38,7 +40,17 @@ Choose Bluesky, Zeens or Grain. Add separate text for each destination. Bluesky 
 
 ## Review duplicate photos
 
-Publishing records which copies represent the same photograph. For earlier posts, add the individual images in **Sources** first. Choose the link icon in **Photos** to review identical files. **Compare appearance** downloads the images for local comparison. Check similar compositions and adjacent frames carefully. Swap the primary photo, skip a pair, accept each match or **Accept all**.
+When posting to multiple services from one account, Hypo records which copies represent the same photograph. Choose the link icon in **Photos** to review identical files. **Compare appearance** downloads the images for local comparison. Check similar compositions and adjacent frames carefully. Swap the primary photo, skip a pair, accept each match or **Accept all**.
+
+Hypo checks older posts in the current library, including photos you haven’t added to Hypo. Accepting a match adds public references for those photos.
+
+## Share a photo from another account
+
+Open the photo, choose **Share photo**, and select the service and account. After the post succeeds, Hypo saves the connection in a personal Space on the library account’s server. Open the same library on another device to see the destination under **Posted on**. The post itself is public. The server can read the private link.
+
+If the server lacks Spaces support, the link stays in this browser. Clearing site data can remove it. Refresh **Photos** on this device to try again. If Hypo asks for permission, sign in again.
+
+To show a single connection on your public profile, choose **Make public** beside that destination and confirm. **Remove public link** removes the association from your public repository. The posts remain, and other services may retain copies of the link.
 
 To choose a pair yourself, use **Select photos**, select both images and choose **Link copies**. The primary provides the profile image and editing record. **Linked copies** lets you unlink a pair without deleting either original.
 

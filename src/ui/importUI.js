@@ -131,7 +131,7 @@ export function openBundleModal(agent, did) {
     }
     review.append(list);
 
-    const write = plan.filter((p) => p.status !== "unchanged");
+    const write = plan.filter((p) => !p.skip && p.status !== "unchanged");
     review.append(
       el("div", { class: "row modal-actions" }, [
         el(
@@ -193,6 +193,24 @@ export function openBundleModal(agent, did) {
     ),
     el("h3", { class: "modal-sub" }, "Export"),
     exportBtn,
+    el(
+      "button",
+      {
+        class: "ghost",
+        onclick: async () => {
+          try {
+            const { linkDirectory, sendLinked } = await import("../linkedWorkspace.ts");
+            const folder = await linkDirectory();
+            const bundle = await exportBundle(agent, did);
+            await sendLinked(folder, did, bundle.records);
+            toast("Saved " + bundle.records.length + " records in hypo.json.", "ok");
+          } catch (e) {
+            toast(String(e), "err");
+          }
+        },
+      },
+      "Copy records to Gray Card folder",
+    ),
     el("h3", { class: "modal-sub" }, "Import"),
     field("Bundle file (.json)", fileInput),
     review,

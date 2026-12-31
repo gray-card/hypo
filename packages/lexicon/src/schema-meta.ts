@@ -660,7 +660,13 @@ export const RECORD_SCHEMA_META = {
   "app.graycard.catalog.printerType": meta("app.graycard.catalog.printerType", "Printer", "Printers"),
   "app.graycard.catalog.scannerType": meta("app.graycard.catalog.scannerType", "Scanner", "Scanners"),
   "app.graycard.catalog.scanProfile": meta("app.graycard.catalog.scanProfile", "Scan profile", "Scan profiles"),
+  "app.graycard.edit.operation": meta("app.graycard.edit.operation", "Edit operation", "Edit operation"),
+  "app.graycard.edit.plan": meta("app.graycard.edit.plan", "Edit plan", "Edit plan"),
+  "app.graycard.edit.preset": meta("app.graycard.edit.preset", "Edit preset", "Edit preset"),
   "app.graycard.edit.recipe": meta("app.graycard.edit.recipe", "Recipe", "Recipe"),
+  "app.graycard.edit.revision": meta("app.graycard.edit.revision", "Edit revision", "Edit revision"),
+  "app.graycard.edit.selection": meta("app.graycard.edit.selection", "Edit selection", "Edit selection"),
+  "app.graycard.edit.sequence": meta("app.graycard.edit.sequence", "Edit sequence", "Edit sequence"),
   "app.graycard.gallery.album": meta("app.graycard.gallery.album", "Gallery", "Galleries"),
   "app.graycard.gallery.defaults": meta("app.graycard.gallery.defaults", "Defaults", "Defaults", {
     collection: "Gallery defaults",
@@ -697,6 +703,7 @@ export const RECORD_SCHEMA_META = {
   "app.graycard.photo.capture": meta("app.graycard.photo.capture", "Capture", "Capture", {
     collection: "Photo gear",
   }),
+  "app.graycard.photo.destination": meta("app.graycard.photo.destination", "Photo destination", "Photo destinations"),
   "app.graycard.photo.entry": meta("app.graycard.photo.entry", "Photo", "Photos"),
   "app.graycard.photo.exif": meta("app.graycard.photo.exif", "Exposure metadata", "Exposure metadata"),
   "app.graycard.photo.identity": meta("app.graycard.photo.identity", "Photo match", "Photo matches"),

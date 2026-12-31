@@ -277,10 +277,8 @@ test("an offline gallery metadata edit flushes one swap-protected write", async 
   await expect(galleryRow).toBeVisible();
   await galleryRow.click();
 
-  await page.locator(".gallery-details > summary").click();
-  const galleryCard = page
-    .locator("#editor-body .card")
-    .filter({ has: page.getByRole("heading", { name: "Gallery details" }) });
+  await page.getByRole("button", { name: "Gallery details" }).click();
+  const galleryCard = page.getByRole("dialog", { name: "Gallery details" });
   const title = galleryCard.getByLabel("Title");
   await expect(title).toHaveValue("Offline metadata fixture");
 

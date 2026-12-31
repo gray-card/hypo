@@ -19,7 +19,13 @@ describe("OAuth scope is granular and minimal", () => {
 
   it("has exactly one repo scope per written collection, and nothing else", () => {
     const repoScopes = OAUTH_SCOPE.split(" ").filter((s) => s.startsWith("repo:"));
-    expect(repoScopes.sort()).toEqual([...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`), ...POST_SCOPES].sort());
+    expect(repoScopes.sort()).toEqual(
+      [
+        ...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`),
+        ...POST_SCOPES,
+        "repo:app.graycard.edit.sequence?action=create",
+      ].sort(),
+    );
   });
 
   it("only ever requests write on our own namespace + the grain collections we integrate with", () => {
@@ -41,7 +47,10 @@ describe("OAuth scope is granular and minimal", () => {
       "repo:app.zeens.postMeta?action=create",
       "repo:blue.flashes.photo.exif?action=create",
     ]);
-    expect(SPACE_SCOPES).toHaveLength(3);
+    expect(SPACE_SCOPES).toHaveLength(4);
+    expect(SPACE_SCOPES[3]).toBe(
+      "space:app.graycard.photo.destinations?authority=self&skey=self&manage=create&action=read_self&action=create&collection=app.graycard.photo.destination",
+    );
     for (const scope of SPACE_SCOPES) {
       expect(OAUTH_SCOPE.split(" ")).toContain(scope);
       expect(scope).not.toMatch(/space:\*|collection=\*|action=delete/);

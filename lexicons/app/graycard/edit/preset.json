@@ -1,0 +1,56 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.edit.preset",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "Named operation settings with optional applicability constraints.",
+      "record": {
+        "type": "object",
+        "required": ["name", "steps", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.edit.operation#step"
+            },
+            "maxLength": 256
+          },
+          "conditions": {
+            "type": "unknown"
+          },
+          "plan": {
+            "type": "string",
+            "format": "at-uri"
+          },
+          "provenance": {
+            "type": "ref",
+            "ref": "app.graycard.defs#provenance"
+          },
+          "fieldProvenance": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "app.graycard.defs#fieldProvenance"
+            },
+            "maxLength": 256
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

@@ -147,3 +147,69 @@ export function groupedItems(items, root) {
       return true;
     });
 }
+
+// Presentation is separate from the editable record. A gallery title is never
+// copied into alt text, and publication links are not descriptions.
+export const photoOrigin = (p) => sourceName(p.value.target?.source || p.uri);
+export function catalogLabels(
+  { records, identities, galleries = [], members = [] },
+  candidates = [],
+  accounts = [],
+  links = [],
+) {
+  const all = [...records, ...candidates];
+  const { root } = photoGroups(all, identities);
+  const galleryByUri = new Map(galleries.map((g) => [g.uri, g]));
+  const grainParents = new Map();
+  const counts = new Map(),
+    titles = new Map(),
+    singles = new Map(),
+    posts = new Map();
+  const labels = new Map(accounts.map((a) => [a.did, a.label]));
+  for (const { value: m } of members) counts.set(m.gallery, (counts.get(m.gallery) || 0) + 1);
+  for (const { value: m } of members) {
+    const gallery = galleryByUri.get(m.gallery);
+    const title = gallery?.value.title?.trim();
+    if (!title) continue;
+    const id = root(m.item);
+    // A photo can belong to several Grain galleries, including through a linked copy.
+    if (collectionOf(gallery.uri) === "social.grain.gallery") {
+      if (!grainParents.has(id)) grainParents.set(id, new Set());
+      grainParents.get(id).add(gallery);
+    }
+    if (!titles.has(id)) titles.set(id, new Set());
+    titles.get(id).add(title);
+    if (counts.get(m.gallery) === 1 && !singles.has(id)) singles.set(id, title);
+  }
+  function add(uri, source, service = sourceName(source), did = source?.split("/")[2]) {
+    const id = root(uri);
+    if (!posts.has(id)) posts.set(id, new Map());
+    const key = service + "|" + did;
+    if (source || !posts.get(id).has(key)) posts.get(id).set(key, { service, source, account: labels.get(did) });
+  }
+  for (const p of all) {
+    add(p.uri, p.value.target?.source || p.uri);
+  }
+  for (const { value } of links)
+    add(value.photo, value.publication, sourceName("at://" + value.account + "/" + value.service + "/"), value.account);
+  for (const { value: v } of identities) if (v.publication) add(v.primary, v.publication);
+  return (p) => {
+    const id = root(p.uri);
+    const names = [...(titles.get(id) || [])];
+    const title =
+      p.value.title?.trim() ||
+      singles.get(id) ||
+      p.value.alt?.trim() ||
+      p.value.caption?.trim() ||
+      names[0] ||
+      "Untitled photo";
+    const destinations = [...(posts.get(id)?.values() || [])];
+    return {
+      title,
+      galleries: names,
+      grainGalleries: [...(grainParents.get(id) || [])],
+      destinations,
+      services: [...new Set(destinations.map((d) => d.service))],
+    };
+  };
+}

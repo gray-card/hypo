@@ -46,6 +46,7 @@ export const WRITTEN_COLLECTIONS = [
   NS.photo.link,
   NS.photo.entry,
   NS.photo.identity,
+  NS.photo.destination,
   NS.photo.exif,
   NS.gallery.album,
   NS.gallery.item,
@@ -78,6 +79,7 @@ export const POST_SCOPES = [
   "blue.flashes.photo.exif",
 ].map((name) => "repo:" + name + "?action=create");
 export const SPACE_TYPES = ["app.graycard.gallery.space", "social.grain.actor.private", "social.grain.group.pool"];
+export const DESTINATION_SPACE = "app.graycard.photo.destinations";
 export const SPACE_SCOPES = SPACE_TYPES.map((name) => {
   const own = name === SPACE_TYPES[0];
   const collections = own
@@ -96,8 +98,16 @@ export const SPACE_SCOPES = SPACE_TYPES.map((name) => {
     ].join("&")
   );
 });
+SPACE_SCOPES.push(
+  "space:" +
+    DESTINATION_SPACE +
+    "?authority=self&skey=self&manage=create&action=read_self&action=create&collection=" +
+    NS.photo.destination,
+);
+// Publish a new sequence only after the photographer confirms.
 export const OAUTH_SCOPE = [
   "atproto",
+  "repo:" + NS.edit.sequence + "?action=create",
   ...WRITTEN_COLLECTIONS.map((c) => `repo:${c}`),
   ...POST_SCOPES,
   ...SPACE_SCOPES,

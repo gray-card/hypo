@@ -5,6 +5,10 @@
 > field model, the reconciliation engine, and the diff/write flow. Synthesized from two research
 > passes (schema-driven metadata editors; gear entity-reconciliation). Sources are cited inline.
 
+> **Digital editing update (2026-12-25)**. The [sequence editor](../how-to/digital-edit-sequences.md)
+> supersedes the recipe-only proposal below. Photographers can author portable steps in Hypo.
+> Gray Card preserves an engine-specific recipe alongside the sequence and its revisions.
+
 ## 0. One sentence
 
 Every Hypo form **opens already filled**: from the bundle, the file's EXIF, the lens/film databases,

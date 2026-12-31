@@ -31,6 +31,11 @@
   background: var(--surface-2);
   overflow: hidden;
 }
+.gallery-thumb .gallery-image {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 .gallery-thumb img {
   position: absolute;
   inset: 0;

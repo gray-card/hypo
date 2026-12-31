@@ -22,9 +22,11 @@ import {
   storedEntry,
   entryKey,
   linkedEntries,
+  catalogLabels,
   photoGroups,
 } from "./photoCatalog.js";
 import { NS } from "@hypo/lexicon/namespaces";
+import { editedFacets } from "./postFacets.js";
 import { repoClient } from "./pds.js";
 import * as outbox from "./outbox.js";
 import { normalizeBlobRef, normalizeRecordBlobRefs } from "@hypo/pds";
@@ -221,14 +223,19 @@ export async function getPhotos(agent, did, { refresh = true } = {}) {
 }
 
 // Retain the original records for discovery, including copies hidden by identity links.
-export async function getPhotoLibrary(agent, did, { refresh = true } = {}) {
-  const [records, identities] = await listPhotoCollections(agent, did, [COLLECTIONS.photo, NS.photo.identity], {
-    refresh,
-  });
+export async function getPhotoLibrary(agent, did, { refresh = true, includeTitles = false } = {}) {
+  const [records, identities, galleries = [], members = []] = await listPhotoCollections(
+    agent,
+    did,
+    [COLLECTIONS.photo, NS.photo.identity, ...(includeTitles ? [COLLECTIONS.gallery, COLLECTIONS.galleryItem] : [])],
+    {
+      refresh,
+    },
+  );
   const photos = photoGroups(records, identities)
     .photos.map((r) => ({ uri: r.uri, cid: r.cid, value: r.value }))
     .sort((a, b) => (b.value.createdAt || "").localeCompare(a.value.createdAt || ""));
-  return { photos, records, identities };
+  return { photos, records, identities, galleries, members };
 }
 
 // list the user's galleries, newest first.
@@ -317,12 +324,12 @@ export async function createEntry(agent, did, { blob, alt, aspectRatio }) {
 }
 
 // load one gallery plus its ordered photos and any exif records.
-export async function getGalleryDetail(agent, did, galleryUri, { refresh = true } = {}) {
+export async function getGalleryDetail(agent, did, galleryUri, { refresh = true, accounts = [] } = {}) {
   // Fetch independent collections together, retaining the CIDs for subsequent swaps.
-  const [galleries, galleryItems, exifRecords, photoRecords] = await listPhotoCollections(
+  const [galleries, galleryItems, exifRecords, photoRecords, identities] = await listPhotoCollections(
     agent,
     did,
-    [COLLECTIONS.gallery, COLLECTIONS.galleryItem, COLLECTIONS.exif, COLLECTIONS.photo],
+    [COLLECTIONS.gallery, COLLECTIONS.galleryItem, COLLECTIONS.exif, COLLECTIONS.photo, NS.photo.identity],
     { refresh },
   );
   const standalone = [PHOTO, COLLECTIONS.photo].includes(collectionOf(galleryUri));
@@ -330,7 +337,7 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true 
     ? photoRecords.find((r) => r.uri === galleryUri)
     : galleries.find((record) => record.uri === galleryUri);
   if (!gallery) {
-    if (!refresh) return getGalleryDetail(agent, did, galleryUri, { refresh: true });
+    if (!refresh) return getGalleryDetail(agent, did, galleryUri, { refresh: true, accounts });
     throw new Error("Gallery record is unavailable");
   }
   const rkey = recordRkey(galleryUri);
@@ -350,6 +357,7 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true 
 
   // resolve each item's photo record.
   const photos = [];
+  const label = catalogLabels({ records: photoRecords, identities, galleries, members: galleryItems }, [], accounts);
   const photosByUri = new Map(photoRecords.map((record) => [record.uri, record]));
   for (const item of items) {
     const photoUri = item.value.item;
@@ -359,9 +367,12 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true 
       ? { ...record, uri: record.uri, cid: record.cid, value: record.value }
       : { uri: photoUri, cid: null, value: null, error: "Photo record is unavailable" };
 
+    const info = record ? label(photo) : null;
     photos.push({
       item: { uri: item.uri, cid: item.cid, value: item.value },
       photo,
+      destinations: info?.destinations || [],
+      grainGalleries: info?.grainGalleries || [],
       exif: exifByPhoto.get(photoUri) || null,
     });
   }
@@ -374,6 +385,7 @@ export async function getGalleryDetail(agent, did, galleryUri, { refresh = true 
       value: gallery.value,
     },
     photos,
+    photosByUri,
   };
 }
 
@@ -588,6 +600,11 @@ export async function saveGallery(agent, did, gallery, { title, description }) {
   }
   if (value.description === undefined) {
     delete value.description;
+    delete value.facets;
+  } else if (value.description !== gallery.value.description) {
+    const facets = editedFacets(gallery.value, value.description);
+    if (facets.length) value.facets = facets;
+    else delete value.facets;
   }
   value = canonicalizeAndValidateGrainRecord(COLLECTIONS.gallery, value);
 

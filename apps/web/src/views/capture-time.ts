@@ -2,7 +2,7 @@ import type { LibraryRecord } from "./library/maintenance-types.ts";
 
 export function captureTime(value: unknown) {
   if (typeof value !== "string") return null;
-  const text = value.trim();
+  const text = value.trim().replace(/^(\d{4}):(\d\d):(\d\d)(?= |T|$)/, "$1-$2-$3");
   const day = text.slice(0, 10);
   if (!/^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d.*)?$/.test(text)) return null;
   const midnight = Date.parse(day);
@@ -74,8 +74,15 @@ export function captureMatches(
   const nearby: { shot: LibraryRecord; delta: number }[] = [];
   if (photo) {
     for (const { uri, value } of rolls) {
-      const end = value.exposedAt || value.unloadedAt || value.finishedAt || value.developedAt;
-      if (overlaps(photo, value.loadedAt, end, ["loaded", "partial"].includes(value.status))) rollIds.add(uri);
+      const start = value.partialAt || value.loadedAt;
+      const end =
+        value.exposedAt ||
+        value.unloadedAt ||
+        value.finishedAt ||
+        value.sentToLabAt ||
+        value.developmentStartedAt ||
+        value.developedAt;
+      if (overlaps(photo, start, end, ["loaded", "partial"].includes(value.status))) rollIds.add(uri);
     }
     for (const { uri, value } of shoots) {
       if (overlaps(photo, value.startedAt, value.endedAt)) {
@@ -87,7 +94,7 @@ export function captureMatches(
       const taken = captureTime(shot.value.takenAt);
       const delta = shotDistance(photo, taken);
       if (Number.isFinite(delta)) nearby.push({ shot, delta });
-      else if (!photo.dateOnly || taken?.day !== photo.day) continue;
+      else if ((!photo.dateOnly && !taken?.dateOnly) || taken?.day !== photo.day) continue;
       if (shot.value.roll) rollIds.add(shot.value.roll);
       if (shot.value.shoot) shootIds.add(shot.value.shoot);
     }

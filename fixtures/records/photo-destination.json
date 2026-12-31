@@ -1,0 +1,9 @@
+{
+  "$type": "app.graycard.photo.destination",
+  "photo": "at://did:plc:example/social.grain.photo/one",
+  "account": "did:plc:other",
+  "service": "app.bsky.feed.post",
+  "publication": "at://did:plc:other/app.bsky.feed.post/two",
+  "selector": "/embed/images/0/image",
+  "createdAt": "2026-09-20T14:00:00.000Z"
+}

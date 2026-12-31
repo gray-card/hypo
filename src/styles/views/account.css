@@ -1,6 +1,8 @@
 /* ===== account / settings menu ===== */
 .account-menu {
   position: fixed;
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
   z-index: 60;
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);

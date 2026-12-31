@@ -1,11 +1,15 @@
 import { Liquid } from "liquidjs";
 import { TID } from "@atproto/common-web";
 import { NS } from "@hypo/lexicon/namespaces";
-import { entryKey, PHOTO, ALBUM, MEMBER, EXIF } from "./photoCatalog.js";
+import { entryKey, PHOTO, ALBUM, EXIF } from "./photoCatalog.js";
 import { canonicalizeAndValidateGrainRecord } from "./grainValidation.js";
 import { validateSchemaRecordForWrite } from "./schemaRuntime.js";
 import { normalizeBlobRef, RepoClient, AtprotoAgentAdapter, generatedRecordValidator } from "@hypo/pds";
 import { SPACE_TYPES } from "./oauthScope.js";
+import { spaceClient, validateSpaceValue } from "./spaces.js";
+import { bytes, facets } from "./postFacets.js";
+
+export { spaceClient, validateSpaceValue, facets };
 
 export const templates = {
   "Camera and lens": "{{ camera }}{% if lens != blank %} · {{ lens }}{% endif %}",
@@ -22,7 +26,6 @@ const liquid = new Liquid({
   renderLimit: 80,
   memoryLimit: 50000,
 });
-const bytes = (text) => new TextEncoder().encode(text).length;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export function renderPost(pattern, metadata, body = "") {
   // No includes, evaluation, loops, variable assignment or filesystem access.
@@ -62,114 +65,6 @@ export function checkPost(provider, text, title, count) {
     count: gallery ? size + " / 1000 bytes" : length + " / 300 characters · " + size + " / 3000 bytes",
   };
 }
-export function facets(text) {
-  const matches = [];
-  for (const match of text.matchAll(/(?:^|\s)(https?:\/\/[^\s]+|#[\p{L}\p{N}_-]+)/gu)) {
-    const token = match[1].replace(/[.,!?;:]+$/, "");
-    const tag = token.startsWith("#");
-    if (tag && (bytes(token) > 640 || Array.from(token).length > 65)) continue;
-    const byteStart = bytes(text.slice(0, match.index + match[0].length - match[1].length));
-    matches.push({
-      index: { byteStart, byteEnd: byteStart + bytes(token) },
-      features: [
-        tag
-          ? { $type: "app.bsky.richtext.facet#tag", tag: token.slice(1) }
-          : { $type: "app.bsky.richtext.facet#link", uri: token },
-      ],
-    });
-  }
-  return matches;
-}
-
-// Existing schema validators recognize the repository-local part of an
-// AT URI. Check the space boundary before validating those references.
-export function validateSpaceValue(space, did, collection, value) {
-  const local = { ...value };
-  const refs = [MEMBER, "social.grain.gallery.item"].includes(collection)
-    ? ["gallery", "item"]
-    : [EXIF, "social.grain.photo.exif"].includes(collection)
-      ? ["photo"]
-      : [];
-  const prefix = space + "/" + did + "/";
-  for (const key of refs) {
-    if (!local[key]?.startsWith(prefix)) throw new Error("The referenced record belongs to another space.");
-    local[key] = "at://" + local[key].slice(space.length + 1);
-  }
-  if (collection.startsWith("social.grain.")) canonicalizeAndValidateGrainRecord(collection, local);
-  else validateSchemaRecordForWrite(collection, local);
-  return value;
-}
-export function spaceClient(agent) {
-  async function call(method, data, write = false, blob = false) {
-    if (!agent.sessionManager?.fetchHandler)
-      throw new Error("Spaces require a signed-in account and a compatible PDS.");
-    const res = await agent.sessionManager.fetchHandler(
-      "/xrpc/com.atproto.space." + method + (write ? "" : "?" + new URLSearchParams(data)),
-      write
-        ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) }
-        : { method: "GET" },
-    );
-    if (!res.ok) {
-      if (res.status === 401 || (res.status === 403 && method === "listSpaces"))
-        throw new Error(
-          "Your server denied access to Spaces (" + res.status + "). Sign out and sign in again to review permissions.",
-        );
-      if (res.status === 403) throw new Error("Your server denied this action (403). Check your access to this space.");
-      if (method === "listSpaces" && [404, 501].includes(res.status))
-        throw new Error("Your account’s server doesn’t offer Spaces.");
-      throw new Error("Couldn’t complete the Spaces request (" + res.status + ").");
-    }
-    return blob ? res.blob() : res.json();
-  }
-  async function pages(method, params, key) {
-    const result = [];
-    let cursor;
-    do {
-      const page = await call(method, { ...params, ...(cursor ? { cursor } : {}) });
-      result.push(...page[key]);
-      cursor = page.cursor;
-    } while (cursor);
-    return result;
-  }
-  return {
-    create: async () =>
-      (
-        await call(
-          "createSpace",
-          { spaceType: SPACE_TYPES[0], policy: { $type: "com.atproto.personalspace.policy" } },
-          true,
-        )
-      ).space,
-    // The PDS checks the query filters against the OAuth grant. An omitted
-    // filter requests a wildcard, which only group authorities allow.
-    list: async (did, spaceType) => {
-      if (!did || !SPACE_TYPES.includes(spaceType)) throw new Error("Choose a supported space type and account.");
-      const group = spaceType === SPACE_TYPES[2];
-      const params = group ? { spaceType } : { spaceType, spaceDid: did };
-      const entries = await pages("listSpaces", params, "spaces");
-      return entries
-        .map((s) => s.space)
-        .filter((ref) => {
-          const [scheme, authority, type, key, ...rest] = ref.split("/");
-          return (
-            scheme === "at:space" &&
-            authority &&
-            (group || authority === did) &&
-            type === spaceType &&
-            key &&
-            !rest.length
-          );
-        });
-    },
-    records: (space, repo, collection) => pages("listRecords", { space, repo, collection }, "records"),
-    blob: (space, repo, cid) => call("getBlob", { space, repo, cid }, false, true),
-    write: (space, repo, writes) => {
-      for (const { collection, value } of writes) validateSpaceValue(space, repo, collection, value);
-      return call("applyWrites", { space, repo, writes, validate: false }, true);
-    },
-  };
-}
-
 // One PDS transaction for all public destinations, including the identity links.
 // A private transaction never gets a public identity, even on retry.
 function socialExposure(exif, zeens) {
@@ -185,7 +80,7 @@ function socialExposure(exif, zeens) {
   return values;
 }
 
-export async function planPosts(did, drafts, images, { space, film = false, includeExif = false } = {}) {
+export async function planPosts(did, drafts, images, { space, film = false, includeExif = false, destinations } = {}) {
   const createdAt = new Date().toISOString();
   const writes = [];
   const native = space && space.split("/")[2] === SPACE_TYPES[0];
@@ -211,8 +106,22 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
     });
     return (space ? space + "/" : "at://") + did + "/" + collection + "/" + key;
   }
-  const link = (primary, alternate, extra = {}) => {
-    if (!space && primary !== alternate) create(NS.photo.identity, { primary, alternate, ...extra });
+  // A cross-account upload gets its own local primary. Linking identities
+  // publicly across accounts would disclose their relationship.
+  const localPrimary = new Map();
+  const link = (image, alternate, extra = {}) => {
+    if (space) return;
+    // The caller saves these only after this account confirms the transaction.
+    destinations?.push({
+      index: images.indexOf(image),
+      uri: alternate,
+      publication: extra.publication || alternate,
+      selector: extra.selector,
+      createdAt,
+    });
+    const primary = image.primary?.startsWith("at://" + did + "/") ? image.primary : localPrimary.get(image);
+    if (!primary) localPrimary.set(image, alternate);
+    else if (primary !== alternate) create(NS.photo.identity, { primary, alternate, ...extra });
   };
   for (const { provider, text, title = "" } of drafts) {
     if (Boolean(space) !== (provider === "space") || (!space && !Object.hasOwn(platforms, provider)))
@@ -229,14 +138,14 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
       for (const [position, img] of images.entries()) {
         const { primary, blob, aspectRatio, alt, exif } = img;
         const item =
-          !space && primary.includes("/social.grain.photo/")
+          !space && primary?.startsWith("at://" + did + "/social.grain.photo/")
             ? primary
             : create(native ? PHOTO : "social.grain.photo", {
                 [native ? "image" : "photo"]: normalizeBlobRef(blob),
                 aspectRatio,
                 alt,
               });
-        create(native ? MEMBER : "social.grain.gallery.item", { gallery, item, position });
+        create(native ? NS.gallery.item : "social.grain.gallery.item", { gallery, item, position });
         if (includeExif && exif && item !== primary) {
           const safe = { photo: item };
           for (const key of [
@@ -253,7 +162,7 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
             if (exif[key] != null) safe[key] = exif[key];
           create(native ? EXIF : "social.grain.photo.exif", safe);
         }
-        link(primary, item);
+        link(img, item);
       }
     } else {
       const zeens = provider === "zeens";
@@ -289,7 +198,7 @@ export async function planPosts(did, drafts, images, { space, film = false, incl
           blobCid: normalizeBlobRef(img.blob).ref.$link,
           blobOwner: did,
         });
-        link(img.primary, "at://" + did + "/" + PHOTO + "/" + key, { publication, selector });
+        link(img, "at://" + did + "/" + PHOTO + "/" + key, { publication, selector });
       }
     }
   }
@@ -353,7 +262,11 @@ export function publishingValidator(collection, record) {
 
 export async function publish(agent, did, drafts, images, options) {
   const writes = await planPosts(did, drafts, images, options);
-  if (options.space) return spaceClient(agent).write(options.space, did, writes);
+  return submitPosts(agent, did, writes, options.space);
+}
+
+export async function submitPosts(agent, did, writes, space) {
+  if (space) return spaceClient(agent).write(space, did, writes);
   return new RepoClient(new AtprotoAgentAdapter(agent), { validator: publishingValidator }).applyWrites({
     repo: did,
     writes,

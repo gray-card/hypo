@@ -225,8 +225,12 @@ function rollPhotoList(
     for (const [uri, capture] of store.photoCaptureByPhoto || []) {
       if (capture.value.filmRoll === roll.uri) byPhoto.set(uri, capture.value.frameIndex);
     }
+    const linkedFrames = new Map<number, string>();
     for (const { value } of framesForRoll(store, roll.uri)) {
-      if (value.photo) byPhoto.set(value.photo, value.frameNumber ?? byPhoto.get(value.photo));
+      if (value.photo) {
+        byPhoto.set(value.photo, value.frameNumber ?? byPhoto.get(value.photo));
+        if (value.frameNumber != null) linkedFrames.set(value.frameNumber, value.photo);
+      }
     }
     const linked = [...byPhoto].sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity));
     if (!linked.length) {
@@ -243,6 +247,8 @@ function rollPhotoList(
     node.replaceChildren();
     for (const [uri, frameNumber] of linked) {
       const photo = photosByUri.get(uri);
+      // A removed scan may still have capture metadata. Keep any other live scans visible.
+      if (!photo && frameNumber != null && photosByUri.has(linkedFrames.get(frameNumber) || "")) continue;
       const thumb = lazyThumbnail(() => (photo ? services.blobUrl(photo.value.photo) : Promise.resolve(null)), {
         className: "roll-photo-thumb",
         alt: "",
@@ -252,7 +258,11 @@ function rollPhotoList(
           el("span", { class: "row", style: "gap:8px;align-items:center" }, [
             el("span", { class: "frame-num" }, frameNumber != null ? `#${frameNumber}` : "#—"),
             thumb,
-            el("span", { class: "muted small" }, (photo?.value?.alt || "linked photo").slice(0, 60)),
+            el(
+              "span",
+              { class: "muted small" },
+              (photo ? photo.value.alt || "linked photo" : "Photo unavailable").slice(0, 60),
+            ),
           ]),
         ]),
       );

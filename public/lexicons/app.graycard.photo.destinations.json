@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "app.graycard.photo.destinations",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "Hypo photo destinations",
+      "description": "Private links to photos posted with other accounts.",
+      "collections": ["app.graycard.photo.destination"]
+    }
+  }
+}

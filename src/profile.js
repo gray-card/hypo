@@ -1,3 +1,5 @@
+import { HYPO_REGISTRY } from "./registry.js";
+import { destination } from "./destinationRecord.js";
 import { linkedEntries, linkedMetadata, photoGroups, groupedItems } from "./photoCatalog.js";
 // profile.js: read another user's public graycard setup with no backend and
 // no auth. Records on atproto are world-readable: resolve handle → DID → PDS,
@@ -91,6 +93,23 @@ export function publicBlobUrl(pds, did, blob) {
     : null;
 }
 
+// Only the profile's own listing can delegate its equipment. Ignore further links.
+async function publicSetupSource(repo) {
+  const listings = await listPublic(repo.pds, repo.did, NS.setup);
+  const listing = listings
+    .filter(({ value }) => value.registry === HYPO_REGISTRY)
+    .sort((a, b) => String(b.value.createdAt).localeCompare(String(a.value.createdAt)))[0];
+  const did = listing?.value.setupOwner;
+  if (
+    typeof did !== "string" ||
+    did === repo.did ||
+    !/^did:(plc:[a-z2-7]{24}|web:[a-z0-9-]+(?:[.][a-z0-9-]+)+)$/.test(did)
+  )
+    return null;
+  const pds = await resolvePds(did).catch(() => null);
+  return pds && pds.startsWith("https://") ? { did, pds } : null;
+}
+
 // load the shareable "setup": catalog types, instances, workflow templates, shoots.
 export async function loadSetup(handle, { forProfile = false } = {}) {
   const repo = await resolveRepo(handle);
@@ -138,6 +157,8 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
     albums,
     members,
     identities,
+    published,
+    source,
   ] = await Promise.all([
     grab(NS.workflow.template),
     grab(NS.session.capture),
@@ -156,8 +177,25 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
     grab(NS.gallery.album),
     grab(NS.gallery.item),
     grab(NS.photo.identity),
+    forProfile ? grab(NS.photo.destination) : [],
+    forProfile ? publicSetupSource(repo) : null,
     gear,
   ]);
+  if (source) {
+    // Local records remain in byUri for photos taken before the switch.
+    const useSource = async (layer, kind, target) => {
+      const items = await listPublic(source.pds, source.did, NS[layer][kind]);
+      target[kind] = items;
+      for (const item of items) byUri.set(item.uri, { layer, kind, item });
+    };
+    await Promise.all([
+      ...catalogKinds.map((kind) => useSource("catalog", kind, catalog)),
+      ...["camera", "lens", "filter"].map((kind) => useSource("instance", kind, instance)),
+      listPublic(source.pds, source.did, NS.workflow.template).then((items) =>
+        templates.splice(0, templates.length, ...items),
+      ),
+    ]);
+  }
   const catalogPhotos = await linkedEntries(repo.did, entries, links, photos);
   await resolveImages(repo, catalogPhotos.photos);
   photos.push(...catalogPhotos.photos);
@@ -168,6 +206,14 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
   if (forProfile) {
     const groups = photoGroups(photos, identities);
     photos.splice(0, photos.length, ...groups.photos);
+    // Only explicit public records belong in this view, even for the signed-in owner.
+    const byPhoto = new Map(photos.map((photo) => [photo.uri, photo]));
+    for (const record of published) {
+      const link = destination(repo.did, record.value);
+      if (!link) continue;
+      const photo = byPhoto.get(groups.root(link.photo));
+      if (photo) (photo.publicDestinations ??= []).push(link);
+    }
     galleryItems.splice(0, galleryItems.length, ...groupedItems(galleryItems, groups.root));
     for (const record of [...captures, ...photoWorkflows, ...exif, ...instance.exposure]) {
       if (record.value.photo) record.value = { ...record.value, photo: groups.root(record.value.photo) };
@@ -196,6 +242,7 @@ export async function loadSetup(handle, { forProfile = false } = {}) {
   };
   return {
     repo,
+    setupOwner: source?.did,
     store,
     templates,
     shoots,

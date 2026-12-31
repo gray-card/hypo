@@ -28,6 +28,11 @@
             "maxGraphemes": 1000,
             "description": "Optional longer description of the setup."
           },
+          "setupOwner": {
+            "type": "string",
+            "format": "did",
+            "description": "Optional public reference to the account whose gear, film stocks and reusable workflow templates appear on this profile. Resolve one hop only. Does not grant write access."
+          },
           "gallery": {
             "type": "string",
             "format": "at-uri",

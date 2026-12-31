@@ -1,6 +1,7 @@
 {
   "identities": {
-    "alice.test": "did:plc:alice"
+    "alice.test": "did:plc:alice",
+    "photo.test": "did:plc:photo"
   },
   "records": [
     {

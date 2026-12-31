@@ -2,6 +2,11 @@
 
 Notable changes to Hypo are recorded here.
 
+## Unreleased
+
+- Link the digital edit sequence editor to a local Gray Card workspace. Preserve native recipe settings through Panproto projections and resolve concurrent edits by record key in Gray Card.
+- Upgrade the schema runtime and CLI to Panproto 0.79.0.
+
 ## 1.13.0
 
 ### Minor Changes

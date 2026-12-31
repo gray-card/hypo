@@ -2,6 +2,7 @@
 
 // Self-hosted, Latin-only variable fonts (bundled by Vite, no external requests).
 import "./fonts.css";
+import { bindSetup, sharedSetup } from "./sharedSetup.js";
 
 import {
   el,
@@ -162,7 +163,7 @@ async function editorFeature() {
     const [editor, library] = await Promise.all([loadEditorModule(), loadLibraryModule()]);
     initializeLibrary(library);
     if (agent && did && editorContextDid !== did) {
-      editor.initEditor({ agent, did });
+      editor.initEditor({ agent, did, accounts: accountActions });
       editorContextDid = did;
     }
     return editor;
@@ -270,7 +271,10 @@ async function openMeter() {
   const store = await library.refreshStore();
   showView("library-view");
   setActiveSection("setup");
-  return (await loadMeterModule()).openMeter({ agent, did, store });
+  const source = sharedSetup(agent, did);
+  return (await loadMeterModule()).openMeter(
+    source?.activity ? { agent: source.agent, did: source.did, store } : { agent, did, store },
+  );
 }
 
 async function refreshAccountData() {
@@ -447,6 +451,13 @@ const shell = createShell({
     refreshAccountData,
     openBundle: () => openBundleModal(agent, did),
     openSettings,
+    guidedSetup: () => appBootstrap.startOnboarding(),
+    manageAccounts: async () =>
+      (await import("./ui/accounts.js")).manageAccounts(
+        accountActions,
+        () =>
+          guardLeave() && (!document.querySelector(".composer") || confirm("Close this draft and switch libraries?")),
+      ),
     signOut: () => sessionController.signOut(),
     openShortcuts,
     openPalette,
@@ -488,7 +499,8 @@ const appBootstrap = createAppBootstrap({
     if (did !== session.did) $("#photo-browser")?.replaceChildren();
     agent = session.agent;
     did = session.did;
-    watchRolls(session);
+    const source = sharedSetup(agent, did);
+    watchRolls(source?.activity ? source : session);
   },
   showAuthenticated: (nextDid) => shell.showAuthenticated(nextDid),
   showLoggedOut: () => {
@@ -496,8 +508,27 @@ const appBootstrap = createAppBootstrap({
     watchRolls(null);
     shell.showLoggedOut();
   },
-  loadOutbox: loadOutboxModule,
-  loadOnboarding: loadOnboardingModule,
+  loadOutbox: async () => {
+    const { installAutoFlush } = await loadOutboxModule();
+    return {
+      installAutoFlush(active, account, notify) {
+        const stop = installAutoFlush(active, account, notify);
+        const source = sharedSetup(active, account);
+        const stopShared = source && installAutoFlush(source.agent, source.did, notify);
+        return () => {
+          stop();
+          stopShared?.();
+        };
+      },
+    };
+  },
+  loadOnboarding: async () => {
+    const [onboarding] = await Promise.all([loadOnboardingModule(), loadLibraryModule().then(initializeLibrary)]);
+    return {
+      ...onboarding,
+      openOnboarding: (options) => onboarding.openOnboarding({ ...options, accounts: accountActions }),
+    };
+  },
   libraryFeature,
   prefetchFollowing: (viewer) => loadFollowingModule().then((module) => module.prefetchFollowing(viewer)),
   openLibraryRecord: async (target) => (await libraryFeature()).openLibraryRecordRoute(target),
@@ -536,9 +567,25 @@ const sessionController = createSessionController({
       return createE2ERuntime({ pdsOrigin });
     },
   },
-  onAuthenticated: appBootstrap.onAuthenticated,
+  onAuthenticated: async (session) => {
+    try {
+      await bindSetup(session.agent, session.did, accountActions);
+    } catch {
+      toast("Shared setup unavailable. Using this account’s own library. Sign in again in Accounts.", "err", 8000);
+    }
+    await appBootstrap.onAuthenticated(session);
+  },
   onLoggedOut: appBootstrap.onLoggedOut,
 });
+
+const accountActions = {
+  list: () => sessionController.listAccounts(shell.handle()),
+  addAccount: sessionController.addAccount,
+  accountAgent: sessionController.accountAgent,
+  switchAccount: sessionController.switchAccount,
+  removeAccount: sessionController.removeAccount,
+  editPublicProfile: () => openPublishSetup(agent, did, { handle: shell.handle() }),
+};
 
 function setActiveSection(name) {
   activeSection = name;
@@ -566,6 +613,7 @@ function navigateSection(name) {
   const routeName = {
     photos: "photos",
     sources: "sources",
+    spaces: "spaces",
     setup: "home",
     rolls: "rolls",
     sessions: "sessions",
@@ -628,7 +676,15 @@ async function loadGalleries() {
   const session = agent;
   const { openBrowser } = await import("./ui/photos.js");
   if (session === agent && panel.isConnected && router.current().name === route)
-    return openBrowser({ panel, agent, did, route, navigate: navigateGallery });
+    return openBrowser({
+      panel,
+      agent,
+      did,
+      route,
+      accounts: accountActions,
+      prepareLibrary: () => loadLibraryModule().then(initializeLibrary),
+      navigate: navigateGallery,
+    });
 }
 
 function navigatePhotos(dir) {
@@ -663,8 +719,8 @@ installPreloadRecovery({
 });
 
 /* ---------- wiring ---------- */
-$("#library-reload")?.addEventListener("click", openLibrary);
-$("#guided-setup")?.addEventListener("click", appBootstrap.startOnboarding);
+$("#library-reload")?.addEventListener("click", () => openLibrary({ manual: true }));
+
 $("#back")?.addEventListener("click", () =>
   router.navigate(router.current().name === "photo" ? "photos" : "galleries"),
 );

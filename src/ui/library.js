@@ -1,3 +1,4 @@
+import { sharedSetup } from "../sharedSetup.js";
 // library.js: graycard types, instances, workflows UI
 import { openRepositoryRecordCache } from "@hypo/store";
 import { loadPhase } from "@hypo/ui";
@@ -233,7 +234,7 @@ function sameStoreRecords(previous, next) {
   return true;
 }
 
-async function renderStoreView(body, render, refresh, key = "") {
+async function renderStoreView(body, render, refresh, key = "", manual = false) {
   const context = ctx;
   const load = {};
   viewLoads.set(body, load);
@@ -251,6 +252,12 @@ async function renderStoreView(body, render, refresh, key = "") {
     if (isCurrent()) readyViews.set(body, { context, store, key });
   };
   try {
+    // A request already in flight may predate changes made on another device.
+    // Finish it before a manual reload so the click gets a fresh snapshot.
+    if (manual && context?.storeLoad) {
+      await Promise.allSettled([context.storeLoad.promise]);
+      if (!isCurrent()) return;
+    }
     // A prior snapshot can be shown while the server catches up. A first
     // visit without one should fetch each collection just once.
     const cached =
@@ -313,12 +320,18 @@ const TECH_SCHEMA_KEYS = Object.fromEntries(
   }).map(([kind, lexicon]) => [kind, new Set(Object.keys(lexicon.defs.main.record.properties))]),
 );
 
-async function uploadRecordBlob(file, fallbackMime) {
+function activityAccount() {
+  const setup = sharedSetup(ctx.agent, ctx.did);
+  return setup?.activity ? setup : ctx;
+}
+
+async function uploadRecordBlob(file, fallbackMime, account = activityAccount()) {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return repoClient(ctx.agent).uploadBlob({ bytes, mimeType: file.type || fallbackMime });
+  return repoClient(account.agent).uploadBlob({ bytes, mimeType: file.type || fallbackMime });
 }
 
 function gearServices() {
+  const setup = sharedSetup(ctx.agent, ctx.did) || ctx;
   return {
     collections: {
       catalog: NS.catalog,
@@ -331,10 +344,10 @@ function gearServices() {
       ctx.store = await loadStore(ctx.agent, ctx.did);
     },
     saveRecord: (collection, value, existing) => saveRecord(ctx.agent, ctx.did, collection, value, existing),
-    uploadBlob: uploadRecordBlob,
+    uploadBlob: (file, mime) => uploadRecordBlob(file, mime, setup),
     deleteRecord: (uri) => deleteRecord(ctx.agent, ctx.did, uri),
     catalogImageUrl: (kind, value) =>
-      catalogImageUrl(kind, value, { blobUrl: (blob) => blobUrl(ctx.agent, ctx.did, blob) }),
+      catalogImageUrl(kind, value, { blobUrl: (blob) => blobUrl(setup.agent, setup.did, blob) }),
     instanceImageUrl: (kind, value) => instanceImageUrl(ctx.agent, ctx.did, ctx.store, kind, value),
     catalogLabel,
     instanceLabel: (kind, value, options = {}) => instanceLabel(kind, value, ctx.store, options),
@@ -530,7 +543,8 @@ function filmViewServices(render = renderLibrary) {
     saveRecord: (collection, value, existing) => saveRecord(ctx.agent, ctx.did, collection, value, existing),
     uploadBlob: uploadRecordBlob,
     deleteRecord: (uri, swapRecord) => deleteRecord(ctx.agent, ctx.did, uri, swapRecord),
-    splitRoll: (stockpile, options) => splitRollFromStockpile(ctx.agent, ctx.did, stockpile, options),
+    splitRoll: (stockpile, options) =>
+      splitRollFromStockpile(activityAccount().agent, activityAccount().did, stockpile, options),
     instantiateWorkflow: (template, subjects, processDefaults, occurrences) =>
       instantiateWorkflowTemplate(ctx.agent, ctx.did, {
         template,
@@ -616,24 +630,24 @@ function shootServices() {
       }),
     advanceWorkflowStage: advanceWorkflowStageForSubjects,
     deleteRecord: (uri) => deleteRecord(ctx.agent, ctx.did, uri),
-    pendingExposures: () => outbox.pending(ctx.did, NS.instance.exposure),
+    pendingExposures: () => outbox.pending(activityAccount().did, NS.instance.exposure),
     subscribePendingAcknowledgements: (listener) =>
-      outbox.subscribeAcknowledgements(ctx.did, (ack) =>
+      outbox.subscribeAcknowledgements(activityAccount().did, (ack) =>
         ack.operation.collection === NS.instance.exposure ? listener() : undefined,
       ),
-    pendingCount: () => outbox.pendingCount(ctx.did),
-    pendingMeterReadingCount: () => outbox.pending(ctx.did, NS.meter.reading).length,
-    enqueueExposure: (record) => outbox.enqueue(ctx.did, NS.instance.exposure, record),
-    flushOutbox: () => outbox.flush(ctx.agent, ctx.did),
+    pendingCount: () => outbox.pendingCount(activityAccount().did),
+    pendingMeterReadingCount: () => outbox.pending(activityAccount().did, NS.meter.reading).length,
+    enqueueExposure: (record) => outbox.enqueue(activityAccount().did, NS.instance.exposure, record),
+    flushOutbox: () => outbox.flush(activityAccount().agent, activityAccount().did),
     isOnline: () => outbox.isOnline(),
     loadMeterReadings: () =>
-      repoClient(ctx.agent).listAll({
-        repo: ctx.did,
+      repoClient(activityAccount().agent).listAll({
+        repo: activityAccount().did,
         collection: NS.meter.reading,
         limit: 100,
       }),
-    loadSticky: (shootUri) => loadShotLoggerState(ctx.did, shootUri),
-    saveSticky: (shootUri, state) => saveShotLoggerState(ctx.did, shootUri, state),
+    loadSticky: (shootUri) => loadShotLoggerState(activityAccount().did, shootUri),
+    saveSticky: (shootUri, state) => saveShotLoggerState(activityAccount().did, shootUri, state),
     captureLocation: captureGeolocation,
     framesForRoll,
     filmStockLabel,
@@ -722,7 +736,7 @@ function activityServices() {
           },
           defaults,
           {
-            signals: recordStore(ctx.did),
+            signals: recordStore(sharedSetup(ctx.agent, ctx.did)?.did ?? ctx.did),
           },
         )
       : null;
@@ -812,15 +826,18 @@ function activityServices() {
       if (kind === "print") return openPrintSessionEditor(record, onDone);
       return openInspector(record);
     },
-    activeDevelopment: () => activeDevRun(ctx.did),
+    activeDevelopment: () => activeDevRun(activityAccount().did),
     openDevelopmentTimer: (options) =>
-      openDevTimerLazy(ctx, {
-        ...options,
-        onSessionLogged: async (event) => {
-          await advanceWorkflowStageForSubjects("develop", event.rollUris || [], event.sessionUri);
-          await options.onSessionLogged?.(event);
+      openDevTimerLazy(
+        { ...ctx, agent: activityAccount().agent, did: activityAccount().did },
+        {
+          ...options,
+          onSessionLogged: async (event) => {
+            await advanceWorkflowStageForSubjects("develop", event.rollUris || [], event.sessionUri);
+            await options.onSessionLogged?.(event);
+          },
         },
-      }),
+      ),
     advanceWorkflowStage: advanceWorkflowStageForSubjects,
     workflowDefaults,
     managePhotoLinks,
@@ -848,8 +865,8 @@ function activityServices() {
   };
 }
 
-export function linkGalleryFrames(galleryPhotos, onDone) {
-  return openFrameLinker(onDone, activityServices(), { galleryPhotos });
+export function linkGalleryFrames(galleryPhotos, onDone, photosByUri) {
+  return openFrameLinker(onDone, activityServices(), { galleryPhotos, photosByUri });
 }
 
 function sessionViewServices() {
@@ -905,6 +922,18 @@ export function chemistrySelect(value = "", { roles } = {}) {
 
 function renderOverviewTab(body, open) {
   renderLibraryOverview(body, activityServices(), open);
+  const source = sharedSetup(ctx.agent, ctx.did);
+  if (source)
+    body.prepend(
+      el(
+        "p",
+        { class: "small muted" },
+        (source.activity ? "Equipment, workflows and activity" : "Equipment and workflows") +
+          " saved to " +
+          source.label +
+          ". Change in Accounts.",
+      ),
+    );
 }
 
 function renderWorkflowTemplatesTab(body) {
@@ -939,9 +968,9 @@ export async function renderLibrary(bodyElement) {
   restorePendingGearRouteFocus();
 }
 
-export async function openLibrary({ refresh = true } = {}) {
+export async function openLibrary({ refresh = true, manual = false } = {}) {
   const body = document.querySelector("#library-body");
-  if (body) await renderStoreView(body, () => renderLibrary(body), refresh, body.dataset.tab || "overview");
+  if (body) await renderStoreView(body, () => renderLibrary(body), refresh, body.dataset.tab || "overview", manual);
 }
 
 async function ensureSessionStore(options = {}) {

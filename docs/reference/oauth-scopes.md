@@ -5,33 +5,13 @@ description: The production and loopback OAuth contracts used by Hypo.
 
 # OAuth scopes
 
-Hypo uses an **enumerated write grant**: the production client requests only the record collections it writes, plus blob upload. Public reads do not require a session.
+Hypo enumerates write permissions in `src/oauthScope.js`. Public reads require no session.
 
-The scope string is generated in `src/oauthScope.js`:
+- `WRITTEN_COLLECTIONS` lists the Gray Card and Grain collections the client may create, update and delete. These include photo entries, destinations, EXIF, identity links and mixed galleries.
+- `repo:app.graycard.edit.sequence?action=create` permits creating a public sequence after **Publish sequence**. It grants neither updates nor deletion. Existing sessions may require reauthorization.
+- `POST_SCOPES` lists create-only social writes. `SPACE_SCOPES` limits Space actions by collection and authority. The client also requests `atproto` and `blob:*/*`.
 
-```text
-atproto
-repo:<each app.graycard collection Hypo writes>
-repo:social.grain.gallery
-repo:social.grain.photo
-repo:social.grain.gallery.item
-repo:social.grain.photo.exif
-blob:*/*
-```
-
-The `app.graycard` portion is exact rather than namespace-wide. It contains every kind in `CATALOG_KINDS` and `INSTANCE_KINDS`, then these explicit collections:
-
-- `process.developSession`, `process.digitizeSession`, `process.editSession`, `process.maintenanceSession`, `process.printSession`, and `process.renderSession`;
-- `catalog.developerType`, `instance.developer`, and `catalog.devRecipe` for migration;
-- `session.capture`, `process.developmentPlan`, and `print.exposurePlan`;
-- `meter.reading` and `meter.calibration`;
-- `workflow.template`, `workflow.run`, and `workflow.stage`;
-- `photo.capture`, `photo.link`, and `photo.workflow`;
-- `gallery.defaults` and `rule.batch`;
-- `scene.graph`, `scene.node`, `scene.edge`, and `scene.region`; and
-- `setup`.
-
-Consequently, having a lexicon in the generated `NS` table does not grant writes to it. The client does not currently request scopes for the unwritten `artifact`, `edit.recipe`, or `scene.ontology` collections. It also does not request a broad `repo:*` or `transition:generic` grant. A write grant records current Hypo behavior; it does not make an experimental schema stable.
+A lexicon defines record shape independently of permission to write it. Plans, presets, revisions, operations, selections and engine recipes in the edit namespace have no write grant.
 
 ## Production client metadata
 

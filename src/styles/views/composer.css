@@ -87,3 +87,26 @@
   border-bottom: 1px solid var(--border);
   margin-bottom: 1rem;
 }
+
+.photo-share .composer {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.photo-share .composer > [role="status"]:empty {
+  display: none;
+}
+
+.post-destinations button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+}
+.publication-summary {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.publication-summary:empty {
+  display: none;
+}

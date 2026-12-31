@@ -239,15 +239,17 @@ describe("openOnboarding", () => {
     await openOnboarding({ agent: mockAgent(), did: "did:plc:test", onDone: () => {} });
     const wizard = document.querySelector(".wizard");
     expect(wizard).toBeTruthy();
-    expect(wizard.querySelector(".wizard-title").textContent).toMatch(/setup you actually use/i);
-    expect(wizard.querySelector(".wizard-sub").textContent).toMatch(/shared model facts/i);
+    expect(wizard.querySelector(".wizard-title").textContent).toMatch(/Set up Hypo/i);
+    expect(wizard.querySelector(".wizard-route").textContent).toMatch(/Start with photos/i);
+    wizard.querySelector(".wizard-route").click();
     expect(wizard.querySelector('[role="progressbar"]').textContent).toMatch(/step 1 of/i);
   });
 
   it("requires a practice and reveals the appropriate dynamic steps", async () => {
     await openOnboarding({ agent: mockAgent(), did: "did:plc:test", onDone: () => {} });
-    document.querySelector(".wizard-foot button:last-child").click();
-    expect(document.querySelector(".wizard-title").textContent).toMatch(/belongs in your setup/i);
+    document.querySelector('[aria-label="Set up equipment"]').click();
+    expect(document.querySelector(".wizard-title").textContent).toMatch(/How do you work/i);
+    expect(document.querySelector(".wizard-sub").textContent).toMatch(/shared model facts/i);
     expect(document.querySelector(".wizard-foot button:last-child").disabled).toBe(true);
     const home = [...document.querySelectorAll(".wizard-practice")].find((x) => /process at home/i.test(x.textContent));
     home.click();

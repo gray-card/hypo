@@ -6,6 +6,10 @@
 > This document maps each record to its source and defines the fields that Hypo authors.
 > (Legacy dir name `grain-editor/` = the app **Hypo**.)
 
+> **Digital editing update (2026-12-25)**. The [sequence editor](../how-to/digital-edit-sequences.md)
+> supersedes the recipe-only proposal below. Photographers can author portable steps in Hypo.
+> Gray Card preserves an engine-specific recipe alongside the sequence and its revisions.
+
 ## 1. Framing
 
 - **The `app.graycard.*` lexicons are canonical for Gray Card**: the shared metadata model of the
